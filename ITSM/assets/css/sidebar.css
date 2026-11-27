@@ -1,0 +1,93 @@
+/*
+ * ============================================================================
+ *  SIDEBAR - itsura (admin + user)
+ * ============================================================================
+ *  ANO ITO : Standard na admin sidebar: madilim na navy, malinaw na grupo
+ *            (maliit na uppercase label), malambot na hover, aktibong link na
+ *            may puting guhit sa kaliwa, ▾ na umiikot, submenu na may guide
+ *            line, footer na may Log out. Collapsed = icon lang + tooltip
+ *            (assets/js/sidebar.js). Pinapalitan nito ang itsura sa main.css;
+ *            pareho pa rin ang lapad (260 / 70) at ang open / collapsed.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/sidebar.css">  (sa sidebar.php)
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.sidebar {
+    --sb-bg: #0f1f4d; --sb-bg2: #142a66; --sb-text: #c3cde6; --sb-muted: #7f8fba; --sb-hover: rgba(255, 255, 255, .07);
+    --sb-active: rgba(255, 255, 255, .12); --sb-line: rgba(255, 255, 255, .08);
+    background: linear-gradient(180deg, var(--sb-bg2) 0%, var(--sb-bg) 100%) !important;
+    font-family: Inter, system-ui, sans-serif;
+    z-index: 1030;
+    border-right: 1px solid rgba(0, 0, 0, .15);
+    box-shadow: 2px 0 12px rgba(15, 23, 42, .12);
+}
+
+/* ---------- HEADER ---------- */
+.sidebar .sidebar-header { display: flex; align-items: center; gap: .7rem; padding: 1.05rem 1.1rem; border-bottom: 1px solid var(--sb-line) !important; min-height: 68px; }
+.sb-mark { flex: none; width: 38px; height: 38px; border-radius: .65rem; display: flex; align-items: center; justify-content: center;
+    background: #fff; color: #1E3A8A; font-size: .85rem; font-weight: 800; letter-spacing: .02em; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+.sb-brand { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; white-space: nowrap; }
+.sb-brand b { color: #fff; font-size: 1rem; font-weight: 800; letter-spacing: .04em; }
+.sb-brand small { color: var(--sb-muted); font-size: .7rem; font-weight: 500; }
+.sidebar.collapsed .sidebar-header { padding: 1.05rem 0; justify-content: center; }
+.sidebar.collapsed .sb-brand { display: none !important; }
+
+/* ---------- SCROLL AREA ---------- */
+.sb-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: .4rem 0 1rem; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .15) transparent; }
+.sb-scroll::-webkit-scrollbar { width: 5px; }
+.sb-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .15); border-radius: 10px; }
+
+/* ---------- GROUP LABEL ---------- */
+.sidebar .menu-group-title { padding: 1.1rem 1.4rem .4rem; font-size: .66rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--sb-muted) !important; white-space: nowrap; }
+.sidebar .menu-group { margin-top: 0; }
+.sidebar.collapsed .menu-group-title { font-size: 0; padding: .7rem 0 .35rem; margin: 0 1.2rem .3rem; border-bottom: 1px solid var(--sb-line); }
+
+/* ---------- LINKS ---------- */
+.sidebar a { position: relative; display: flex; align-items: center; gap: .75rem; margin: 1px .65rem; padding: .58rem .8rem; border-radius: .6rem;
+    color: var(--sb-text) !important; font-size: .86rem; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color .15s, color .15s; cursor: pointer; }
+.sidebar a > i:first-child { flex: none; width: 20px; text-align: center; font-size: 1.05rem; color: var(--sb-muted); transition: color .15s; }
+.sidebar a:hover { background: var(--sb-hover) !important; color: #fff !important; }
+.sidebar a:hover > i:first-child { color: #fff; }
+.sidebar a:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+.sidebar a.active:not(.dropdown-btn) { background: var(--sb-active) !important; color: #fff !important; font-weight: 600; }
+.sidebar a.active:not(.dropdown-btn) > i:first-child { color: #fff; }
+.sidebar a.active:not(.dropdown-btn)::before { content: ""; position: absolute; left: -.65rem; top: .45rem; bottom: .45rem; width: 3px; border-radius: 0 3px 3px 0; background: #fff; opacity: 1 !important; visibility: visible !important; border: 0; transform: none; }
+
+/* Grupong may ▾ */
+.sidebar .dropdown-btn.active { color: #fff !important; }
+.sidebar .dropdown-btn.active > i:first-child { color: #fff; }
+.sidebar .dropdown-arrow { font-size: .7rem; color: var(--sb-muted); transition: transform .2s; }
+.sidebar .dropdown-btn[aria-expanded="true"] .dropdown-arrow { transform: rotate(180deg); }
+.sidebar .submenu { position: relative; padding: .1rem 0 .3rem; margin-left: 1.55rem; }
+.sidebar .submenu::before { content: ""; position: absolute; left: .55rem; top: .2rem; bottom: .4rem; width: 1px; background: var(--sb-line); }
+.sidebar .submenu a { margin-left: .55rem; margin-right: .65rem; padding: .45rem .75rem; font-size: .82rem; }
+.sidebar .submenu a > i:first-child { font-size: .9rem; }
+.sidebar .submenu a.active::before { left: -.55rem; }
+.sidebar.collapsed .submenu { margin-left: 0; }
+.sidebar.collapsed .submenu::before { display: none; }
+.sidebar.collapsed .submenu a { margin: 1px .65rem; background: rgba(255, 255, 255, .03); }
+
+/* Lumang CSS tooltip ng main.css (napuputol ng sidebar): patay na; JS tooltip na */
+.sidebar a::after { display: none !important; }
+.sidebar a:not(.active)::before, .sidebar a.dropdown-btn::before { display: none !important; }
+
+/* Collapsed: icon lang (tooltip: sidebar.js) */
+.sidebar.collapsed a { justify-content: center; padding: .62rem 0; }
+.sidebar.collapsed a::after { display: none !important; }
+.sidebar.collapsed a.active:not(.dropdown-btn)::before { left: -.65rem; }
+
+/* ---------- FOOTER ---------- */
+.sidebar .sidebar-footer { margin-top: 0; padding: .6rem 0 .8rem; border-top: 1px solid var(--sb-line); display: block !important; font-size: .72rem; color: var(--sb-muted); }
+.sidebar .sb-logout { color: #fca5a5 !important; }
+.sidebar .sb-logout > i:first-child { color: #fca5a5 !important; }
+.sidebar .sb-logout:hover { background: rgba(239, 68, 68, .15) !important; color: #fecaca !important; }
+.sb-credit { padding: .4rem 1.4rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-credit strong { color: #c7d2fe !important; font-weight: 600; }
+.sidebar.collapsed .sb-credit { display: none; }
+
+/* ---------- TOOLTIP (collapsed) ---------- */
+.sb-tip { position: fixed; z-index: 2000; pointer-events: none; padding: .35rem .7rem; border-radius: .45rem; background: #0f172a; color: #fff;
+    font: 500 .78rem/1.2 Inter, system-ui, sans-serif; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); opacity: 0; transform: translateX(-4px); transition: opacity .12s, transform .12s; }
+.sb-tip.show { opacity: 1; transform: none; }
+.sb-tip::before { content: ""; position: absolute; left: -5px; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-left: 0; border-right-color: #0f172a; }

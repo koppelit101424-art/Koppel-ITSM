@@ -1,0 +1,21 @@
+/*
+ * ============================================================================
+ *  PAGE BOOT - walang "pangit muna" pagka-reload
+ * ============================================================================
+ *  ANO ITO : Habang naglo-load ang page (may class na "page-loading" ang
+ *            <html>), nakatago ang laman (.content) at walang animation.
+ *            Kaya hindi nakikita ang table na wala pang style o hindi pa
+ *            naaayos ng DataTables, at hindi gumagalaw ang sidebar.
+ *  GAMIT   : Sa <head> ng admin/index.php at user/index.php, kasama ng
+ *            assets/js/page_boot.js (siya ang nag-aalis ng class).
+ *  OUTPUT  : Lalabas ang laman kapag handa na (malambot na fade-in).
+ * ============================================================================
+ */
+html.page-loading .content { visibility: hidden; }
+html.page-loading *,
+html.page-loading *::before,
+html.page-loading *::after { transition: none !important; }
+
+/* Pagkalabas: mabilis na fade-in ng laman */
+html.page-ready .content { animation: page-boot-in .15s ease-out; }
+@keyframes page-boot-in { from { opacity: 0; } to { opacity: 1; } }

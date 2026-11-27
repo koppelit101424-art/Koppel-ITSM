@@ -1,0 +1,177 @@
+/*
+ * ============================================================================
+ *  USER PROFILE POP-UP - itsura
+ * ============================================================================
+ *  ANO ITO : Itsura ng #userProfileModal (assets/js/user_profile.js): cover,
+ *            bilog na avatar, pangalan at chips, About, at dalawang tab
+ *            (history na parang feed, at mga desktop card).
+ *  GAMIT   : Naka-load sa index.php (admin).
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.up-modal { --up-navy: #1E3A8A; --up-line: #e5e7eb; --up-muted: #94a3b8; }
+.up-modal .modal-content { border-radius: 1rem; overflow: hidden; }
+.up-modal .modal-body { background: #f0f2f5; }
+
+/* ---------- MODAL HEADER / FOOTER ---------- */
+.up-modal-head { background: var(--up-navy); color: #fff; padding: .9rem 1.25rem; border-bottom: 0; }
+.up-modal-head .modal-title { font-size: 1.05rem; font-weight: 600; }
+.up-modal-foot { background: #fff; border-top: 1px solid var(--up-line); justify-content: space-between; padding: .65rem 1.25rem; }
+.up-modal-foot .btn-primary { background: var(--up-navy); border-color: var(--up-navy); }
+
+/* ---------- COVER + PROFILE HEAD ---------- */
+.up-cover {
+    position: relative; height: 120px;
+    background:
+        radial-gradient(circle at 15% 120%, rgba(255,255,255,.18) 0 25%, transparent 26%),
+        radial-gradient(circle at 85% -20%, rgba(255,255,255,.14) 0 30%, transparent 31%),
+        linear-gradient(120deg, #1E3A8A 0%, #2563eb 55%, #38bdf8 100%);
+}
+
+.up-head {
+    position: relative; display: flex; align-items: flex-end; gap: 1rem;
+    padding: 0 1.5rem 1rem; background: #fff; margin-top: -1px;
+}
+.up-avatar {
+    flex: none; width: 128px; height: 128px; margin-top: -64px;
+    border-radius: 50%; border: 5px solid #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.6rem; font-weight: 700; color: #fff; letter-spacing: .02em;
+    background: linear-gradient(135deg, hsl(var(--up-hue, 220) 70% 52%), hsl(calc(var(--up-hue, 220) + 40) 70% 40%));
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .18);
+}
+.up-ident { flex: 1; min-width: 0; padding-top: .75rem; }
+.up-name { margin: 0; font-size: 1.6rem; font-weight: 700; color: #050505; line-height: 1.2; }
+.up-sub { color: #65676b; font-size: .95rem; margin-top: .15rem; }
+.up-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.up-chip {
+    display: inline-flex; align-items: center; gap: .35rem;
+    background: #e4e6eb; color: #050505; border-radius: 999px;
+    padding: .2rem .65rem; font-size: .78rem; font-weight: 600;
+}
+.up-chip i { font-size: .8rem; color: #65676b; }
+.up-chip-on  { background: #dcfce7; color: #166534; }
+.up-chip-on i  { color: #16a34a; font-size: .5rem; }
+.up-chip-off { background: #fee2e2; color: #991b1b; }
+.up-chip-off i { color: #dc2626; font-size: .5rem; }
+
+/* ---------- STATS ---------- */
+.up-stats {
+    display: flex; background: #fff; border-top: 1px solid var(--up-line);
+    padding: .6rem 1.5rem; gap: 2rem;
+}
+.up-stats div { display: flex; align-items: baseline; gap: .35rem; }
+.up-stats b { font-size: 1.05rem; color: #050505; }
+.up-stats span { font-size: .82rem; color: #65676b; }
+
+/* ---------- ABOUT ---------- */
+.up-about { background: #fff; margin: .75rem; border-radius: .75rem; padding: 1rem 1.25rem; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.up-about-title { font-weight: 700; font-size: 1.05rem; margin-bottom: .6rem; color: #050505; }
+.up-about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1.5rem; }
+.up-about-grid > div {
+    display: grid; grid-template-columns: 1.4rem 1fr; column-gap: .5rem; align-items: start;
+}
+.up-about-grid i { grid-row: span 2; color: #65676b; font-size: 1.05rem; padding-top: .1rem; }
+.up-about-grid span { font-size: .72rem; color: #65676b; text-transform: uppercase; letter-spacing: .04em; }
+.up-about-grid b { font-weight: 500; color: #050505; font-size: .9rem; word-break: break-word; }
+@media (max-width: 576px) {
+    .up-about-grid { grid-template-columns: 1fr; }
+    .up-head { flex-direction: column; align-items: flex-start; }
+    .up-avatar { width: 104px; height: 104px; margin-top: -52px; font-size: 2.1rem; }
+}
+
+/* ---------- TABS ---------- */
+.up-tabs {
+    display: flex; gap: .25rem; background: #fff; margin: 0 .75rem;
+    border-radius: .75rem .75rem 0 0; padding: .35rem .5rem 0; box-shadow: 0 1px 2px rgba(0,0,0,.08);
+}
+.up-tab {
+    flex: 1; border: 0; background: transparent; color: #65676b; font-weight: 600; font-size: .9rem;
+    padding: .7rem .5rem; border-bottom: 3px solid transparent; border-radius: .5rem .5rem 0 0;
+    transition: background-color .15s, color .15s;
+}
+.up-tab:hover { background: #f2f2f2; }
+.up-tab.active { color: var(--up-navy); border-bottom-color: var(--up-navy); }
+.up-count {
+    display: inline-block; min-width: 1.5rem; padding: 0 .4rem; margin-left: .25rem;
+    border-radius: 999px; background: #e4e6eb; color: #050505; font-size: .75rem;
+}
+.up-tab.active .up-count { background: var(--up-navy); color: #fff; }
+
+.up-pane { margin: 0 .75rem .75rem; background: #fff; border-radius: 0 0 .75rem .75rem; padding: .75rem; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+/* ---------- HISTORY (feed) ---------- */
+.up-post { display: flex; gap: .75rem; padding: .85rem; border-radius: .6rem; border: 1px solid var(--up-line); }
+.up-post + .up-post { margin-top: .6rem; }
+.up-post-icon {
+    flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 1.05rem;
+}
+.up-act-issued   { background: #dbeafe; color: #1e40af; }
+.up-act-borrowed { background: #fef3c7; color: #92400e; }
+.up-act-returned { background: #dcfce7; color: #166534; }
+.up-post-main { flex: 1; min-width: 0; }
+.up-post-title { font-weight: 600; color: #050505; }
+.up-post-meta { font-size: .8rem; color: #65676b; }
+.up-post-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .5rem; font-size: .875rem; }
+.up-post-grid span:first-child { display: block; font-size: .7rem; color: #65676b; text-transform: uppercase; letter-spacing: .04em; }
+.up-post-remarks { margin-top: .5rem; background: #f0f2f5; border-radius: .5rem; padding: .45rem .65rem; font-size: .85rem; color: #334155; white-space: pre-line; }
+.up-pill { flex: none; border-radius: 999px; padding: .15rem .6rem; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.up-pill-use { background: #fee2e2; color: #991b1b; }
+.up-pill-ret { background: #dcfce7; color: #166534; }
+
+.up-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82em; color: #475569; }
+.up-muted { color: var(--up-muted); }
+
+/* ---------- DESKTOP CARDS ---------- */
+.up-desk { border: 1px solid var(--up-line); border-radius: .6rem; padding: 1rem; }
+.up-desk + .up-desk { margin-top: .75rem; }
+.up-desk-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.up-desk-qr { width: 52px; height: 52px; border: 1px solid var(--up-line); border-radius: .4rem; padding: 2px; background: #fff; }
+.up-desk-icon { width: 52px; height: 52px; border-radius: .6rem; background: #e0e7ff; color: var(--up-navy); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.up-desk-title { font-weight: 700; font-size: 1.05rem; color: #050505; }
+.up-desk-sec { font-size: .78rem; font-weight: 700; color: var(--up-navy); text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--up-line); padding-bottom: .25rem; margin-bottom: .5rem; }
+.up-field { margin-bottom: .45rem; font-size: .875rem; }
+.up-field > span { display: block; font-size: .7rem; color: #65676b; }
+.up-field > div { word-break: break-word; }
+
+/* ---------- LOADING / EMPTY ---------- */
+.up-loading { background: #fff; text-align: center; padding: 3rem 1rem; }
+.up-empty { text-align: center; color: #65676b; padding: 2rem 1rem; }
+.up-empty i { display: block; font-size: 2rem; color: #cbd5e1; margin-bottom: .35rem; }
+
+/* ---------- POSITIONS / DEPARTMENTS bilang chips ---------- */
+.up-pos-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+.up-pos-chip {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .6rem; border-radius: 999px;
+    background: #eef2ff; color: #1E3A8A; font-size: .8rem; font-weight: 600; line-height: 1.4;
+}
+.up-pos-chip.is-main { background: #1E3A8A; color: #fff; }
+.up-pos-chip.is-main .bi-star-fill { font-size: .6rem; color: #fde68a; }
+.up-dept-chip { background: #ecfdf5; color: #065f46; }
+.up-dept-chip.is-main { background: #065f46; color: #fff; }
+.up-chip-list { display: flex; flex-wrap: wrap; gap: .25rem; font-weight: 400; }
+.up-chip-list .up-pos-chip { text-transform: none; letter-spacing: 0; font-size: .78rem; }   /* hindi ALL CAPS sa About */
+
+/* ---------- ‹ › SUSUNOD / NAUNANG USER (gilid ng pop-up) ---------- */
+.up-nav-btn {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 1060;
+    width: 44px; height: 44px; border-radius: 50%; border: 0;
+    background: #fff; color: #1E3A8A; box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 1.2rem;
+    transition: background-color .15s, color .15s;
+}
+.up-nav-btn.d-none { display: none !important; }
+.up-nav-btn:hover:not(:disabled) { background: #1E3A8A; color: #fff; }
+.up-nav-btn:disabled { opacity: .35; cursor: not-allowed; }
+.up-nav-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.up-nav-prev { left: calc(50% - 400px - 64px); }
+.up-nav-next { right: calc(50% - 400px - 64px); }
+@media (max-width: 991.98px) {
+    .up-nav-prev { left: 6px; }
+    .up-nav-next { right: 6px; }
+    .up-nav-btn { width: 36px; height: 36px; opacity: .92; }
+}
+.up-nav-count { font-size: .85rem; opacity: .85; white-space: nowrap; }
+
+.up-perm-only { display: inline-block; margin-left: .25rem; padding: 0 .35rem; border-radius: 999px; background: #f5f3ff; color: #6d28d9; font-size: .62rem; text-transform: none; letter-spacing: 0; font-weight: 600; }

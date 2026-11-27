@@ -3,6 +3,13 @@
 include 'includes/auth.php';
 include 'includes/db.php';
 
+// PERMISSIONS (kapag naka-ON ang Purchasing LMR): "Edit own"
+require_once __DIR__ . '/../../../shared/purchasing/purch_table.php';
+if (!purch_can($conn, 'purch.edit_own')) {
+    echo perm_page_lock('purch.edit_own', 'this page');
+    return;
+}
+
 $created_by = (int)$_SESSION['user_id'];
 
 $request_id = isset($_GET['request_id'])
@@ -181,7 +188,8 @@ if (strcasecmp(trim($request['status']), 'pending') !== 0) {
                         name="lmr_no"
                         class="form-control"
                         value="<?= htmlspecialchars($request['lmr_no'] ?? '') ?>"
-                        
+                        readonly
+                        title="The LMR number cannot be changed here."
                     >
 
                     <input

@@ -3,6 +3,13 @@
 include 'includes/auth.php';
 include 'includes/db.php';
 
+// PERMISSIONS (kapag naka-ON ang Purchasing LMR): "Edit own"
+require_once __DIR__ . '/../../../shared/purchasing/purch_table.php';
+if (!purch_can($conn, 'purch.edit_own')) {
+    http_response_code(403);
+    die(htmlspecialchars(purch_need_msg('purch.edit_own')));
+}
+
 $created_by = (int)$_SESSION['user_id'];
 
 $request_id = isset($_POST['request_id'])
@@ -65,10 +72,11 @@ if (strcasecmp(trim($request['status']), 'pending') !== 0) {
 // UPDATE
 // =====================================================
 
+// Hindi na binabago ang LMR No. dito: ang item ay naka-link sa isang LMR
+// (purch_lmr_tb); kapag pinalitan, puwedeng mapunta sa LMR ng ibang tao.
 $update = $conn->prepare("
     UPDATE purch_request_tb
     SET
-         lmr_no = ?,
         department = ?,
         item = ?,
         description = ?,
@@ -82,8 +90,7 @@ $update = $conn->prepare("
 ");
 
 $update->bind_param(
-    "ssssisssii",
-      $lmr_no,
+    "sssisssii",
     $department,
     $item,
     $description,

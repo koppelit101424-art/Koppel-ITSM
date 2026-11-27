@@ -1,79 +1,58 @@
 <?php
+/*
+ * ============================================================================
+ *  SIDEBAR (end user)
+ * ============================================================================
+ *  ANO ITO : Navigation ng user portal (kapareho ng itsura ng admin):
+ *              Overview  -> Announcements
+ *              My work   -> Tickets, Issued Assets
+ *              Requests  -> IT LMR, Purchasing LMR
+ *            Open (may text) o collapsed (icon lang + tooltip); naaalala
+ *            (page_boot.js). Tinatago ng perm_gate.js ang bawal na link.
+ *  GAMIT   : include "sidebar.php";  (user/index.php)
+ *  DATA    : $page
+ *  OUTPUT  : HTML. Itsura: assets/css/main.css + assets/css/sidebar.css ;
+ *            galaw: assets/js/sidebar.js
+ * ============================================================================
+ */
+// Estado ng sidebar mula sa cookie (galing sa assets/js/page_boot.js); default: collapsed
+$sidebar_collapsed = $sidebar_collapsed ?? (($_COOKIE['sidebarState'] ?? 'collapsed') !== 'open');
 
-$fullname = $_SESSION['fullname'] ?? 'John Doe';
-
-$nameParts = explode(" ", $fullname);
-
-$initials = strtoupper(
-    substr($nameParts[0],0,1) .
-    (isset($nameParts[1]) ? substr($nameParts[1],0,1) : '')
-);
-
-$inventory_pages = [
-'inventory/all_assets','inventory/transactions','inventory/desktops','inventory/laptops','inventory/printers',
-'inventory/ip_phones','inventory/tablets','inventory/biometrics','inventory/networks','inventory/servers','inventory/credentials'
-];
-
-$tickets_pages = [
-'ticket/all_tickets','ticket/assigned_tickets','ticket/requests','ticket/sla','ticket/sla_settings'
-];
-
-$organization_pages = [
-'organization/company','organization/departments','organization/users'];
-
+$navLink = function (string $href, string $icon, string $label, bool $active, string $permAttr = '') {
+    return '<a class="' . ($active ? 'active' : '') . '" href="' . $href . '"' . $permAttr
+         . ' data-title="' . htmlspecialchars($label, ENT_QUOTES) . '"' . ($active ? ' aria-current="page"' : '') . '>'
+         . '<i class="' . $icon . '"></i><span class="menu-text">' . htmlspecialchars($label) . '</span></a>';
+};
 ?>
-<div class="sidebar <?= $sidebar_collapsed ? 'collapsed' : 'open' ?>" id="sidebar">
-<!-- <button class="btn btn-light d-md-none" onclick="toggleSidebar()">
-    <i class="bi bi-list"></i>
-</button> -->
+<link rel="stylesheet" href="../assets/css/sidebar.css">
+<nav class="sidebar <?= $sidebar_collapsed ? 'collapsed' : 'open' ?>" id="sidebar" aria-label="Main navigation">
 
-    <!-- <div class="sidebar <?= ($_SESSION['sidebarState'] ?? 'collapsed') ?>" id="sidebar"> -->
-<!-- <div class="sidebar collapsed" id="sidebar"> -->
+    <!-- HEADER -->
+    <div class="sidebar-header">
+        <span class="sb-mark" aria-hidden="true">IT</span>
+        <span class="sb-brand logo-full">
+            <b>ITSM</b>
+            <small>IT Service Portal</small>
+        </span>
+    </div>
 
-<!-- SIDEBAR HEADER -->
-<div class="sidebar-header">
-<span class="logo-full">IT SYSTEM MANAGEMENT</span>
-<span class="logo-circle">ITSM</span>
-</div>
+    <div class="sb-scroll">
+        <div class="menu-group-title">Overview</div>
+        <?= $navLink('?page=announcement/announcements', 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', ' data-perm="announce.view"') ?>
 
-<div class="menu-group-title">
-System
-</div>
-<a data-title="Announcements" class="<?= ($page=='announcement/announcements') ? 'active' : '' ?>" href="?page=announcement/announcements">
-<i class="fa-solid fa-bullhorn"></i>
-<span class="menu-text">Announcements</span>
-</a>
-<a data-title="Transactions" class="<?= ($page=='transaction/transactions') ? 'active' : '' ?>" href="?page=transaction/transactions">
-<i class="fas fa-receipt"></i>
-<span class="menu-text">Issued Asset</span>
-</a>
+        <div class="menu-group-title">My work</div>
+        <?= $navLink('?page=ticket/all_tickets', 'bi bi-ticket-perforated', 'My Tickets', $page == 'ticket/all_tickets', ' data-perm="tickets.view_own"') ?>
+        <?= $navLink('?page=transaction/transactions', 'bi bi-laptop', 'Issued Assets', $page == 'transaction/transactions', ' data-perm="mytx.view"') ?>
 
-<!-- TICKETS -->
+        <div class="menu-group-title">Requests</div>
+        <?= $navLink('?page=ticket/requests', 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', ' data-perm="itlmr.view_own"') ?>
+        <?= $navLink('?page=ticket/purch_lmr', 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', ' data-perm-any="purch.view_own purch.view_dept purch.view_group"') ?>
+    </div>
 
-<a data-title="All Tickets" class="<?= ($page=='ticket/all_tickets') ? 'active' : '' ?>" href="?page=ticket/all_tickets">
-<i class="fas fa-ticket"></i>
-<span class="menu-text">Tickets</span>
-</a>
-
-
-<a data-title="Requests" class="<?= ($page=='ticket/requests') ? 'active' : '' ?>" href="?page=ticket/requests">
-<i class="fas fa-file-text"></i>
-<span class="menu-text">IT LMR</span>
-</a>
-
-<a data-title="Requests" class="<?= ($page=='ticket/purch_lmr') ? 'active' : '' ?>" href="?page=ticket/purch_lmr">
-<i class="fas fa-file-text"></i>
-<span class="menu-text">Purchasing LMR</span>
-</a>
-
-
-<div class="sidebar-footer">
-<a class="text-danger" href="logout.php" >
-    <i class="bi bi-box-arrow-right me-2"></i> Logout
-</a>
-<div class="sidebar-footer text-center">
-Developed by <strong class="footer-text">Aljon Cardeno</strong>
-</div>
-</div>
-</div>
-
+    <!-- FOOTER -->
+    <div class="sidebar-footer">
+        <a class="sb-logout" href="logout.php" data-title="Log out"><i class="bi bi-box-arrow-right"></i><span class="menu-text">Log out</span></a>
+        <div class="sb-credit">Developed by <strong class="footer-text">Aljon Cardeno</strong></div>
+    </div>
+</nav>
+<script src="../assets/js/sidebar.js"></script>

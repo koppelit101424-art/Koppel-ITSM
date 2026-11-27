@@ -1,0 +1,32 @@
+{
+    // ========================================================================
+    //  RUN AND DEBUG - Git buttons (direkta sa main, walang branches)
+    // ========================================================================
+    //  ANO ITO : Mga button sa Run and Debug (Ctrl+Shift+D -> dropdown -> ▶):
+    //              1. Commit & Push -> commit sa main, push sa origin/main
+    //                 (kinukuha muna ang bagong commit ng iba)
+    //              2. Revert        -> bawiin ang changes o isang commit
+    //  GAMIT   : Piliin sa dropdown, pindutin ang ▶ (o F5). Sa terminal sa
+    //            ibaba magtatanong ang script.
+    //  DATA    : scripts/git/*.sh
+    // ========================================================================
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Git: 1. Commit & Push",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "bash scripts/git/commit.sh",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "git", "order": 1 }
+        },
+        {
+            "name": "Git: 2. Revert",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "bash scripts/git/revert.sh",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "git", "order": 2 }
+        }
+    ]
+}

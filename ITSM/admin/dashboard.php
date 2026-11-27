@@ -24,6 +24,16 @@
 <?php
     include '../includes/auth.php';
     include '../includes/db.php';
+    // PERMISSIONS (kapag naka-ON ang module): bawal tingnan -> lock, walang data
+    require_once __DIR__ . '/../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+    if (!perm_allowed($conn, 'dashboard.view', true)) {
+        echo perm_page_lock('dashboard.view', 'the dashboard');
+        return;
+    }
+    // Bawat bahagi: walang permission sa module -> lock + walang data (naka-ON lang)
+    $dashInv   = perm_allowed($conn, 'assets.view');
+    $dashUsers = perm_allowed($conn, 'users.view');
+    $dashTix   = perm_allowed($conn, 'atickets.view_all');
     include 'inventory/includes/inv_sql.php';
     require_once 'ticket/includes/sla_functions.php';
     // include '../config/config.php';
@@ -382,13 +392,18 @@
         0 10px 25px rgba(23, 10, 144, 0.25);
 }
 </style>
+<?php if ($dashInv): ?>
   <div id="inventoryTableContainer" style="display: none;">
     <?php include 'inventory/all_assets.php'; ?>
 </div>
 
             <!-- ================= Inventory GRAPHS ================= -->
             <?php include __DIR__ . '/inventory/includes/inv_graph.php'; ?>
+<?php else: ?>
+<?= perm_section_lock('assets.view', 'Inventory') ?>
+<?php endif; ?>
 
+<?php if ($dashUsers): ?>
             <!-- ================= USER GRAPHS ================= -->
             <div id="userGraphs" class="mt-5">
                 <h2>Users</h2><br>
@@ -436,6 +451,10 @@
 
                 </div>
             </div>
+<?php else: ?>
+<?= perm_section_lock('users.view', 'Users') ?>
+<?php endif; ?>
+<?php if ($dashTix): ?>
         <div class="row mt-4">
             <h2 class="mb-4">Tickets</h2><br>
             <form method="GET" class="row mb-4">
@@ -567,14 +586,17 @@
                 </div>
             </div> -->
         </div>
+<?php else: ?>
+<?= perm_section_lock('atickets.view_all', 'Tickets') ?>
+<?php endif; ?>
 
      </div>
      <!-- </div> -->
     <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+    <script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/vendor/jquery/jquery.min.js"></script>
+    <script src="../assets/vendor/datatables/js/jquery.dataTables.min.js"></script>
+    <script src="../assets/vendor/datatables/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="asset/js/inv_chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -582,6 +604,7 @@
 
 <!-- Charts --> 
 
+<?php if ($dashInv): ?>
  <!-- INVENTORY -->
 <script>
        
@@ -780,7 +803,9 @@
         });
     }
 </script>
+<?php endif; ?>
 
+<?php if ($dashUsers): ?>
 <!-- users -->
  <script>
     // ================= USER CHARTS =================
@@ -864,6 +889,7 @@
         }
     });
  </script>
+<?php endif; ?>
 
 <script>
     // Show only user graphs when Users card clicked
@@ -880,6 +906,7 @@
     
 <!-- tickets -->
  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+<?php if ($dashTix): ?>
 <script>
     // PRIORITY (fixed colors)
     const priorityLabels = <?= json_encode($priorityLabels) ?>;
@@ -1038,6 +1065,7 @@
         plugins: [ChartDataLabels]
     });
 </script>
+<?php endif; ?>
 <!-- export -->
 <script>
 function prepareChartsForExport() {

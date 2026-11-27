@@ -1,0 +1,213 @@
+/*
+ * ============================================================================
+ *  LOGS PAGE - itsura
+ * ============================================================================
+ *  ANO ITO : Style ng Logs page (admin/activity_logs/logs.php): buttons ng uri
+ *            (All / User / System), pills ng level, filter sa header, at
+ *            ang Log Details modal.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/logs.css">
+ *            kasunod ng inventory_table.css (doon galing ang itsura ng
+ *            header: [sort icon] Pangalan ........ [dropdown ▾]).
+ *  OUTPUT  : Style lang; walang binabagong data.
+ * ============================================================================
+ */
+
+/* ---------- URI NG LOG: All / User Logs / System Logs ---------- */
+.log-type-btn {
+    border: 1px solid #e5e7eb; background: #fff; color: #64748b;
+    font-weight: 500; padding: .35rem .8rem;
+}
+.log-type-btn:hover { background: #f5f8ff; color: #1E3A8A; }
+.log-type-btn.active,
+.log-type-btn.active:hover { background: #1E3A8A; border-color: #1E3A8A; color: #fff; }
+.log-count {
+    display: inline-block; min-width: 1.4rem; margin-left: .3rem; padding: 0 .35rem;
+    border-radius: 999px; background: #f1f5f9; color: #475569;
+    font-size: .7rem; font-weight: 600; line-height: 1.3rem; text-align: center;
+}
+.log-type-btn.active .log-count { background: rgba(255, 255, 255, .2); color: #fff; }
+
+/* ---------- TABLE ---------- */
+/* Isang linya bawat row, mababang row para maraming makita sa isang page */
+.log-table tbody td { vertical-align: middle; padding-top: .22rem !important; padding-bottom: .22rem !important; font-size: .8rem; line-height: 1.35; white-space: nowrap; }
+.log-table tbody tr { cursor: default; }
+.log-table tbody tr.log-row-selected > td { background: #eef2ff !important; }
+.log-table .inv-pill { font-size: .68rem; padding: .05rem .45rem; }
+.log-date  { white-space: nowrap; color: #334155; }
+.log-date small { color: #94a3b8; margin-left: .25rem; }
+.log-user small { display: block; color: #94a3b8; text-transform: capitalize; }
+.log-none  { color: #94a3b8; }
+.log-mono  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8125rem; word-break: break-all; }
+.log-action {
+    display: inline-block; padding: .1rem .45rem; border-radius: .3rem;
+    background: #f1f5f9; color: #334155; font-size: .78rem; white-space: nowrap;
+}
+/* table-layout: fixed = Date at Level ay may takdang lapad; ang Description
+   ang kumukuha ng natitira. Isang linya, "..." kapag mahaba (buo sa pop-up). */
+.log-table { table-layout: fixed; min-width: 900px; }
+.log-table td { overflow: hidden; text-overflow: ellipsis; }
+/* Description: buo; bumababa sa susunod na linya kapag mahaba (pati ang
+   bawat binagong record ay sariling linya) */
+.log-table tbody td.log-desc-cell { white-space: normal; overflow: visible; }
+.log-desc { white-space: pre-line; word-break: break-word; color: #1f2937; }
+.log-desc-cell .log-times { margin-left: .4rem; }
+.log-table tbody td.log-date, .log-table tbody td:nth-child(2) { vertical-align: top; }
+/* Bagong log (Live): saglit na umiilaw */
+@keyframes logFlash { from { background: #fef9c3; } to { background: transparent; } }
+.log-table tbody tr.log-row-new > td { animation: logFlash 2.5s ease-out; }
+/* "×12" = ilang beses naulit ang parehong system log ngayong araw */
+.log-times {
+    display: inline-block; margin-left: .35rem; padding: 0 .4rem; border-radius: 999px;
+    background: #fee2e2; color: #991b1b; font-size: .7rem; font-weight: 600; vertical-align: middle;
+}
+.log-times:empty { display: none; }
+
+/* Uri: User / System */
+.log-type { display: inline-flex; align-items: center; gap: .3rem; font-size: .8125rem; font-weight: 500; white-space: nowrap; }
+.log-type-user   { color: #1E3A8A; }
+.log-type-system { color: #475569; }
+
+/* Level pills (hugis ay galing sa .inv-pill ng inventory_table.css) */
+.log-pill-info    { background: #e0f2fe; color: #075985; }
+.log-pill-success { background: #dcfce7; color: #166534; }
+.log-pill-warning { background: #fef3c7; color: #92400e; }
+.log-pill-error   { background: #fee2e2; color: #991b1b; }
+
+/* ---------- FILTER SA HEADER ---------- */
+.log-filter-menu { max-height: 320px; overflow-y: auto; }
+.log-filter-menu .form-label { font-size: .72rem; color: #64748b; margin-bottom: .1rem; text-transform: none; letter-spacing: 0; }
+.log-date-range { min-width: 12rem; }
+.log-filter[data-filter="date"] .log-filter-menu { max-height: none; overflow: visible; }   /* kita ang "Apply range" */
+/* May naka-apply na filter sa column: matingkad ang ▾ at may tuldok */
+.log-filter.log-filter-on .inv-col-toggle { position: relative; }
+.log-filter.log-filter-on .inv-col-toggle i { color: #1E3A8A; -webkit-text-stroke: 1px currentColor; }
+.log-filter.log-filter-on .inv-col-toggle::after {
+    content: ""; position: absolute; top: -.1rem; right: -.1rem;
+    width: .4rem; height: .4rem; border-radius: 50%; background: #dc3545;
+}
+
+/* Naka-apply na filters (chips) sa tabi ng Refresh */
+.log-chip {
+    display: inline-flex; align-items: center; gap: .3rem;
+    padding: .15rem .3rem .15rem .6rem; border-radius: 999px;
+    background: #eef2ff; color: #1E3A8A; font-size: .75rem; font-weight: 500;
+}
+.log-chip button { border: 0; background: transparent; color: inherit; line-height: 1; padding: 0 .2rem; font-size: .9rem; opacity: .6; }
+.log-chip button:hover { opacity: 1; }
+.log-chip-clear { background: transparent; color: #64748b; text-decoration: underline; cursor: pointer; border: 0; font-size: .75rem; }
+
+/* ---------- DATATABLES CONTROLS (kapareho ng Inventory) ---------- */
+#logsTable_wrapper div.dataTables_filter { text-align: left; display: flex; align-items: center; gap: .25rem; }
+#logsTable_wrapper div.dataTables_filter label { margin: 0; }
+#logsTable_wrapper div.dataTables_filter input {
+    margin-left: 0; width: 320px; max-width: 100%;
+    border-radius: .5rem; padding: .35rem .75rem;
+}
+#logsTable_wrapper .log-toolbar { display: flex; justify-content: flex-end; }
+#logsTable_wrapper .dataTables_info { color: #64748b; font-size: .8125rem; white-space: nowrap; padding-top: 0; }
+#logsTable_wrapper .inv-len-select {
+    display: inline-block; width: auto;
+    margin: 0 .5rem 0 0; padding-top: .1rem; padding-bottom: .1rem;
+    font-size: .8125rem; vertical-align: middle;
+}
+#logsTable_wrapper .dataTables_processing { z-index: 3; }
+
+/* ---------- LOG DETAILS MODAL ---------- */
+.log-detail-desc { font-size: .95rem; font-weight: 500; color: #1f2937; word-break: break-word; white-space: pre-line; }
+.log-detail-grid label { display: block; font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #64748b; }
+.log-detail-grid p { margin: 0; word-break: break-word; }
+.log-detail-json {
+    max-height: 320px; overflow: auto; padding: .75rem;
+    background: #0f172a; color: #e2e8f0; border-radius: .5rem;
+    font-size: .78rem; white-space: pre-wrap; word-break: break-word;
+}
+
+/* ---------- VIEW SWITCH: Table / CLI (tabi ng Refresh) ---------- */
+.log-view-btn { border: 1px solid #e5e7eb; background: #fff; color: #64748b; font-weight: 500; }
+.log-view-btn:hover { background: #f5f8ff; color: #1E3A8A; }
+.log-view-btn.active,
+.log-view-btn.active:hover { background: #1E3A8A; border-color: #1E3A8A; color: #fff; }
+
+/*
+ * ============================================================================
+ *  CLI VIEW  (#logsView.log-view-cli)
+ * ============================================================================
+ *  ANO ITO : Simpleng console na itsura ng logs: itim na kahon, monospace,
+ *            isang linya bawat log, walang table. WARN = dilaw, ERROR = pula.
+ *  GAMIT   : Kusang gumagana kapag may class na "log-view-cli" ang #logsView
+ *            (nilalagay ng setView() sa assets/js/logs.js): nakatago ang
+ *            #logsTable at nakikita ang #logConsole.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.log-console { display: none; }
+.log-view-cli #logsTable { display: none; }
+.log-view-cli .log-console {
+    display: block;
+    background: #0c0c0c; color: #d4d4d4;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: .8rem; line-height: 1.5;
+    padding: .5rem .9rem; border-radius: .4rem;
+    height: calc(100vh - 290px); min-height: 18rem;
+    overflow-y: auto; overscroll-behavior: contain;
+}
+/* CLI: walang table, paging at "Showing ..." */
+.log-view-cli #logsTable, .log-view-cli .log-paging, .log-view-cli .dataTables_processing { display: none !important; }
+.log-console-top { color: #6b7280; font-style: italic; padding: .15rem 0 .35rem; }
+.log-console-new {
+    position: sticky; bottom: .75rem; display: block; margin: -2.6rem auto .4rem; z-index: 5;
+    border: 0; border-radius: 999px; padding: .25rem .9rem; font-size: .75rem; font-weight: 600;
+    background: #22c55e; color: #052e16; box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+.log-console-new.d-none { display: none; }
+@keyframes logLineIn { from { background: #1e3a1e; } to { background: transparent; } }
+.log-line-new { animation: logLineIn 2s ease-out; }
+.log-line { white-space: pre-wrap; word-break: break-word; cursor: default; user-select: text; }
+
+/* Table: "N new logs — show" (kapag wala sa page 1) */
+.log-table-new {
+    display: block; margin: 0 auto .5rem; border: 0; border-radius: 999px; padding: .2rem .9rem;
+    font-size: .75rem; font-weight: 600; background: #1E3A8A; color: #fff;
+}
+.log-table-new.d-none { display: none; }
+.log-view-cli .log-table-new { display: none; }
+
+/* ---------- FILTERS BUTTON (tabi ng search) ---------- */
+#logsTable_wrapper .dataTables_filter { flex-wrap: nowrap; gap: .4rem; }
+.log-filter-panel { display: inline-flex; align-items: center; }
+#logFilterBtn.is-on i { color: #1E3A8A; -webkit-text-stroke: .8px currentColor; }
+.log-filter-pane { width: 340px; max-width: calc(100vw - 2rem); z-index: 1060; }
+.log-filter-pane .form-label { font-size: .72rem; color: #64748b; margin-bottom: .1rem; }
+
+/* ---------- LIVE button ---------- */
+.log-live-btn { border: 1px solid #e5e7eb; background: #fff; color: #64748b; font-weight: 600; display: inline-flex; align-items: center; gap: .35rem; }
+.log-live-dot { width: .5rem; height: .5rem; border-radius: 50%; background: #94a3b8; }
+.log-live-btn.is-on { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+.log-live-btn.is-on .log-live-dot { background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); animation: logPulse 1.6s infinite; }
+@keyframes logPulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); } 70% { box-shadow: 0 0 0 .45rem rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+
+.log-line:hover { background: #1f1f1f; }
+.log-line-warning { color: #f1c40f; }
+.log-line-error   { color: #ff5555; }
+.log-line-none    { color: #7a7a7a; cursor: default; }
+
+/* ---------- FILTER SA DESCRIPTION (User / Action / Module) ---------- */
+
+
+/* ---------- MGA BINAGO (Log Details) ---------- */
+.log-changes { display: flex; flex-direction: column; gap: .6rem; }
+.log-change { border: 1px solid #e5e7eb; border-radius: .5rem; overflow: hidden; }
+.log-change-head { display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; background: #f8fafc; font-size: .8125rem; font-weight: 600; color: #0f172a; }
+.log-change-op { font-size: .68rem; font-weight: 700; text-transform: uppercase; padding: .05rem .45rem; border-radius: 999px; }
+.log-op-added   { background: #dcfce7; color: #166534; }
+.log-op-updated { background: #dbeafe; color: #1e40af; }
+.log-op-deleted { background: #fee2e2; color: #b91c1c; }
+.log-change-table { font-size: .78rem; }
+.log-change-table th { font-size: .68rem; text-transform: uppercase; color: #64748b; background: #fff; }
+.log-change-table td { word-break: break-word; }
+.log-change-table td:first-child { width: 28%; color: #475569; font-weight: 600; }
+
+/* ---------- FLOAT button (live logs box) ---------- */
+.log-float-btn { border: 1px solid #e5e7eb; background: #fff; color: #64748b; font-weight: 500; }
+.log-float-btn:hover { background: #f5f8ff; color: #1E3A8A; }
+.log-float-btn.is-on, .log-float-btn.is-on:hover { background: #1E3A8A; border-color: #1E3A8A; color: #fff; }

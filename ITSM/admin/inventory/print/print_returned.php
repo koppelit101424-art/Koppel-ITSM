@@ -1,6 +1,14 @@
 <?php
 include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module): Print
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+if (!perm_allowed($conn, 'tx.print', true)) {
+    http_response_code(403);
+    echo '<link rel="stylesheet" href="../assets/vendor/bootstrap/css/bootstrap.min.css"><link rel="stylesheet" href="../assets/vendor/bootstrap-icons/bootstrap-icons.min.css"><link rel="stylesheet" href="../assets/css/perm_gate.css">'
+       . perm_page_lock('tx.print', 'this print-out');
+    exit;
+}
 
 if (!isset($_GET['id'])) {
     die("Invalid request.");

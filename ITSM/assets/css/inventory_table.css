@@ -1,0 +1,336 @@
+/*
+ * ============================================================================
+ *  INVENTORY TABLE - itsura
+ * ============================================================================
+ *  ANO ITO : Malinis na itsura ng "Inventory Management" table:
+ *            maliliit na uppercase na header, malinaw na sort icon,
+ *            monospace na code/serial, kalmadong status pills.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/inventory_table.css">
+ *            sa page na may <table id="inventoryTable" class="inv-table">
+ *  OUTPUT  : Style lang; walang binabagong data.
+ * ============================================================================
+ */
+
+.inv-table { --inv-navy: #3b5088; --inv-line: #e5e7eb; font-size: .875rem; }
+
+/* ---------- HEADER ---------- */
+.inv-table thead th {
+    background: #e9edf2;
+    color: #64748b;
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--inv-line) !important;
+    white-space: nowrap;
+    vertical-align: middle;
+    position: sticky;            /* nananatiling nakikita habang nag-i-scroll */
+    top: 0;
+    z-index: 2;
+}
+.inv-table thead th.sorting_asc,
+.inv-table thead th.sorting_desc { color: var(--inv-navy); }
+
+/* Ayos ng header: [sort icon] Pangalan ............ [dropdown ▾]
+   Ang .inv-th ay sumasakop sa buong lapad para nasa dulo ang dropdown. */
+.inv-th { display: flex; align-items: center; gap: .25rem; width: 100%; }
+.inv-th .inv-col-switch { margin-left: auto; }
+
+/* ---------- SORT ICON ----------
+   Pinapalitan ang dalawang malabong tatsulok ng DataTables ng iisang
+   malinaw na icon sa kaliwa: ↕ (pwedeng i-sort), ↑ (pataas), ↓ (pababa). */
+table.dataTable.inv-table thead > tr > th.sorting,
+table.dataTable.inv-table thead > tr > th.sorting_asc,
+table.dataTable.inv-table thead > tr > th.sorting_desc { padding-left: 1.75rem; padding-right: .6rem; cursor: pointer; }
+
+table.dataTable.inv-table thead > tr > th.sorting:before,
+table.dataTable.inv-table thead > tr > th.sorting_asc:before,
+table.dataTable.inv-table thead > tr > th.sorting_desc:before { display: none; }
+
+table.dataTable.inv-table thead > tr > th.sorting:after,
+table.dataTable.inv-table thead > tr > th.sorting_asc:after,
+table.dataTable.inv-table thead > tr > th.sorting_desc:after {
+    font-family: "bootstrap-icons";
+    content: "\F127";            /* bi-arrow-down-up */
+    position: absolute;
+    left: .6rem;                 /* sort icon sa KALIWA ng pangalan */
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    font-size: .75rem;
+    line-height: 1;
+    opacity: .35;
+}
+table.dataTable.inv-table thead > tr > th.sorting_asc:after  { content: "\F148"; opacity: 1; color: var(--inv-navy); } /* bi-arrow-up */
+table.dataTable.inv-table thead > tr > th.sorting_desc:after { content: "\F128"; opacity: 1; color: var(--inv-navy); } /* bi-arrow-down */
+table.dataTable.inv-table thead > tr > th.sorting:hover:after { opacity: .7; }
+
+/* ---------- COLUMN SWITCH (dropdown sa header) ---------- */
+.inv-col-toggle {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: .1rem .25rem;
+    border-radius: .3rem;
+    line-height: 1;
+    font-size: .7rem;
+}
+
+.inv-col-switch .dropdown-menu { font-size: .8125rem; text-transform: none; letter-spacing: 0; min-width: 9rem; }
+.inv-col-switch .dropdown-item.active,
+.inv-col-switch .dropdown-item:active { background: var(--inv-navy); color: #fff; }
+
+/* ---------- NAPILING LAMAN NG "QR" AT "BRAND" ----------
+   Nasa cell ang lahat ng pagpipilian; ang data-show-* ng <table> ang
+   nagsasabi kung alin ang nakikita. */
+.inv-table .inv-v { display: none; }
+.inv-table[data-show-qr="id"]        .inv-v-id,
+.inv-table[data-show-qr="qr"]        .inv-v-qr,
+.inv-table[data-show-qr="code"]      .inv-v-code,
+.inv-table[data-show-brand="brand"]  .inv-v-brand,
+.inv-table[data-show-brand="model"]  .inv-v-model,
+.inv-table[data-show-brand="serial"] .inv-v-serial,
+.inv-table[data-show-brand="desc"]   .inv-v-desc,
+.inv-table[data-show-brand="type"]   .inv-v-type,
+.inv-table[data-show-brand="condition"] .inv-v-condition { display: inline; }
+
+/* Mahabang description: isang linya lang, buo kapag itinapat ang mouse */
+.inv-table[data-show-brand="desc"] .inv-v-desc {
+    display: inline-block; max-width: 320px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+}
+
+/* ---------- BODY ---------- */
+.inv-table tbody td { border-bottom: 1px solid #f1f5f9; padding-top: .55rem; padding-bottom: .55rem; color: #1f2937; }
+.inv-table tbody tr { cursor: pointer; transition: background-color .15s; }
+.inv-table tbody tr:hover > td { background: #f5f8ff; }
+
+.inv-item  { font-weight: 500; }
+.inv-code  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8125rem; color: #334155; }
+.inv-muted { color: #94a3b8; font-size: .8125rem; }
+.inv-qr img {
+    width: 38px; height: 38px;
+    border: 1px solid var(--inv-line);
+    border-radius: .35rem;
+    padding: 2px;
+    background: #fff;
+}
+
+/* ---------- STATUS PILLS ---------- */
+.inv-pill {
+    display: inline-flex; align-items: center; gap: .35rem;
+    padding: .2rem .6rem;
+    border-radius: 999px;
+    font-size: .75rem; font-weight: 600;
+    white-space: nowrap;
+}
+.inv-pill::before { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+.inv-pill-stock    { background: #dcfce7; color: #166534; }
+.inv-pill-use      { background: #fef3c7; color: #92400e; }
+.inv-pill-consumed { background: #f1f5f9; color: #475569; }
+
+/* Bagong idinagdag na row: sandaling naka-highlight */
+.inv-table tbody tr.inv-row-new > td { animation: inv-row-flash 2.5s ease-out; }
+@keyframes inv-row-flash { from { background: #dbeafe; } to { background: transparent; } }
+
+/* ---------- DATATABLES CONTROLS ---------- */
+#inventoryTable_wrapper .dataTables_filter input {
+    width: 280px; max-width: 100%;
+    border-radius: .5rem;
+    padding: .35rem .75rem;
+}
+#inventoryTable_wrapper .dataTables_info { color: #64748b; font-size: .8125rem; }
+
+/* Page-size dropdown sa kaliwa ng "Showing 26 to 50 of 299 entries" */
+#inventoryTable_wrapper .dataTables_info { white-space: nowrap; padding-top: 0; }
+#inventoryTable_wrapper .inv-len-select {
+    display: inline-block; width: auto;
+    margin: 0 .5rem 0 0; padding-top: .1rem; padding-bottom: .1rem;
+    font-size: .8125rem; vertical-align: middle;
+}
+
+/* Itaas ng table: search sa kaliwang dulo, Add Item sa kanang dulo */
+#inventoryTable_wrapper div.dataTables_filter { text-align: left; }
+#inventoryTable_wrapper div.dataTables_filter { display: flex; align-items: center; gap: .25rem; }
+#inventoryTable_wrapper div.dataTables_filter label { margin: 0; }
+#inventoryTable_wrapper div.dataTables_filter input { margin-left: 0; width: 320px; max-width: 100%; }
+#inventoryTable_wrapper .inv-toolbar { display: flex; justify-content: flex-end; }
+
+/* ---------- HOVER: makikita ang "hitbox" ----------
+   Buong header cell = pang-sort  -> maputlang asul
+   Maliit na ▾ button = dropdown  -> mas matingkad, may outline
+   Kapag nasa ▾ ang mouse, hindi naka-highlight ang buong cell, para
+   malinaw na dropdown ang mapipindot at hindi sort. */
+.inv-table thead th { transition: background-color .15s, color .15s; }
+
+.inv-table thead th.sorting:hover,
+.inv-table thead th.sorting_asc:hover,
+.inv-table thead th.sorting_desc:hover {
+    background: #e0e7ff;
+    color: var(--inv-navy);
+}
+.inv-table thead th:has(.inv-col-toggle:hover) {
+    background: #e9edf2;
+    color: #64748b;
+}
+.inv-table thead th.sorting_asc:has(.inv-col-toggle:hover),
+.inv-table thead th.sorting_desc:has(.inv-col-toggle:hover) { color: var(--inv-navy); }
+
+/* ▾ button: walang background o border; ang icon mismo ang nagkukulay */
+.inv-col-toggle,
+.inv-col-toggle:hover,
+.inv-col-toggle:focus,
+.inv-col-toggle[aria-expanded="true"] { background: transparent; border: 0; box-shadow: none; }
+
+.inv-col-toggle i { color: #94a3b8; transition: color .15s, transform .15s; -webkit-text-stroke: .4px currentColor; }
+.inv-col-toggle:hover i,
+.inv-col-toggle[aria-expanded="true"] i { color: var(--inv-navy); -webkit-text-stroke: 1px currentColor; }
+.inv-col-toggle[aria-expanded="true"] i { transform: rotate(180deg); }
+.inv-col-toggle:focus-visible { outline: 2px solid var(--inv-navy); outline-offset: 1px; border-radius: .25rem; }
+
+/* Laging nakakaliwa ang header ([sort] Pangalan), kahit nakakanan
+   (Qty) o nakagitna (Status) ang laman ng column sa ibaba. */
+.inv-table thead th { text-align: left !important; }
+
+/* ---------- FILTER ICON (tabi ng search) ----------
+   Walang background o border; ang icon mismo ang nagkukulay sa hover. */
+.inv-icon-btn {
+    background: transparent; border: 0; padding: .25rem .4rem; line-height: 1;
+    font-size: 1.1rem;
+}
+.inv-icon-btn i { color: #94a3b8; transition: color .15s; -webkit-text-stroke: .3px currentColor; }
+.inv-icon-btn:hover i,
+.inv-icon-btn[aria-expanded="true"] i { color: #1E3A8A; -webkit-text-stroke: .8px currentColor; }
+.inv-icon-btn:focus-visible { outline: 2px solid #1E3A8A; outline-offset: 1px; border-radius: .25rem; }
+
+/* Tuldok kapag may naka-apply na filter */
+.inv-filter-dot {
+    position: absolute; top: .15rem; right: .2rem;
+    width: .5rem; height: .5rem; border-radius: 50%;
+    background: #dc3545; border: 2px solid #fff;
+}
+
+.inv-filter-menu { width: 460px; max-width: calc(100vw - 2rem); font-size: .875rem; }
+.inv-filter-menu .form-label { font-size: .75rem; color: #64748b; margin-bottom: .15rem; }
+.inv-filter-menu .form-control,
+.inv-filter-menu .form-select { font-size: .8125rem; }
+
+/* ---------- CHECKBOX COLUMN ---------- */
+.inv-table .inv-check-cell { width: 2.25rem; text-align: center !important; padding-left: .5rem; padding-right: .25rem; cursor: default; }
+.inv-table .inv-check-cell .form-check-input { margin: 0; cursor: pointer; }
+.inv-table .form-check-input:checked,
+.inv-table .form-check-input:indeterminate { background-color: #1E3A8A; border-color: #1E3A8A; }
+.inv-table tbody tr.inv-row-selected > td { background: #eef2ff; }
+
+/* ---------- BULK ACTION BAR (ibabang-gitna) ---------- */
+.inv-bulk-bar {
+    position: fixed; left: 50%; bottom: 1.5rem;
+    transform: translate(-50%, 150%);
+    display: flex; align-items: center; gap: .25rem;
+    padding: .4rem .6rem .4rem 1rem;
+    background: #1E3A8A; color: #fff;
+    border-radius: 999px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, .3);
+    z-index: 1250;                           /* ibabaw ng page, ilalim ng toast */
+    opacity: 0; pointer-events: none;
+    transition: transform .25s ease, opacity .25s ease;
+    font-size: .875rem;
+}
+.inv-bulk-bar.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.inv-bulk-count { white-space: nowrap; margin-right: .25rem; }
+.inv-bulk-sep { width: 1px; height: 1.25rem; background: rgba(255,255,255,.3); margin: 0 .35rem; }
+
+/* Icons lang: walang background; nagkukulay ang icon sa hover */
+.inv-bulk-btn {
+    background: transparent; border: 0; color: rgba(255,255,255,.75);
+    width: 2.1rem; height: 2.1rem; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1.05rem; transition: color .15s;
+}
+.inv-bulk-btn:hover { color: #fff; }
+.inv-bulk-btn.inv-bulk-danger:hover { color: #fca5a5; }
+.inv-bulk-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.inv-bulk-btn:disabled { opacity: .4; }
+
+/* Checkbox header: walang sort icon; buong cell ay pang-Select all */
+table.dataTable.inv-table thead > tr > th.inv-check-cell { padding-left: .5rem !important; padding-right: .25rem !important; cursor: pointer; }
+table.dataTable.inv-table thead > tr > th.inv-check-cell:before,
+table.dataTable.inv-table thead > tr > th.inv-check-cell:after { display: none !important; }
+.inv-table thead th.inv-check-cell:hover { background: #e0e7ff; }
+
+/* ============================================================================
+ *  COMPACT / EXPAND (assets/js/table_view_mode.js)
+ * ============================================================================
+ *  ANO ITO : inv-ccol = Compact lang;  inv-xcol = Expand lang.
+ *            Ang data-view ng <table> ang nagsasabi kung alin ang nakatago.
+ *  OUTPUT  : Style lang.
+ * ========================================================================== */
+.inv-table[data-view="compact"] .inv-xcol,
+.inv-table[data-view="expand"]  .inv-ccol { display: none !important; }
+
+/* Compact / Expand button: kapareho ng filter icon; asul kapag naka-Expand */
+.inv-view-toggle[data-mode="expand"] i { color: #1E3A8A; -webkit-text-stroke: .8px currentColor; }
+
+/* Search + filter + toggle: iisang hanay (sa mga table na may toggle) */
+.dataTables_wrapper div.dataTables_filter:has(.inv-view-toggle) { display: flex; align-items: center; gap: .35rem; text-align: left; }
+.dataTables_wrapper div.dataTables_filter:has(.inv-view-toggle) label { margin: 0; }
+
+/* Mahahabang column sa Expand: isang linya lang */
+.inv-table[data-view="expand"] td { white-space: nowrap; }
+
+/*
+ * ============================================================================
+ *  GROUPS (assets/js/inventory_groups.js)
+ * ============================================================================
+ *  ANO ITO : .inv-grp-row  = row ng group (hal. "▸ Keyboard  12 units")
+ *            .inv-unit-row = unit sa ilalim ng group (lumalabas kapag bukas)
+ *  OUTPUT  : Itsura lang.
+ * ============================================================================
+ */
+.inv-table tbody tr.inv-grp-row { cursor: pointer; }
+.inv-table tbody tr.inv-grp-row > td { background: #fbfcfe; }
+.inv-table tbody tr.inv-grp-row:hover > td { background: #f1f5fb; }
+.inv-table tbody tr.inv-grp-row.inv-grp-open > td { background: #eef2fb; border-bottom-color: #dbe3f4; }
+.inv-grp-item { white-space: nowrap; }
+.inv-grp-toggle {
+    border: 0; background: none; padding: 0; width: 1.5rem; height: 1.5rem; margin-right: .25rem;
+    display: inline-flex; align-items: center; justify-content: center; border-radius: .35rem; color: #1E3A8A;
+    vertical-align: middle;
+}
+.inv-grp-toggle:hover { background: #e0e7ff; }
+.inv-grp-toggle:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+.inv-grp-toggle i { transition: transform .15s ease; font-size: .8rem; }
+.inv-grp-open .inv-grp-toggle i { transform: rotate(90deg); }
+.inv-grp-name { font-weight: 600; color: #0f172a; }
+.inv-grp-meta { margin-left: .5rem; font-size: .75rem; color: #64748b; font-weight: 400; }
+.inv-grp-add {
+    border: 1px solid #c7d2fe; background: #fff; color: #1E3A8A; border-radius: .4rem;
+    width: 1.45rem; height: 1.45rem; padding: 0; margin-left: .5rem; font-size: .75rem;
+    display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+    opacity: 0; transition: opacity .12s ease;
+}
+.inv-grp-row:hover .inv-grp-add, .inv-grp-add:focus-visible, .inv-grp-open .inv-grp-add { opacity: 1; }
+.inv-grp-add:hover { background: #1E3A8A; color: #fff; border-color: #1E3A8A; }
+.inv-grp-badge {
+    display: inline-block; min-width: 1.6rem; padding: .1rem .45rem; border-radius: 999px;
+    background: #e0e7ff; color: #1E3A8A; font-size: .75rem; font-weight: 600; text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.inv-grp-status { display: inline-flex; flex-wrap: wrap; gap: .25rem; justify-content: center; }
+.inv-grp-status .inv-pill { white-space: nowrap; }
+
+/* Mga unit sa ilalim ng group */
+.inv-table tbody tr.inv-unit-row > td { background: #fff; border-bottom-color: #f1f5f9; }
+.inv-table tbody tr.inv-unit-row > td:first-child { box-shadow: inset 3px 0 0 #c7d2fe; }
+.inv-table tbody tr.inv-unit-row td.inv-item { padding-left: 2.1rem; color: #475569; font-weight: 400; position: relative; }
+.inv-table tbody tr.inv-unit-row td.inv-item::before {
+    content: ""; position: absolute; left: 1.05rem; top: 0; bottom: 50%; width: .6rem;
+    border-left: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; border-bottom-left-radius: 4px;
+}
+.inv-table tbody tr.inv-unit-row:hover > td { background: #f8fafc; }
+.inv-table tbody tr.inv-unit-hidden { display: none; }
+
+/* Naka-lock na field (Edit / Add: sinusunod ang group) */
+select.iam-locked, input[readonly].iam-locked { pointer-events: none; background-color: #f1f5f9; }
+#editItemName[readonly], #addItemName[readonly] { background-color: #f1f5f9; }

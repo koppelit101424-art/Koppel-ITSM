@@ -1,0 +1,166 @@
+/*
+ * ============================================================================
+ *  DESKTOPS PAGE - itsura
+ * ============================================================================
+ *  ANO ITO : Dagdag na style para sa Desktops page. Ang table mismo
+ *            (header, sort icon, checkbox, bulk bar) ay galing sa
+ *            inventory_table.css; dito lang ang para sa desktops:
+ *            area filter, toolbar, Details / Form / Assign pop-ups,
+ *            ‹ › arrows at right-click menu.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/inventory_table.css">
+ *            <link rel="stylesheet" href="../assets/css/desktops.css">
+ *  OUTPUT  : Style lang; walang binabagong data.
+ * ============================================================================
+ */
+
+:root { --dsk-navy: #1E3A8A; --dsk-line: #e5e7eb; }
+
+/* ---------- AREA FILTER (pills) ---------- */
+.dsk-areas { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.dsk-area {
+    display: inline-flex; align-items: center; gap: .4rem;
+    border: 1px solid var(--dsk-line); background: #fff; color: #475569;
+    border-radius: 999px; padding: .3rem .8rem; font-size: .8125rem; font-weight: 500;
+    transition: background-color .15s, color .15s, border-color .15s;
+}
+.dsk-area:hover { border-color: #c7d2fe; color: var(--dsk-navy); background: #f5f8ff; }
+.dsk-area.active { background: var(--dsk-navy); border-color: var(--dsk-navy); color: #fff; }
+.dsk-area-count {
+    font-size: .7rem; font-weight: 600; padding: .05rem .4rem; border-radius: 999px;
+    background: #f1f5f9; color: #64748b;
+}
+.dsk-area.active .dsk-area-count { background: rgba(255,255,255,.2); color: #fff; }
+.dsk-area:focus-visible { outline: 2px solid var(--dsk-navy); outline-offset: 2px; }
+
+/* ---------- TABLE ---------- */
+.dsk-table .inv-qr img { width: 34px; height: 34px; }
+.dsk-table .dsk-user { color: var(--dsk-navy); font-weight: 600; text-decoration: none; }
+.dsk-table .dsk-user:hover { text-decoration: underline; }
+.dsk-unassigned {
+    display: inline-block; font-size: .75rem; font-weight: 600;
+    padding: .15rem .55rem; border-radius: 999px; background: #fef3c7; color: #92400e;
+}
+.dsk-trunc { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- DATATABLES CONTROLS (kapareho ng #inventoryTable) ---------- */
+#desktopTable_wrapper div.dataTables_filter { display: flex; align-items: center; gap: .25rem; text-align: left; }
+#desktopTable_wrapper div.dataTables_filter label { margin: 0; }
+#desktopTable_wrapper div.dataTables_filter input {
+    margin-left: 0; width: 320px; max-width: 100%; border-radius: .5rem; padding: .35rem .75rem;
+}
+#desktopTable_wrapper .dataTables_info { color: #64748b; font-size: .8125rem; white-space: nowrap; padding-top: 0; }
+#desktopTable_wrapper .inv-len-select {
+    display: inline-block; width: auto; margin: 0 .5rem 0 0;
+    padding-top: .1rem; padding-bottom: .1rem; font-size: .8125rem; vertical-align: middle;
+}
+#desktopTable_wrapper .inv-toolbar { display: flex; justify-content: flex-end; }
+@media (max-width: 991.98px) {
+    #desktopTable_wrapper .inv-toolbar { justify-content: flex-start; }
+}
+
+/* ---------- POP-UP HEADER ---------- */
+.dsk-modal-head { background: var(--dsk-navy); color: #fff; padding: .9rem 1.25rem; }
+.dsk-modal-head .modal-title { font-weight: 600; font-size: 1.05rem; }
+.min-w-0 { min-width: 0; }
+
+/* ---------- DETAILS ---------- */
+.dsk-d-qr { width: 52px; height: 52px; background: #fff; border-radius: .4rem; padding: 3px; flex: none; }
+.dsk-d-qr[src=""] { display: none; }
+.dsk-d-qr[role="button"] { cursor: zoom-in; }
+
+/* QR pop-up: natural na laki ng PNG (kapareho ng new tab), hindi lalampas sa modal */
+.dsk-qr-full { max-width: 100%; height: auto; image-rendering: pixelated; background: #fff;
+               border: 1px solid #e5e7eb; border-radius: .4rem; }
+.dsk-d-user {
+    display: flex; align-items: center; gap: .85rem;
+    padding: .75rem 1rem; border: 1px solid var(--dsk-line); border-radius: .6rem; background: #f8fafc;
+}
+.dsk-d-avatar {
+    width: 40px; height: 40px; border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: #e0e7ff; color: var(--dsk-navy); font-size: 1.2rem;
+}
+.dsk-d-head {
+    font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+    color: #64748b; border-bottom: 1px solid var(--dsk-line); padding-bottom: .4rem; margin-bottom: .75rem;
+}
+/* Card bawat category (Hardware, System & Network, atbp.) */
+.dsk-card-head {
+    color: var(--dsk-navy); font-weight: 700; font-size: .9rem;
+    border-bottom: 1px solid var(--dsk-line); padding-bottom: .5rem; margin-bottom: .75rem;
+}
+.dsk-field + .dsk-field { margin-top: .65rem; }
+.dsk-field label { display: block; color: #6c757d; font-size: .8rem; margin-bottom: .1rem; }
+.dsk-field p { margin: 0; font-weight: 600; color: #1f2937; word-break: break-word; }
+.dsk-card p.dsk-empty { color: #94a3b8; font-weight: 400; }
+
+.dsk-dl { display: grid; grid-template-columns: 110px 1fr; gap: .4rem .75rem; margin: 0; font-size: .875rem; }
+.dsk-dl dt { color: #64748b; font-weight: 500; }
+.dsk-dl dd { margin: 0; color: #1f2937; word-break: break-word; }
+.dsk-empty { color: #94a3b8; }
+
+/* ‹ › arrows: naka-fixed sa screen; 400px = kalahati ng modal-lg */
+.dsk-nav-btn {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 1060;
+    width: 44px; height: 44px; border-radius: 50%; border: 0;
+    background: #fff; color: var(--dsk-navy); box-shadow: 0 2px 10px rgba(0,0,0,.25);
+    display: flex; align-items: center; justify-content: center; font-size: 1.15rem;
+    transition: background-color .15s, color .15s;
+}
+.dsk-nav-btn:hover:not(:disabled) { background: var(--dsk-navy); color: #fff; }
+.dsk-nav-btn:disabled { opacity: .35; cursor: not-allowed; }
+.dsk-nav-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.dsk-nav-prev { left:  calc(50% - 400px - 64px); }
+.dsk-nav-next { right: calc(50% - 400px - 64px); }
+@media (max-width: 991.98px) {
+    .dsk-nav-prev { left: 6px; }
+    .dsk-nav-next { right: 6px; }
+    .dsk-nav-btn  { width: 36px; height: 36px; opacity: .92; }
+}
+.dsk-nav-counter { font-size: .85rem; opacity: .85; white-space: nowrap; }
+
+/* ---------- AREA COMBO (type + suggestion list) ---------- */
+.dsk-combo { position: relative; }
+.dsk-combo-list {
+    display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 1070;
+    list-style: none; margin: 0; padding: .25rem 0; max-height: 220px; overflow-y: auto;
+    background: #fff; border: 1px solid var(--dsk-line); border-radius: .5rem;
+    box-shadow: 0 8px 24px rgba(15,23,42,.12); font-size: .875rem;
+}
+.dsk-combo.open .dsk-combo-list { display: block; }
+.dsk-combo-list li { padding: .45rem .75rem; cursor: pointer; color: #334155; }
+.dsk-combo-list li.active,
+.dsk-combo-list li:hover { background: #f5f8ff; color: var(--dsk-navy); }
+.dsk-combo-list li[aria-selected="true"] { font-weight: 600; color: var(--dsk-navy); }
+.dsk-combo-list li[hidden] { display: none; }
+.dsk-combo-list .dsk-combo-empty { color: #94a3b8; cursor: default; font-style: italic; }
+.dsk-combo-list .dsk-combo-empty:hover { background: transparent; color: #94a3b8; }
+
+/* ---------- ASSIGN ---------- */
+.dsk-assign-list {
+    list-style: none; padding: 0; max-height: 160px; overflow: auto;
+    border: 1px solid var(--dsk-line); border-radius: .5rem; font-size: .8125rem;
+}
+.dsk-assign-list li { padding: .4rem .75rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; gap: .75rem; }
+.dsk-assign-list li:last-child { border-bottom: 0; }
+.dsk-assign-list .dsk-al-user { color: #64748b; text-align: right; }
+
+#desktopAssignModal .select2-container { width: 100% !important; }
+#desktopAssignModal .select2-selection--single { height: 38px; border-color: #ced4da; border-radius: .375rem; }
+#desktopAssignModal .select2-selection__rendered { line-height: 36px !important; padding-left: .75rem !important; }
+#desktopAssignModal .select2-selection__arrow { height: 36px !important; }
+.dsk-s2-meta { display: block; font-size: .75rem; color: #64748b; }
+.select2-results__option--highlighted .dsk-s2-meta { color: rgba(255,255,255,.8); }
+
+/* ---------- RIGHT-CLICK MENU ---------- */
+.dsk-context-menu {
+    position: absolute; z-index: 1300; display: none; min-width: 190px; padding: .3rem 0;
+    background: #fff; border: 1px solid var(--dsk-line); border-radius: .5rem;
+    box-shadow: 0 8px 24px rgba(15,23,42,.15);
+}
+.dsk-context-menu button {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    padding: .45rem 1rem; font-size: .875rem; color: #334155;
+}
+.dsk-context-menu button:hover,
+.dsk-context-menu button:focus-visible { background: #f5f8ff; color: var(--dsk-navy); outline: none; }

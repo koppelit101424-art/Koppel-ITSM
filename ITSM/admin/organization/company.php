@@ -1,6 +1,12 @@
 <?php
 include __DIR__ . '/../../includes/auth.php';
 include __DIR__ . '/../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module): bawal tingnan -> lock, walang data
+require_once __DIR__ . '/../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+if (!perm_allowed($conn, 'org.company', true)) {
+    echo perm_page_lock('org.company', 'the companies');
+    return;
+}
 
 /* Get unique companies */
 $query = $conn->query("

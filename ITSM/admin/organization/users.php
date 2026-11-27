@@ -1,364 +1,267 @@
 <?php
+/*
+ * ============================================================================
+ *  USERS PAGE - TABLE, FILTERS, SEARCH, SORT, POP-UP FORMS
+ * ============================================================================
+ *  ANO ITO : Listahan ng lahat ng user account (kapareho ng disenyo ng ibang
+ *            table: Credentials, Inventory):
+ *              - Company chips sa itaas (puwedeng marami; may bilang)
+ *              - Search: pangalan, Emp ID, email, position, department...
+ *              - Filter icon (tabi ng search): Department, Area, User type,
+ *                Date hired, Email (may / wala)
+ *              - ☐ bawat row + bulk bar sa ibaba: Print, Export, Enable,
+ *                Disable, Delete ng mga napili
+ *              - ▾ sa header ng "Status": Active / Resigned / Disabled (may bilang)
+ *              - Sort: click sa header
+ *              - ⤢ / ⤡: Compact (Name, Position, Department, Company, Status)
+ *                o Expand (+ Emp ID, Email, Area, Type, Date Hired)
+ *              - Click sa row: Profile (parang social media); ⋮ > Account details
+ *              - ⋮ / right-click: Details, Edit, Change password,
+ *                Enable / Disable, Delete
+ *              - Add / Edit / Change password: pop-up (walang lipat ng page)
+ *                (?add_user=1, ?edit_user=5, ?pw_user=5 = bukas agad ang pop-up)
+ *              - Export CSV / Print: ang naka-filter (lahat ng page)
+ *
+ *  GAMIT   : index.php?page=organization/users
+ *
+ *  DATA    : user_tb (includes/user_data.php)
+ *            AJAX: user_get, user_check_empid, user_save, user_password,
+ *                  user_status, user_delete (includes/user_api.php)
+ *
+ *  OUTPUT  : HTML ng page. Galaw: assets/js/users.js,
+ *            itsura: assets/css/inventory_table.css + users.css
+ * ============================================================================
+ */
 include __DIR__ . '/../../includes/auth.php';
 include __DIR__ . '/../../includes/db.php';
-include __DIR__ . '/includes/user_sql.php';
+require_once __DIR__ . '/../../shared/helpers/permissions.php';
+require_once __DIR__ . '/includes/user_data.php';
 
-// Get filter values from GET
-$filterCompany = $_GET['company'] ?? '';
-$filterDepartment = $_GET['department'] ?? '';
-$filterArea = $_GET['area'] ?? '';
-$filterStatus = $_GET['status'] ?? '';
-$dateFrom = $_GET['date_from'] ?? '';
-$dateTo = $_GET['date_to'] ?? '';
-
-// Fetch unique companies, departments, areas for filter buttons
-$companiesArr = [];
-$departmentsArr = [];
-$areasArr = [];
-
-$companies = $conn->query("SELECT DISTINCT company FROM user_tb WHERE company IS NOT NULL AND company != '' ORDER BY company DESC");
-while($c = $companies->fetch_assoc()) $companiesArr[] = $c['company'];
-
-$departments = $conn->query("SELECT DISTINCT department FROM user_tb WHERE department IS NOT NULL AND department != '' ORDER BY department ASC");
-while($d = $departments->fetch_assoc()) $departmentsArr[] = $d['department'];
-
-$areas = $conn->query("SELECT DISTINCT area FROM user_tb WHERE area IS NOT NULL AND area != '' ORDER BY area ASC");
-while($a = $areas->fetch_assoc()) $areasArr[] = $a['area'];
-
-// Build SQL query with filters
-$sql = "SELECT * FROM user_tb WHERE 1=1";
-$params = [];
-$types = '';
-
-if($filterCompany){
-    $sql .= " AND company = ?";
-    $params[] = $filterCompany;
-    $types .= 's';
+// Bawal tingnan (kapag naka-ON ang Organization sa Permissions): walang data
+if (!perm_allowed($conn, 'users.view', true)) {
+    echo perm_page_lock('users.view', 'the users');
+    return;
 }
+$isAdmin = ($_SESSION['user_type'] ?? '') === 'admin';
+// Edit / Password / Status / Delete: admin lang (dati). Kapag naka-ON ang Organization,
+// ipinapakita sa lahat pero naka-gray (data-perm) para sa walang permission.
+$showActions = $isAdmin || perm_is_enforced($conn, 'users.edit') || perm_is_enforced($conn, 'users.delete') || perm_is_enforced($conn, 'users.password');
 
-if($filterDepartment){
-    $sql .= " AND department = ?";
-    $params[] = $filterDepartment;
-    $types .= 's';
+$users = [];
+$res = $conn->query('SELECT user_id, emp_id, fullname, position, email, department, company, area, user_type,
+                            date_hired, date_resigned, is_active FROM user_tb ORDER BY fullname');
+$extras = user_extras($conn);                                      // dagdag na positions / departments
+while ($res && $r = $res->fetch_assoc()) {
+    $r['extra_pos']  = $extras[(int) $r['user_id']]['pos'] ?? [];
+    $r['extra_dept'] = $extras[(int) $r['user_id']]['dept'] ?? [];
+    $users[] = $r;
 }
+$lists = user_lists($conn);
+$e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 
-if($filterArea){
-    $sql .= " AND area = ?";
-    $params[] = $filterArea;
-    $types .= 's';
+// Bilang bawat company (chips) at bawat status (▾ ng Status)
+$compCount = [];
+foreach ($users as $u) {
+    $c = trim((string) $u['company']) ?: '(none)';
+    $compCount[$c] = ($compCount[$c] ?? 0) + 1;
 }
-
-if($filterStatus){
-    if($filterStatus === 'active'){
-        $sql .= " AND is_active = 1";
-    } elseif($filterStatus === 'disabled'){
-        $sql .= " AND is_active = 0";
-    }
-}
-
-// Date range filter
-if($dateFrom && $dateTo){
-    $sql .= " AND date_hired BETWEEN ? AND ?";
-    $params[] = $dateFrom;
-    $params[] = $dateTo;
-    $types .= 'ss';
-}
-
-$sql .= " ORDER BY fullname ASC";
-
-$stmt = $conn->prepare($sql);
-if(!empty($params)){
-    $stmt->bind_param($types, ...$params);
-}
-$stmt->execute();
-$result = $stmt->get_result();
+uksort($compCount, static fn($a, $b) => $compCount[$b] <=> $compCount[$a] ?: strcasecmp($a, $b));
 ?>
+<link rel="stylesheet" href="../assets/css/inventory_table.css">
+<link rel="stylesheet" href="../assets/css/users.css">
+<link rel="stylesheet" href="../assets/css/user_profile.css"><!-- ‹ › ng pop-up (kasama rin sa admin) -->
+<link rel="stylesheet" href="../assets/css/assets_page.css">
+<link rel="stylesheet" href="../assets/css/users_page.css">
 
-<div class="container-fluid">
+<!--
+  ============================================================================
+   HEADER + DIRECTORY OVERVIEW (simple, navy at gray)
+  ============================================================================
+   ANO ITO : Mga bilang ng tao sa system (click = filter) at bar ayon sa
+             company (pumalit sa company chips; puwedeng marami).
+             Galing sa mga row ng table (users_page.js): data-status, data-type,
+             data-company, data-hired, data-has-email. Sumusunod pagka-save.
+  ============================================================================
+-->
+<div class="ap-head">
+    <span class="ap-head-icon"><i class="fa-solid fa-users"></i></span>
+    <div class="min-w-0">
+        <h4 class="ap-title">Users</h4>
+        <div class="ap-sub">Everyone who can log in to the ITSM. Click a number to filter, or a user to open the profile.</div>
+    </div>
+</div>
 
-<!-- FILTER CARD -->
-<div class="card shadow-sm mb-2">
-    <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 fw-semibold text-primary">
-            <i class="fas fa-filter me-1"></i> Filter Users
-        </h6>
-        <div class="d-flex gap-2">
-            <a href="?page=organization/users" class="btn btn-secondary btn-sm">
-                <i class="fas fa-undo me-1"></i> Reset
-            </a>
-            <button type="submit" form="userFilterForm" class="btn btn-primary btn-sm">
-                <i class="fas fa-search me-1"></i> Filter
+<div class="uo-stats" role="group" aria-label="Quick filters">
+    <button type="button" class="uo-stat" data-uo="all"><span class="uo-ico"><i class="fa-solid fa-users"></i></span><span><b data-uo-n="all">—</b><small>All users</small></span></button>
+    <button type="button" class="uo-stat" data-uo="active"><span class="uo-ico"><i class="fa-solid fa-user-check"></i></span><span><b data-uo-n="active">—</b><small>Active</small></span></button>
+    <button type="button" class="uo-stat" data-uo="resigned"><span class="uo-ico"><i class="fa-solid fa-user-clock"></i></span><span><b data-uo-n="resigned">—</b><small>Resigned</small></span></button>
+    <button type="button" class="uo-stat" data-uo="disabled"><span class="uo-ico"><i class="fa-solid fa-user-slash"></i></span><span><b data-uo-n="disabled">—</b><small>Disabled</small></span></button>
+    <button type="button" class="uo-stat" data-uo="admin"><span class="uo-ico"><i class="fa-solid fa-user-shield"></i></span><span><b data-uo-n="admin">—</b><small>IT admins</small></span></button>
+    <button type="button" class="uo-stat" data-uo="new"><span class="uo-ico"><i class="fa-solid fa-user-plus"></i></span><span><b data-uo-n="new">—</b><small>Hired in 30 days</small></span></button>
+    <button type="button" class="uo-stat uo-warn" data-uo="noemail"><span class="uo-ico"><i class="fa-solid fa-envelope-open"></i></span><span><b data-uo-n="noemail">—</b><small>No email</small></span></button>
+</div>
+
+<section class="uo-card">
+    <div class="uo-card-head">
+        <span class="uo-title">By company</span>
+        <span class="uo-hint">Click to filter; pick more than one to compare</span>
+    </div>
+    <div class="uo-bar" id="uoBar" role="img" aria-label="Users by company"></div>
+    <div class="uo-legend" id="uoLegend"></div>
+</section>
+
+<div class="card ap-card mb-4 usr-page" data-table="usersTable">
+    <div class="card-header d-none"><!-- laman: inililipat ng users.js sa toolbar ng table -->
+
+        <!-- Filter icon: inililipat ng users.js sa tabi ng search -->
+        <div class="dropdown" id="usrFilterWrap">
+            <button type="button" class="inv-icon-btn position-relative" id="usrFilterBtn" data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside" aria-expanded="false" aria-label="More filters" title="More filters">
+                <i class="bi bi-funnel"></i><span class="inv-filter-dot d-none" id="usrFilterDot"></span>
             </button>
-                <button type="button" onclick="printUsers()" class="btn btn-success btn-sm">
-                    <i class="fas fa-print me-1"></i> Print
-                </button>
-                <button type="button" onclick="exportUsersCSV()" class="btn btn-info btn-sm">
-                    <i class="fas fa-file-csv me-1"></i> Export CSV
-                </button>
+            <div class="dropdown-menu shadow-sm p-3 usr-filter-menu">
+                <div class="row g-2">
+                    <div class="col-12">
+                        <label class="form-label" for="usrFDepartment">Department</label>
+                        <select class="form-select form-select-sm usr-f" id="usrFDepartment" data-f="department" data-label="Department">
+                            <option value="">All departments</option>
+                            <?php foreach ($lists['department'] as $v): ?><option value="<?= $e($v) ?>"><?= $e($v) ?></option><?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="usrFArea2">Area</label>
+                        <select class="form-select form-select-sm usr-f" id="usrFArea2" data-f="area" data-label="Area">
+                            <option value="">All areas</option>
+                            <?php foreach ($lists['area'] as $v): ?><option value="<?= $e($v) ?>"><?= $e($v) ?></option><?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="usrFType2">User type</label>
+                        <select class="form-select form-select-sm usr-f" id="usrFType2" data-f="type" data-label="Type">
+                            <option value="">All types</option>
+                            <?php foreach (user_types() as $k => $t): ?><option value="<?= $e($k) ?>"><?= $e($t) ?></option><?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="usrFFrom">Hired from</label>
+                        <input type="date" class="form-control form-control-sm usr-f" id="usrFFrom" data-f="from" data-label="Hired from">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="usrFTo">Hired to</label>
+                        <input type="date" class="form-control form-control-sm usr-f" id="usrFTo" data-f="to" data-label="Hired to">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="usrFEmailF">Email</label>
+                        <select class="form-select form-select-sm usr-f" id="usrFEmailF" data-f="email" data-label="Email">
+                            <option value="">Any</option>
+                            <option value="with">With an email</option>
+                            <option value="without">Without an email</option>
+                        </select>
+                    </div>
+                </div>
+                <hr class="my-2">
+                <button type="button" class="btn btn-sm btn-link px-0 usr-clear-all">Clear all filters</button>
+            </div>
+        </div>
+
+        <!-- Compact / Expand (tabi ng filter icon) -->
+        <button type="button" class="inv-icon-btn inv-view-toggle" id="usrViewToggle" data-view-for="usersTable"
+                aria-label="Expand table" title="Expand table (show all columns)">
+            <i class="bi bi-arrows-angle-expand"></i>
+        </button>
+
+        <!-- Inililipat ng users.js sa kanan ng search bar -->
+        <div id="usrToolbarButtons" class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+            <div id="usrChips" class="d-flex flex-wrap gap-1 align-items-center"></div>
+            <button type="button" id="usrPrintBtn" data-perm="users.export" class="btn btn-sm btn-outline-secondary" title="Print the users shown (filters applied)">
+                <i class="bi bi-printer me-1"></i> Print
+            </button>
+            <button type="button" id="usrExportBtn" data-perm="users.export" class="btn btn-sm btn-outline-secondary" title="Export the users shown (filters applied) to CSV">
+                <i class="fas fa-file-csv me-1"></i> Export CSV
+            </button>
+            <button type="button" id="usrAddBtn" data-perm="users.create" class="btn btn-sm btn-primary">
+                <i class="fas fa-plus me-1"></i> Add User
+            </button>
         </div>
     </div>
 
     <div class="card-body">
-        <form id="userFilterForm" method="GET" class="row g-3 align-items-end">
-            <input type="hidden" name="page" value="organization/users">
+        <?php include __DIR__ . '/../inventory/includes/table_skeleton.php';   // skeleton habang nag-iinit ang table ?>
+        <div class="uo-focus d-none" id="uoFocus">
+            <span>Showing</span>
+            <button type="button" class="uo-focus-chip" id="uoFocusChip" title="Show all again"><b></b><i class="fa-solid fa-xmark"></i></button>
+        </div>
 
-            <!-- Company -->
-            <div class="col-md-2">
-                <label for="company" class="form-label">Company</label>
-                <select name="company" id="company" class="form-select">
-                    <option value="">All Companies</option>
-                    <?php foreach($companiesArr as $c): ?>
-                        <option value="<?= htmlspecialchars($c) ?>" <?= $filterCompany == $c ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($c) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
+        <!-- COMPANY CHIPS (nakatago): ang "By company" bar sa itaas na ang pinipindot; "switch" pa rin ng users.js -->
+        <div class="usr-chips-row d-none" role="group" aria-label="Filter by company" aria-hidden="true">
+            <button type="button" class="usr-chip active" data-comp="">All <span class="usr-chip-count"><?= count($users) ?></span></button>
+            <?php foreach ($compCount as $name => $n): ?>
+                <button type="button" class="usr-chip" data-comp="<?= $e($name) ?>"><i class="bi bi-building"></i><?= $e($name) ?> <span class="usr-chip-count"><?= (int) $n ?></span></button>
+            <?php endforeach; ?>
+        </div>
 
-            <!-- Department -->
-            <div class="col-md-2">
-                <label for="department" class="form-label">Department</label>
-                <select name="department" id="department" class="form-select">
-                    <option value="">All Departments</option>
-                    <?php foreach($departmentsArr as $d): ?>
-                        <option value="<?= htmlspecialchars($d) ?>" <?= $filterDepartment == $d ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($d) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <!-- Area -->
-            <div class="col-md-2">
-                <label for="area" class="form-label">Area</label>
-                <select name="area" id="area" class="form-select">
-                    <option value="">All Areas</option>
-                    <?php foreach($areasArr as $a): ?>
-                        <option value="<?= htmlspecialchars($a) ?>" <?= $filterArea == $a ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($a) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <!-- Status -->
-            <div class="col-md-2">
-                <label for="status" class="form-label">Status</label>
-                <select name="status" id="status" class="form-select">
-                    <option value="">All Status</option>
-                    <option value="active" <?= $filterStatus == 'active' ? 'selected' : '' ?>>Active</option>
-                    <option value="disabled" <?= $filterStatus == 'disabled' ? 'selected' : '' ?>>Disabled</option>
-                </select>
-            </div>
-
-            <!-- Date From -->
-            <div class="col-md-2">
-                <label for="date_from" class="form-label">Date From</label>
-                <input type="date" name="date_from" value="<?= htmlspecialchars($dateFrom) ?>" class="form-control">
-            </div>
-
-            <!-- Date To -->
-            <div class="col-md-2">
-                <label for="date_to" class="form-label">Date To</label>
-                <input type="date" name="date_to" value="<?= htmlspecialchars($dateTo) ?>" class="form-control">
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Users Table -->
-<div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center bg-white border-bottom-0">
-        <h5 class="mb-0 text-primary fw-semibold">User Management</h5>
-        <a href="?page=organization/crud/add_user" class="btn btn-sm btn-primary me-2">
-            <i class="fas fa-plus me-1"></i> Add User
-        </a>
-    </div>
-    <div class="card-body">
-        <div class="table-responsive">
-            <table id="usersTable" class="table table-hover">
-                <thead class="table-header-blue">
+        <!--
+          ======================================================================
+           USERS TABLE
+          ======================================================================
+           ANO ITO : ☐ | ID (nakatago) | Name | Emp ID | Email | Position | Department |
+                     Company | Area | Type | Date Hired | Status ▾ | ⋮ | search (nakatago)
+           DATA    : user_row_html() bawat row (includes/user_data.php)
+          ======================================================================
+        -->
+        <div class="table-responsive ap-table-wrap">
+            <table id="usersTable" class="table inv-table usr-table align-middle w-100" data-view="compact">
+                <thead>
                     <tr>
+                        <th class="inv-check-cell">
+                            <input type="checkbox" class="form-check-input" id="usrCheckAll" aria-label="Select all users" title="Select all (filtered)">
+                        </th>
                         <th>ID</th>
-                        <th>EMPID</th>
                         <th>Name</th>
-                        <th>Email</th>
-                        <th style="width: 90px;">Position</th>
+                        <th class="inv-xcol">Emp ID</th>
+                        <th class="inv-xcol">Email</th>
+                        <th>Position</th>
                         <th>Department</th>
                         <th>Company</th>
-                       <th>Area</th>
-                         <!-- <th>Hired</th>
-                        <th>Resigned</th> -->
-                        <th>Status</th>
+                        <th class="inv-xcol">Area</th>
+                        <th class="inv-xcol">Type</th>
+                        <th class="inv-xcol">Date Hired</th>
+                        <th>
+                            <span class="inv-th">
+                                <span class="inv-th-label">Status</span>
+                                <span class="dropdown inv-col-switch">
+                                    <button type="button" class="inv-col-toggle usr-status-toggle" aria-expanded="false"
+                                            aria-label="Filter by status" title="Filter by status">
+                                        <i class="bi bi-chevron-down"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm usr-status-menu">
+                                        <li><button type="button" class="dropdown-item usr-st active" data-st="">Any status <span class="usr-opt-n"></span></button></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><button type="button" class="dropdown-item usr-st" data-st="active">Active <span class="usr-opt-n"></span></button></li>
+                                        <li><button type="button" class="dropdown-item usr-st" data-st="resigned">Resigned <span class="usr-opt-n"></span></button></li>
+                                        <li><button type="button" class="dropdown-item usr-st" data-st="disabled">Disabled <span class="usr-opt-n"></span></button></li>
+                                    </ul>
+                                </span>
+                            </span>
+                        </th>
+                        <th class="usr-act-cell"><span class="visually-hidden">Actions</span></th>
+                        <th>Search</th>
                     </tr>
                 </thead>
                 <tbody>
-                <?php if ($result && $result->num_rows > 0): ?>
-                    <?php while($row = $result->fetch_assoc()): ?>
-                    <tr onclick="window.location='?page=organization/includes/user_assets&user_id=<?= $row['user_id'] ?>'" style="cursor:pointer">
-                        <td><?= $row['user_id'] ?></td>
-                        <td><?= htmlspecialchars($row['emp_id']) ?></td>
-                        <td><?= htmlspecialchars($row['fullname']) ?></td>
-                        <td><?= htmlspecialchars($row['email']) ?></td>
-                        <td style="width: 90px;"><?= htmlspecialchars($row['position']) ?></td>
-                        <td><?= htmlspecialchars($row['department']) ?></td>
-                        <td><?= htmlspecialchars($row['company']) ?></td>
-                        <td><?= htmlspecialchars($row['area']) ?></td>
-                        <td>
-                            <?= isset($row['is_active']) && $row['is_active'] == 1
-                                ? '<span class="badge bg-success">Active</span>'
-                                : '<span class="badge bg-secondary">Disabled</span>'; ?>
-                        </td>
-                    </tr>
-                    <?php endwhile; ?>
-                <?php else: ?>
-                    <tr><td colspan="10" class="text-center">No users found</td></tr>
-                <?php endif; ?>
+                    <?php foreach ($users as $u): ?>
+                        <?= user_row_html($u, $showActions) ?>
+                    <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
     </div>
 </div>
-<?php if (isset($_SESSION['user_type']) && $_SESSION['user_type'] === 'admin'): ?>
-<?php include __DIR__ . '/includes/user_menu.php'; ?>
-<?php endif; ?>
-<?php include __DIR__ . '/includes/resignation_modal.php'; ?>
-<?php include __DIR__ . '/includes/toggle_status.php'; ?>
-<?php include __DIR__ . '/includes/user_js.php'; ?>
-<script>
-    function printUsers() {
-    var printContents = document.querySelector(".table-responsive").innerHTML;
-    var originalContents = document.body.innerHTML;
 
-    document.body.innerHTML = printContents;
-    window.print();
-    document.body.innerHTML = originalContents;
+<?php include __DIR__ . '/includes/user_modals.php'; ?>
 
-    location.reload();
-}
-</script>
-<!-- print -->
- <script>
-function printUsers() {
-
-    const rows = document.querySelectorAll("#usersTable tbody tr");
-
-    let html = `
-        <html>
-        <head>
-            <title>User Report</title>
-            <style>
-                body { font-family: Arial; padding: 20px; }
-                h2 { text-align: center; margin-bottom: 20px; }
-                table {
-                    width: 100%;
-                    border-collapse: collapse;
-                    font-size: 12px;
-                }
-                th, td {
-                    border: 1px solid #000;
-                    padding: 6px;
-                    text-align: left;
-                }
-                th { background: #f0f0f0; }
-            </style>
-        </head>
-        <body>
-
-        <h2>User Report</h2>
-
-        <table>
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>EMPID</th>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Position</th>
-                    <th>Department</th>
-                    <th>Company</th>
-                    <th>Area</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-    `;
-
-    rows.forEach(row => {
-
-        const cells = row.querySelectorAll("td");
-        if (!cells.length) return;
-
-        html += `
-            <tr>
-                <td>${cells[0]?.innerText || ""}</td>
-                <td>${cells[1]?.innerText || ""}</td>
-                <td>${cells[2]?.innerText || ""}</td>
-                <td>${cells[3]?.innerText || ""}</td>
-                <td>${cells[4]?.innerText || ""}</td>
-                <td>${cells[5]?.innerText || ""}</td>
-                <td>${cells[6]?.innerText || ""}</td>
-                <td>${cells[7]?.innerText || ""}</td>
-                <td>${cells[8]?.innerText || ""}</td>
-            </tr>
-        `;
-    });
-
-    html += `
-            </tbody>
-        </table>
-
-        </body>
-        </html>
-    `;
-
-    const win = window.open("", "", "width=1000,height=700");
-    win.document.write(html);
-    win.document.close();
-    win.print();
-}
-</script>
-<!-- export -->
- <script>
-function exportUsersCSV() {
-
-    const rows = document.querySelectorAll("#usersTable tbody tr");
-
-    const headers = [
-        "ID","EMPID","Name","Email","Position",
-        "Department","Company","Area","Status"
-    ];
-
-    let csv = [headers.join(",")];
-
-    rows.forEach(row => {
-
-        const cells = row.querySelectorAll("td");
-        if (!cells.length) return;
-
-        const id = cells[0]?.innerText.trim() || "";
-        const empid = cells[1]?.innerText.trim() || "";
-        const name = cells[2]?.innerText.trim() || "";
-        const email = cells[3]?.innerText.trim() || "";
-        const position = cells[4]?.innerText.trim() || "";
-        const department = cells[5]?.innerText.trim() || "";
-        const company = cells[6]?.innerText.trim() || "";
-        const area = cells[7]?.innerText.trim() || "";
-        const status = cells[8]?.innerText.trim() || "";
-
-        const rowData = [
-            id, empid, name, email, position,
-            department, company, area, status
-        ].map(val => `"${val.replace(/"/g, '""')}"`);
-
-        csv.push(rowData.join(","));
-    });
-
-    const blob = new Blob([csv.join("\n")], { type: "text/csv;charset=utf-8;" });
-
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `users_${new Date().toISOString().slice(0,10)}.csv`;
-    link.click();
-}
-</script>
+<script>window.USR_ME = <?= (int) ($_SESSION['user_id'] ?? 0) ?>; window.USR_ACTIONS = <?= $showActions ? 'true' : 'false' ?>;</script>
+<script src="../assets/js/table_view_mode.js"></script>
+<script src="../assets/js/assets_page.js"></script>
+<script src="../assets/js/users.js"></script>
+<script src="../assets/js/users_page.js"></script>

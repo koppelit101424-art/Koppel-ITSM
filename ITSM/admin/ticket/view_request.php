@@ -53,7 +53,7 @@ $recommendations = $recStmt->get_result();
                         Back
                     </a>
 
-                    <a href="?page=ticket/crud/edit_request&id=<?= $request['request_id'] ?>"
+                    <a href="?page=ticket/requests&edit=<?= (int) $request['request_id'] ?>"
                     class="btn btn-primary btn-sm">
                         Edit
                     </a>

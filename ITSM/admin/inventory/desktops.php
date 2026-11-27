@@ -1,225 +1,182 @@
 <?php
+/*
+ * ============================================================================
+ *  DESKTOPS PAGE
+ * ============================================================================
+ *  ANO ITO : Listahan ng desktops: QR, User, Department, Position, PC Name.
+ *            Lahat ng gawain ay pop-up + AJAX (walang reload):
+ *              click ng row  -> Details (may ‹ › para sa susunod na row)
+ *              Add Desktop   -> form pop-up
+ *              Edit          -> form pop-up (mula sa Details o right-click)
+ *              Re/assign     -> pop-up; isa o maraming napiling desktop
+ *            May checkbox bawat row para sa bulk actions (ibabang bar).
+ *            Itaas: header, stat cards (All / Assigned / Unassigned / No QR;
+ *            click = filter), area chips; skeleton habang nag-iinit ang table.
+ *
+ *  GAMIT   : index.php?page=inventory/desktops
+ *              &add_desktop=1      -> bukas agad ang Add pop-up
+ *              &edit_desktop=5     -> bukas agad ang Edit ng desktop 5
+ *              &assign_desktop=5   -> bukas agad ang Re/assign ng desktop 5
+ *
+ *  DATA    : includes/desktop_row.php (query + HTML ng row),
+ *            desktop_area_tb (area filter)
+ *
+ *  OUTPUT  : HTML ng page. Galaw: assets/js/desktops.js (table),
+ *            assets/js/desktops_page.js (stat cards), assets/js/assets_page.js (skeleton)
+ *            CSS: inventory_table.css, desktops.css, assets_page.css
+ * ============================================================================
+ */
 include __DIR__ . '/../../includes/auth.php';
 include __DIR__ . '/../../includes/db.php';
-include __DIR__ . '/includes/desktop_sql.php';
+// PERMISSIONS (kapag naka-ON ang module): bawal tingnan -> lock, walang data
+require_once __DIR__ . '/../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+if (!perm_allowed($conn, 'desktops.view', true)) {
+    echo perm_page_lock('desktops.view', 'the desktops');
+    return;
+}
+require_once __DIR__ . '/includes/desktop_row.php';
+
+$result = $conn->query(desktop_base_sql() . ' ORDER BY d.desktop_id DESC');
+
+// Area filter: lahat ng area + ilang desktop bawat isa
+$areaResult = $conn->query('
+    SELECT a.area, COUNT(d.desktop_id) AS total
+    FROM desktop_area_tb a
+    LEFT JOIN desktop_tb d ON d.desktop_area_id = a.desktop_area_id
+    GROUP BY a.desktop_area_id, a.area
+    ORDER BY a.desktop_area_id ASC
+');
+$totalDesktops = $result ? $result->num_rows : 0;
+
+// Bilang para sa stat cards (binibilang ulit ng desktops_page.js kapag may nabago)
+$dskC = $conn->query('SELECT COUNT(*) AS total,
+                             COUNT(DISTINCT ud.desktop_id) AS assigned,
+                             SUM(q.desktop_id IS NULL) AS noqr
+                      FROM desktop_tb d
+                      LEFT JOIN (SELECT DISTINCT desktop_id FROM user_desktop_tb) ud ON ud.desktop_id = d.desktop_id
+                      LEFT JOIN (SELECT DISTINCT desktop_id FROM qr_desktop_tb) q ON q.desktop_id = d.desktop_id')->fetch_assoc();
+$dskStats = [
+    ''           => ['All desktops', (int) $dskC['total'],                          'fa-desktop',        'navy',  'Every desktop in the list'],
+    'assigned'   => ['Assigned',     (int) $dskC['assigned'],                       'fa-user-check',     'green', 'Has a user'],
+    'unassigned' => ['Unassigned',   (int) $dskC['total'] - (int) $dskC['assigned'], 'fa-user-slash',     'amber', 'No user yet'],
+    'noqr'       => ['No QR code',   (int) $dskC['noqr'],                           'fa-qrcode',         'red',   'Needs a QR sticker (use Generate QR)'],
+];
 ?>
-<style>
-    .btn-outline-blue {
-    color: #1E3A8A;
-    border-color: #1E3A8A;
-    }
-    .btn-outline-blue:hover,
-    .btn-outline-blue.active {
-        background-color: #1E3A8A;
-        color: white;
-    }
-</style>
-<style>
-.custom-context-menu {
-    position: absolute;
-    z-index: 9999;            /* sit on top */
-    display: none;             /* hidden by default */
-    background-color: #ffffff; /* white background */
-    border: 1px solid #ccc;    /* subtle border */
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-    min-width: 150px;
-    padding: 5px 0;
-}
+<link rel="stylesheet" href="../assets/css/inventory_table.css">
+<link rel="stylesheet" href="../assets/css/desktops.css">
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<link rel="stylesheet" href="../assets/css/assets_page.css">
 
-.custom-context-menu a {
-    display: block;
-    padding: 8px 15px;
-    color: #333;
-    text-decoration: none;
-    font-size: 14px;
-}
+<!-- ===== HEADER ===== -->
+<div class="ap-head">
+    <span class="ap-head-icon"><i class="fa-solid fa-desktop"></i></span>
+    <div class="min-w-0">
+        <h4 class="ap-title">Desktops</h4>
+        <div class="ap-sub">Company PCs, who uses them, and their specs. Click a card or an area to filter the list.</div>
+    </div>
+</div>
 
-.custom-context-menu a:hover {
-    background-color: #f1f1f1;
-    color: #1E3A8A; /* match your theme */
-    cursor: pointer;
-}
+<!-- ===== STAT CARDS (filter sa table; desktops_page.js) ===== -->
+<div class="ap-stats ap-stats-4" role="group" aria-label="Filter desktops">
+    <?php foreach ($dskStats as $key => [$label, $n, $icon, $tone, $hint]): ?>
+    <button type="button" class="ap-stat ap-tone-<?= $tone ?><?= $key === '' ? ' active' : '' ?>" data-dsk-stat="<?= $key ?>" title="<?= htmlspecialchars($hint, ENT_QUOTES) ?>" aria-pressed="<?= $key === '' ? 'true' : 'false' ?>">
+        <span class="ap-stat-ico"><i class="fa-solid <?= $icon ?>"></i></span>
+        <span class="min-w-0 text-start">
+            <span class="ap-stat-n" data-dsk-count="<?= $key ?>"><?= number_format($n) ?></span>
+            <span class="ap-stat-label"><?= htmlspecialchars($label) ?></span>
+        </span>
+        <?php if ($key === 'noqr'): ?><span class="ap-stat-flag<?= $n ? '' : ' d-none' ?>" aria-hidden="true"></span><?php endif; ?>
+    </button>
+    <?php endforeach; ?>
+</div>
 
-</style>
-<!-- ===== INVENTORY TABLE ===== -->
-    <div class="card shadow-sm rounded-3 mb-4">
-        <div class="card-header d-flex justify-content-between align-items-center bg-white border-bottom-0">
-            <h5 class="mb-0 fw-semibold">Desktops</h5>
-           <span>
-            <a href="?page=inventory/crud/add_desktop" class="btn btn-sm btn-primary">
-            <i class="fas fa-plus"></i> Add Desktop
-            </a>
-            <a href="?page=inventory/includes/generate_desktop_qr" class="btn btn-sm btn-success">
-            <i class="fas fa-process"></i> Generate QR
-            </a>
-            <button type="button" onclick="exportDesktopsCSV()" class="btn btn-info btn-sm">
+<!-- ===== AREA FILTER (desktops.js; puwedeng marami) ===== -->
+<div class="dsk-areas ap-types" role="group" aria-label="Filter by area">
+    <button type="button" class="dsk-area active" data-area="">
+        All areas <span class="dsk-area-count"><?= $totalDesktops ?></span>
+    </button>
+    <?php while ($areaResult && $a = $areaResult->fetch_assoc()): ?>
+        <button type="button" class="dsk-area" data-area="<?= htmlspecialchars($a['area'], ENT_QUOTES) ?>">
+            <?= htmlspecialchars($a['area']) ?> <span class="dsk-area-count"><?= (int) $a['total'] ?></span>
+        </button>
+    <?php endwhile; ?>
+</div>
+
+<div class="card ap-card mb-4" data-table="desktopTable">
+    <div class="card-header d-none">
+
+        <!-- Compact / Expand: inililipat ng desktops.js sa tabi ng search -->
+        <button type="button" class="inv-icon-btn inv-view-toggle" id="dskViewToggle" data-view-for="desktopTable"
+                aria-label="Expand table" title="Expand table (show all columns)">
+            <i class="bi bi-arrows-angle-expand"></i>
+        </button>
+
+        <!-- Inililipat ng desktops.js sa kanan ng search bar -->
+        <div id="dskToolbarButtons" class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="button" id="dskQrBtn" data-perm="desktops.qr" class="btn btn-sm btn-outline-secondary" title="Create QR codes for desktops that have none">
+                <span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span>
+                <i class="fas fa-qrcode me-1"></i> Generate QR
+            </button>
+            <button type="button" id="dskExportBtn" data-perm="desktops.export" class="btn btn-sm btn-outline-secondary">
                 <i class="fas fa-file-csv me-1"></i> Export CSV
-            </button></span>
+            </button>
+            <button type="button" id="dskAddBtn" data-perm="desktops.create" class="btn btn-sm btn-primary">
+                <i class="fas fa-plus me-1"></i> Add Desktop
+            </button>
         </div>
+    </div>
 
-        <div class="card-body ">
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 ">
-                <div class="d-flex flex-wrap gap-2">
-                    <button class="btn btn-outline-blue area-filter active" data-area="">
-                    All
-                    </button>
-                    <?php
-                    $areaResult->data_seek(0);
-                    while($a = $areaResult->fetch_assoc()): ?>
-                    <button class="btn btn-outline-blue area-filter"
-                            data-area="<?= htmlspecialchars($a['area']) ?>">
-                    <?= htmlspecialchars($a['area']) ?>
-                    </button>
+    <div class="card-body">
+        <?php include __DIR__ . '/includes/table_skeleton.php';   // skeleton habang nag-iinit ang table ?>
+
+        <!--
+          ======================================================================
+           DESKTOP TABLE
+          ======================================================================
+           ANO ITO : select | QR | User | Department | Position | PC Name
+                     Nakatago: id (default na sort, pinakabago muna),
+                     area (para sa area filter), specs (para sa search:
+                     CPU, RAM, IP, MAC, tag, atbp.)
+           DATA    : desktop_row_html() bawat row
+          ======================================================================
+        -->
+        <div class="table-responsive ap-table-wrap">
+            <table id="desktopTable" class="table inv-table dsk-table align-middle" data-view="compact">
+                <thead>
+                    <tr>
+                        <th class="inv-check-cell">
+                            <input type="checkbox" class="form-check-input" id="dskCheckAll"
+                                   aria-label="Select all desktops" title="Select all (filtered)">
+                        </th>
+                        <th>ID</th>
+                        <th>QR</th>
+                        <th>User</th>
+                        <th>Department</th>
+                        <th>Position</th>
+                        <th>PC Name</th>
+                        <th class="inv-xcol">Area</th>
+                        <th class="inv-xcol">CPU</th>
+                        <th class="inv-xcol">RAM</th>
+                        <th class="inv-xcol">ROM</th>
+                        <th class="inv-xcol">IP</th>
+                        <th class="inv-xcol">MAC</th>
+                        <th>Area</th>
+                        <th>Specs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php while ($result && $row = $result->fetch_assoc()): ?>
+                        <?= desktop_row_html($row) ?>
                     <?php endwhile; ?>
-                </div>
-            </div><br>
-
-        <div class="table-responsive-desktop">
-            <table id="desktopTable" class="table table-hover align-middle" style="min-width:1200px;">
-            <thead class="table-light">
-            <tr>
-            <th style="display:none;">ID</th>
-            <th style="display:none;">Area</th>
-            <th>QR</th>
-            <th>Department</th>
-            <th>Position</th>
-            <th>User</th>
-            <th>CPU</th>
-            <th>RAM</th>
-            <th>ROM</th>
-            <th>IP</th>
-            <th>MAC</th>
-            </tr>
-            </thead>
-            <tbody>
-            <?php while($row = $result->fetch_assoc()): ?>
-            <tr class="desktop-row" 
-                data-id="<?= $row['desktop_id'] ?>"
-                data-area="<?= htmlspecialchars($row['area_name'] ?? '') ?>" 
-                data-qr="<?= htmlspecialchars($row['qr_code_path'] ?? '') ?>"
-                data-cpu="<?= htmlspecialchars($row['cpu']) ?>"
-                data-ram="<?= htmlspecialchars($row['ram']) ?>"
-                data-rom="<?= htmlspecialchars($row['rom_w_serial']) ?>"
-                data-motherboard="<?= htmlspecialchars($row['motherboard']) ?>"
-                data-monitor="<?= htmlspecialchars($row['monitor_w_serial']) ?>"
-                data-ip="<?= htmlspecialchars($row['ip_address']) ?>"
-                data-mac="<?= htmlspecialchars($row['mac_address']) ?>"
-                data-computer="<?= htmlspecialchars($row['computer_name']) ?>"
-                data-windows-key="<?= htmlspecialchars($row['windows_key']) ?>"
-                data-keyboard="<?= htmlspecialchars($row['keyboard']) ?>"
-                data-mouse="<?= htmlspecialchars($row['mouse']) ?>"
-                data-avr="<?= htmlspecialchars($row['avr']) ?>"
-                data-antivirus="<?= htmlspecialchars($row['antivirus']) ?>"
-                data-tag="<?= htmlspecialchars($row['tag_number']) ?>"
-                data-area-id="<?= htmlspecialchars($row['desktop_area_id']) ?>"
-                data-remarks="<?= htmlspecialchars($row['remarks']) ?>"
-            >
-            <td style="display:none;"><?= $row['desktop_id'] ?></td>
-            <td style="display:none;"><?= htmlspecialchars($row['area_name'] ?? '') ?></td>
-            <td>
-                <?php if (!empty($row['qr_code_path'])): ?>
-                    <a href="inventory/qrcodes/<?= htmlspecialchars($row['qr_code_path']) ?>" target="_blank">
-                        <img src="inventory/qrcodes/<?= htmlspecialchars($row['qr_code_path']) ?>" width="50">
-                    </a>
-                <?php else: ?>
-                    <span class="text-muted">No QR</span>
-                <?php endif; ?>
-                </td>
-            <td><?= $row['user_department'] ?? 'N/A' ?></td>
-            <td class="truncate-col"><?= $row['user_position'] ?? 'N/A' ?></td>
-            <!-- <td class="truncate-col"><?= $row['user_name'] ?? 'N/A' ?></td> -->
-            <td class="truncate-col">
-            <?php if (!empty($row['user_id'])): ?>
-                <a href="index.php?page=organization/includes/user_assets&user_id=<?= $row['user_id'] ?>" 
-                class="text-decoration-none text-primary fw-semibold">
-                    <?= htmlspecialchars($row['user_name']) ?>
-                </a>
-            <?php else: ?>
-                N/A
-            <?php endif; ?>
-            </td>
-            <td class="truncate-col"><?= $row['cpu'] ?></td>
-            <td><?= $row['ram'] ?></td>
-            <td class="truncate-col"><?= $row['computer_name'] ?></td>
-            <td><?= $row['ip_address'] ?></td>
-            <td><?= $row['mac_address'] ?></td>
-            </tr>
-            <?php endwhile; ?>
-            </tbody>
+                </tbody>
             </table>
-           
         </div>
-    </div></div> <?php include "inventory/includes/desktop_menu.php"; ?>
-<?php include 'includes/desktop_js.php'; ?>
-<?php include 'includes/desktop_modal.php'?>
-<script>
-function exportDesktopsCSV() {
+    </div>
+</div>
 
-    const rows = document.querySelectorAll("#desktopTable tbody tr");
-
-    // CSV Headers
-    const headers = [
-        "ID","Area", "QR", "Department","Position","User",
-        "CPU","RAM","ROM","IP Address","MAC Address",
-        "Motherboard","Monitor","Computer Name",
-        "Windows Key","Keyboard","Mouse","AVR","Antivirus","Tag","Remarks"
-    ];
-
-    let csv = [headers.join(",")];
-
-    rows.forEach(row => {
-
-        if (row.offsetParent === null) return; // respects filters
-
-        const cells = row.querySelectorAll("td");
-
-        // visible columns
-        const id = cells[0]?.innerText || "";
-        const area = row.dataset.area || ""; 
-        const qr = row.dataset.qr || ""; 
-        const department = cells[2]?.innerText || "";
-        const position = cells[3]?.innerText || "";
-        const user = cells[4]?.innerText || "";
-        const cpu = cells[5]?.innerText || "";
-        const ram = cells[6]?.innerText || "";
-        const rom = cells[7]?.innerText || "";
-        const ip = cells[8]?.innerText || "";
-        const mac = cells[9]?.innerText || "";
-
-        // extra data from dataset
-        const motherboard = row.dataset.motherboard || "";
-        const monitor = row.dataset.monitor || "";
-        const computer = row.dataset.computer || "";
-        const windowsKey = row.dataset.windowsKey || "";
-        const keyboard = row.dataset.keyboard || "";
-        const mouse = row.dataset.mouse || "";
-        const avr = row.dataset.avr || "";
-        const antivirus = row.dataset.antivirus || "";
-        const tag = row.dataset.tag || "";
-        const remarks = row.dataset.remarks || "";
-
-        const data = [
-            id, area, qr,  department, position, user,
-            cpu, ram, rom, ip, mac,
-            motherboard, monitor, computer,
-            windowsKey, keyboard, mouse, avr, antivirus, tag, remarks
-        ].map(val => `"${String(val).replace(/"/g, '""')}"`);
-
-        csv.push(data.join(","));
-    });
-
-    // download file
-    const blob = new Blob([csv.join("\n")], { type: "text/csv;charset=utf-8;" });
-
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `desktops_${new Date().toISOString().slice(0,10)}.csv`;
-    link.click();
-}
-</script>
-
-
-
-
-
+<?php include __DIR__ . '/includes/desktop_modal.php'; ?>
+<script src="../assets/js/table_view_mode.js"></script>
+<script src="../assets/js/assets_page.js"></script>
+<script src="../assets/js/desktops.js"></script>
+<script src="../assets/js/desktops_page.js"></script>

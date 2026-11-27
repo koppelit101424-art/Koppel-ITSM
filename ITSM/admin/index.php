@@ -1,9 +1,36 @@
 <?php
-
+/*
+ * ============================================================================
+ *  ADMIN PORTAL ROUTER
+ * ============================================================================
+ *  ANO ITO : Nag-iisang pasukan ng admin portal. Dito dumadaan ang lahat ng
+ *            page at AJAX request ng admin / agent / manager.
+ *
+ *  GAMIT   : index.php?page=<pangalan>   -> buong page (may sidebar/header)
+ *            index.php?ajax=<pangalan>   -> data lang (walang HTML ng page)
+ *
+ *  DATA    : $_GET['page'], $_GET['ajax']. Login: ../includes/auth.php
+ *
+ *  OUTPUT  : HTML ng page, o ang sagot ng AJAX endpoint.
+ *
+ *  PAANO MAGDAGDAG NG AJAX : idagdag sa $ajax_endpoints sa ibaba.
+ *  PAANO MAGDAGDAG NG PAGE : idagdag sa switch($page) sa ibaba.
+ * ============================================================================
+ */
 
 $page = $_GET['page'] ?? 'dashboard';
 
 include "../includes/auth.php";
+
+
+/*
+ * SUBMIT GUARD: harang sa EKSAKTONG parehong POST na pumasok ulit sa loob
+ * ng 3 segundo (double-click / retry ng mabagal na internet).
+ * Nasa itaas ito para walang HTML na lumabas bago ang harang.
+ * Code: shared/helpers/submit_guard.php
+ */
+require_once __DIR__ . '/../shared/helpers/submit_guard.php';
+itsm_submit_guard();
 
 
 /* KEEPALIVE: tinatawag ng JS habang may ginagawa ang user */
@@ -13,12 +40,159 @@ if (($_GET['ajax'] ?? '') === 'keepalive') {
 }
 
 
+/*
+ * ============================================================================
+ *  AJAX ENDPOINTS
+ * ============================================================================
+ *  ANO ITO : Listahan ng mga "?ajax=" na tinatawag ng JavaScript.
+ *            Nandito ito SA ITAAS, bago ang kahit anong HTML, para ang
+ *            sagot ay ang data lang ng endpoint. (Dati, kasama sa bawat
+ *            sagot ang buong <head> ng page.)
+ *
+ *  GAMIT   : fetch('?ajax=get_ticket&ticket_id=5')
+ *
+ *  DATA    : pangalan sa URL  =>  file na tatakbo
+ *
+ *  OUTPUT  : Kung ano ang i-echo ng file (HTML na piraso o JSON), tapos
+ *            exit agad. Kapag hindi kilala ang pangalan, tuloy sa page.
+ * ============================================================================
+ */
+$ajax_endpoints = [
+    // Tickets
+    'get_ticket'            => 'ticket/includes/get_ticket.php',            // laman ng View Ticket pop-up
+    'ticket_delta'          => 'ticket/includes/ticket_delta.php',          // mga bago mula sa cursor (realtime sync)
+    'search_messages'       => 'ticket/includes/search_messages.php',       // search sa conversation
+    'pin_message'           => 'ticket/includes/pin_message.php',           // pin / unpin ng mensahe
+    'get_messages'          => 'ticket/includes/get_messages.php',          // page ng chat (previous / newer)
+    'ticket_row'            => 'ticket/includes/ticket_row.php',            // isang row ng listahan (realtime)
+    'send_message'          => 'ticket/includes/send_message.php',          // magpadala ng mensahe
+    'save_ticket'           => 'ticket/crud/save_ticket.php',               // AJAX Create Ticket (pop-up)
+    'settings_api'          => 'settings/settings_api.php',                 // AJAX save ng Settings page
+    'signature_api'         => 'signature/signature_api.php',               // My Signatures (list, save, preset, QR, image)
+    'announcement_api'      => 'announcement/announcement_api.php',         // Announcements: save, pin, delete, feed
+    'announcement_feedback' => '../shared/announcements/feedback_api.php',  // Announcements: Acknowledge + comments
+    'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
+    'fetch_subject_details' => 'ticket/includes/fetch_subject_details.php', // options ng napiling subject
+    'update_status_lmr'     => 'ticket/includes/update_status_lmr.php',     // status ng IT LMR (isa o marami)
+    'save_request'          => 'ticket/crud/save_request.php',              // AJAX Create / Edit IT LMR (pop-up)
+    'delete_requests'       => 'ticket/crud/delete_requests.php',           // AJAX Delete IT LMR (isa o marami)
+    'get_lmr_details'       => 'ticket/includes/get_lmr_details.php',       // Details pop-up ng IT LMR (history + recommendations)
+    'add_lmr_recommendation'=> 'ticket/includes/add_lmr_recommendation.php', // comment box ng Recommendations (Details pop-up)
+    'get_lmr_open_items'    => 'ticket/includes/get_lmr_open_items.php',    // kusang LMR link (link status) sa Issue pop-up ng Assets
+    'lmr_issuance'          => 'ticket/includes/lmr_issuance.php',          // Link / Unlink ng Issuance sa IT LMR item
+    'export_tickets'        => 'ticket/includes/export_tickets.php',        // CSV ng All / Assigned Tickets
+    'sla_ticket_logs'       => 'ticket/includes/sla_ticket_logs.php',       // detalye ng SLA bawat admin
+    'sla_data'              => 'ticket/includes/sla_data.php',              // laman ng SLA page sa bagong petsa (AJAX)
+
+    // Inventory
+    'get_desktop_details'   => 'inventory/includes/get_desktop_details.php', // detalye ng isang desktop
+    'save_desktop'          => 'inventory/crud/save_desktop.php',            // AJAX Add / Edit Desktop
+    'assign_desktops'       => 'inventory/crud/assign_desktops.php',         // AJAX assign / reassign / unassign (isa o marami)
+    'generate_desktop_qr'   => 'inventory/includes/generate_desktop_qr.php', // AJAX Generate QR ng desktops (toast / problem pop-up)
+    'get_models'            => 'inventory/includes/get_models.php',          // models ng napiling brand
+    'save_item'             => 'inventory/crud/add_item.php',                // AJAX save ng Add New Item
+    'save_items'            => 'inventory/crud/add_items_bulk.php',          // AJAX save ng Add Item (isa o maraming unit / group)
+    'check_serials'         => 'inventory/includes/check_serials.php',      // alin sa mga serial ang nasa database na (Add Item)
+    'delete_items'          => 'inventory/crud/bulk_delete_items.php',       // bulk delete (admin lang)
+    'get_item'              => 'inventory/includes/get_item.php',            // laman ng Edit/Borrow/Issue pop-up
+    'update_item'           => 'inventory/crud/edit_item.php',               // AJAX save ng Edit Item
+    'borrow_item'           => 'inventory/crud/borrow_item.php',             // AJAX save ng Borrow
+    'issue_item'            => 'inventory/crud/issue_item.php',              // AJAX save ng Issue
+    'issue_items'           => 'inventory/crud/issue_items.php',             // AJAX Issue / Borrow ng maraming item (isang issuance)
+    'return_items'          => 'inventory/crud/return_items.php',            // AJAX Return ng ilang item ng isang issuance
+    'update_issuance'       => 'inventory/crud/edit_issuance.php',           // AJAX Edit ng buong issuance (hindi bawat item)
+    'issuable_items'        => 'inventory/includes/issuable_items.php',      // items na puwedeng ibigay + IT LMR ng user (Issue Items pop-up)
+    'update_transaction'    => 'inventory/crud/edit_transaction.php',        // AJAX save ng Edit Transaction (Issuance)
+    'return_transaction'    => 'inventory/crud/return_item.php',             // AJAX save ng Return Item (Issuance)
+    'credential_secret'     => 'inventory/includes/credential_api.php',      // password ng credential (show / copy; nilo-log)
+    'export_credentials'    => 'inventory/includes/credential_api.php',      // CSV ng credentials (lahat o naka-filter)
+    'import_credentials'    => 'inventory/includes/credential_api.php',      // import ng CSV ng credentials
+    'credential_get'        => 'inventory/includes/credential_api.php',      // Details pop-up ng credential
+    'credential_save'       => 'inventory/includes/credential_api.php',      // AJAX Add / Edit Credential (pop-up)
+    'credential_delete'     => 'inventory/includes/credential_api.php',      // AJAX Delete Credential (admin)
+
+    // Organization
+    'user_profile'          => 'organization/includes/user_profile_data.php',  // laman ng user profile pop-up (admin lang)
+    'user_get'              => 'organization/includes/user_api.php',           // Users: detalye (pop-up)
+    'user_check_empid'      => 'organization/includes/user_api.php',           // Users: may gumagamit na ba ng Emp ID
+    'user_save'             => 'organization/includes/user_api.php',           // Users: Add / Edit (pop-up)
+    'user_password'         => 'organization/includes/user_api.php',           // Users: Change password (pop-up)
+    'user_status'           => 'organization/includes/user_api.php',           // Users: Enable / Disable
+    'user_delete'           => 'organization/includes/user_api.php',           // Users: Delete (kapag walang history)
+    'user_bulk'             => 'organization/includes/user_api.php',           // Users: Enable / Disable / Delete ng mga napili
+
+    // Permissions (admin lang; organization/includes/permissions_api.php)
+    'perm_subjects'         => 'organization/includes/permissions_api.php',  // listahan ng department / position / user
+    'perm_rules'            => 'organization/includes/permissions_api.php',  // mga setting ng isang subject
+    'perm_save'             => 'organization/includes/permissions_api.php',  // i-save ang mga setting ng subject
+    'perm_presets'          => 'organization/includes/permissions_api.php',  // built-in + naka-save na preset
+    'perm_preset_save'      => 'organization/includes/permissions_api.php',  // Save as preset
+    'perm_preset_delete'    => 'organization/includes/permissions_api.php',  // burahin ang preset
+    'perm_check'            => 'organization/includes/permissions_api.php',  // Check access (resulta + dahilan)
+    'perm_subject_add'      => 'organization/includes/permissions_api.php',  // magdagdag ng department / position
+    'perm_impact'           => 'organization/includes/permissions_api.php',  // ilang user ang maaapektuhan bago i-ON
+    'perm_enforce'          => 'organization/includes/permissions_api.php',  // Enforce switch bawat module
+    'perm_impact_portal'    => 'organization/includes/permissions_api.php',  // Enforce all: alin ang walang pinapayagan
+    'perm_enforce_portal'   => 'organization/includes/permissions_api.php',  // Enforce all bawat portal (User / Admin)
+    'perm_subject_remove'   => 'organization/includes/permissions_api.php',  // alisin ang idinagdag (0 user lang)
+    'perm_order_save'       => 'organization/includes/permissions_api.php',  // hierarchy ng positions (drag & drop)
+    'perm_user_roles'       => 'organization/includes/permissions_api.php',  // dagdag na roles ng user
+    'perm_preview'          => 'organization/includes/permissions_api.php',  // resulta ng role combo (View as)
+    'perm_view_as'          => 'organization/includes/permissions_api.php',  // simulan ang "View as"
+    'perm_pov_start'        => 'organization/includes/permissions_api.php',  // View as USER: tunay na POV (read-only)
+    'perm_view_as_exit'     => '../shared/permissions/view_as_exit.php',     // ihinto ang "View as" (walang check)
+    'perm_pov_options'      => '../shared/permissions/view_as_switch.php',   // menu ng "Viewing as" bar (lipat)
+    'perm_pov_switch'       => '../shared/permissions/view_as_switch.php',   // lumipat ng ginagaya habang naka-POV
+    'ui_log'                => '../shared/logs/ui_log.php',                  // bawat click / input / validation -> Logs
+
+    // Logs
+    'fetch_logs'            => 'activity_logs/fetch_logs.php',                        // rows ng Logs page (admin lang)
+];
+
+$ajax = $_GET['ajax'] ?? '';
+
+if (isset($ajax_endpoints[$ajax])) {
+    include $ajax_endpoints[$ajax];
+    exit;
+}
+
+
+/*
+ * ============================================================================
+ *  POST ACTIONS NA DUMADAAN SA ?page= (walang HTML ng page sa sagot)
+ * ============================================================================
+ *  ANO ITO : Mga AJAX/POST na action na tinatawag gamit ang ?page=. Dati,
+ *            kasama sa sagot ang buong <head> ng page bago ang JSON, kaya
+ *            nabibigo ang res.json() ng JavaScript (hal. pagpalit ng status ng
+ *            ticket). Ngayon, tumatakbo sila rito, bago ang HTML.
+ *  GAMIT   : POST ?page=ticket/includes/update_ticket_field   (atbp. sa ibaba)
+ *  DATA    : ang mismong file ng action
+ *  OUTPUT  : JSON lang (o 403 JSON kapag walang permission)
+ * ============================================================================
+ */
+$post_action_pages = [
+    "ticket/includes/update_ticket_field",   // status / field ng ticket
+    "ticket/includes/reassign_ticket",       // reassign ng ticket
+    "ticket/includes/update_status",         // status ng IT LMR (request_tb)
+];
+if (in_array($page, $post_action_pages, true) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    include $page . ".php";
+    exit;
+}
+
+/* LUMANG USERS FORMS -> pop-up na sa Users page (redirect bago ang HTML) */
+if (in_array($page, ['organization/crud/add_user', 'organization/crud/edit_user', 'organization/crud/change_password', 'organization/crud/delete_user'], true)) {
+    include $page . '.php';
+    exit;
+}
+
 /* PRINT PAGES (NO SIDEBAR / HEADER) */
 $print_pages = [
     "inventory/print/print_transaction",
     "inventory/print/print_transactions",
     "inventory/print/print_returned",
-    "ticket/print/print_request"
+    "ticket/print/print_request",
+    "inventory/print/print_issuance"     // slip ng isang issuance (maraming item)
 ];
 
 if (in_array($page, $print_pages)) {
@@ -33,61 +207,87 @@ if (in_array($page, $print_pages)) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IT System Management</title>
 <link rel="icon" type="image/x-icon" href="../assets/img/Koppel_bip.ico">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<!-- Walang "pangit muna" pagka-reload: nakatago ang laman hanggang handa -->
+<link rel="stylesheet" href="../assets/css/page_boot.css">
+<script src="../assets/js/page_boot.js"></script>
+<link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+<link href="../assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
+<link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
 <!-- DataTables CSS -->
-<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+<link rel="stylesheet" href="../assets/vendor/datatables/css/dataTables.bootstrap5.min.css">
 
 <!-- DataTables JS -->
-<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
+<script src="../assets/vendor/jquery/jquery.min.js"></script>
+<script src="../assets/vendor/datatables/js/jquery.dataTables.min.js"></script>
+<script src="../assets/vendor/datatables/js/dataTables.bootstrap5.min.js"></script>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+
+<?php if ($page !== 'login'): ?>
+<!-- PAGE NAV: lipat ng page nang walang buong reload + progress bar sa itaas.
+     Dapat pagkatapos ng jQuery/Bootstrap at bago ang lahat ng iba (form_guard.js) -->
+<link rel="stylesheet" href="../assets/css/page_nav.css">
+<script src="../assets/js/page_nav.js"></script>
+<?php endif; ?>
 
 <link rel="stylesheet" href="../assets/css/main.css">
 <link rel="stylesheet" href="../assets/css/mobile_sidebar.css">
 <link rel="stylesheet" href="../assets/css/header.css">
 <link rel="stylesheet" href="../assets/css/ticket.css">
 <link rel="stylesheet" href="../assets/css/modal.css">
+<!-- Connection bar (No internet / Reconnecting) + loading + walang dobleng submit -->
+<link rel="stylesheet" href="../assets/css/net_status.css">
+<?php if ($page !== 'login'): ?>
+<!-- Toast notifications (kanang-ibaba): showToast(), ?msg= at .alert -> toast -->
+<link rel="stylesheet" href="../assets/css/toast.css">
+<script src="../assets/js/toast.js"></script>
+<!-- Confirm pop-up (Bootstrap) na may warning icon: itsmConfirm({...}) -->
+<script src="../assets/js/confirm_modal.js"></script>
+<?php
+/*
+ * PERMISSIONS: listahan ng BAWAL sa user na ito (mga module na naka-ON lang),
+ * para i-gray out / itago ng perm_gate.js ang mga button, input at view.
+ * Code: shared/helpers/permissions.php, assets/js/perm_gate.js
+ */
+require_once __DIR__ . '/../shared/helpers/permissions.php';
+if (!isset($conn)) { include __DIR__ . '/../includes/db.php'; }
+echo perm_boot_script($conn);
+?>
+<link rel="stylesheet" href="../assets/css/perm_gate.css">
+<script src="../assets/js/perm_gate.js"></script>
+<?php if (($_SESSION['user_type'] ?? '') === 'admin'): ?>
+<!-- User profile pop-up: click sa pangalan ng user = itsmUserProfile.open(id) -->
+<link rel="stylesheet" href="../assets/css/user_profile.css">
+<script src="../assets/js/user_profile.js" defer></script>
+<?php endif; ?>
+<?php
+/*
+ * FLOATING LIVE LOGS: maliit na box sa kanang ibaba (parang chat box) para sa
+ * mga puwedeng tumingin ng Logs. Binubuksan sa Logs page (Float button).
+ * Code: assets/js/logs_float.js, assets/css/logs_float.css
+ */
+if (perm_allowed($conn, 'logs.view', (($_SESSION['user_type'] ?? '') === 'admin'))): ?>
+<link rel="stylesheet" href="../assets/css/logs_float.css">
+<!-- Realtime logs: long polling, iisang koneksyon para sa lahat ng tab -->
+<script src="../assets/js/logs_live.js" defer></script>
+<script src="../assets/js/logs_float.js" defer></script>
+<?php endif; ?>
+<!-- UI TRACKER: bawat click, input (pagkatapos mag-edit), dropdown, search,
+     validation at mensahe -> Logs (assets/js/ui_tracker.js) -->
+<script src="../assets/js/ui_tracker.js" defer></script>
+<?php endif; ?>
+<!-- Status ng koneksyon: assets/js/net_status.js (dapat bago ang form_guard.js) -->
+<script src="../assets/js/net_status.js"></script>
+<!-- Walang dobleng submit, loading bar, busy na button, alert() -> toast -->
+<script src="../assets/js/form_guard.js"></script>
 </head>
 
 <body>
-<?php 
-if(isset($_GET['ajax'])){
-    switch($_GET['ajax']){
-        case "fetch_ticket_logs":
-            include "ticket/includes/fetch_ticket_logs.php";
-            exit;
-        case "fetch_ticket_chat":
-            include "ticket/includes/fetch_ticket_chat.php";
-            exit;
-        case "send_message":
-            include "ticket/includes/send_message.php";
-            exit;
-        case "fetch_subject_details":
-            include "ticket/includes/fetch_subject_details.php";
-            exit;
-        case "fetch_ticket_table":
-            include "ticket/includes/fetch_ticket_table.php";
-            exit;
-        case "get_desktop_details":
-            include "inventory/includes/get_desktop_details.php";
-            break;
-        case "get_models":
-            include "includes/get_models.php";
-            exit;
-        case "update_status_lmr":
-            include "ticket/includes/update_status_lmr.php";
-            exit;
-    }
-}
-?>
 <?php if($page != "login"): ?>
 <?php include "sidebar.php"; ?>
+<script>itsmBoot.sidebar();</script><!-- estado ng sidebar bago makita ang page -->
 <div class="main">
 <?php include "header.php"; ?>
 <?php endif; ?>
@@ -107,9 +307,6 @@ if(isset($_GET['ajax'])){
                     case "inventory/includes/generate_missing_qr":
                         include "inventory/includes/generate_missing_qr.php";
                         break;
-                    case "inventory/includes/generate_desktop_qr":
-                        include "inventory/includes/generate_desktop_qr.php";
-                        break;
                     case "inventory/transactions":
                         include "inventory/transactions.php";
                         break;
@@ -123,34 +320,6 @@ if(isset($_GET['ajax'])){
                         include 'inventory/asset_listing.php';
                         break;
 
-                    case "inventory/laptops":
-                        include "inventory/laptops.php";
-                        break;
-
-                    case "inventory/printers":
-                        include "inventory/printers.php";
-                        break;
-
-                    case "inventory/ip_phones":
-                        include "inventory/ip_phones.php";
-                        break;
-
-                    case "inventory/tablets":
-                        include "inventory/tablets.php";
-                        break;
-
-                    case "inventory/biometrics":
-                        include "inventory/biometrics.php";
-                        break;
-
-                    case "inventory/networks":
-                        include "inventory/networks.php";
-                        break;
-
-                    case "inventory/servers":
-                        include "inventory/servers.php";
-                        break;
-
                     // Crud
                     case "inventory/crud/add_item":
                         include "inventory/crud/add_item.php";
@@ -159,15 +328,16 @@ if(isset($_GET['ajax'])){
                         include "inventory/crud/copy_item.php";
                         break;
 
+                    // Lumang Add / Edit / Assign Desktop pages: pop-up na sa
+                    // Desktops page (desktops.js ang nagbubukas ng pop-up)
                     case "inventory/crud/add_desktop":
-                        include "inventory/crud/add_desktop.php";
+                        echo "<script>location.replace('?page=inventory/desktops&add_desktop=1');</script>";
                         break;
                     case "inventory/crud/edit_desktop":
-                        include "inventory/crud/edit_desktop.php";
+                        echo "<script>location.replace('?page=inventory/desktops&edit_desktop=" . (int) ($_GET['id'] ?? 0) . "');</script>";
                         break;
-
                     case "inventory/includes/assign_desktop":
-                        include "inventory/includes/assign_desktop.php";
+                        echo "<script>location.replace('?page=inventory/desktops&assign_desktop=" . (int) ($_GET['id'] ?? 0) . "');</script>";
                         break;
 
                     case "inventory/crud/edit_item":
@@ -181,13 +351,7 @@ if(isset($_GET['ajax'])){
                     case "inventory/crud/borrow_item":
                         include "inventory/crud/borrow_item.php";
                         break;
-                    case 'process_borrow':
-                        include 'inventory/crud/process_borrow.php';
-                        break;
 
-                    case 'process_issue':
-                        include 'inventory/crud/process_issue.php';
-                        break;
 
                     case "inventory/crud/issue_item":
                         include "inventory/crud/issue_item.php";
@@ -197,22 +361,21 @@ if(isset($_GET['ajax'])){
                         include 'inventory/crud/return_item.php';
                         break;
 
-                    case 'process_return':
-                        include 'inventory/crud/process_return.php';
+                    case 'process_return':   // luma: Return ay pop-up na sa Issuance
+                        echo "<script>location.replace('?page=inventory/transactions');</script>";
                         break;
 
                     case 'inventory/crud/edit_transaction':
                         include 'inventory/crud/edit_transaction.php';
                         break;
 
+                    // luma: Add / Edit / Delete Credential ay pop-up na sa Credentials page
                     case "inventory/crud/add_credential":
-                        include "inventory/crud/add_credential.php";
-                        break;
-                    case "inventory/crud/edit_credential":
-                        include "inventory/crud/edit_credential.php";
+                        $credTo = !empty($_GET['cred_id']) ? '&edit_cred=' . (int) $_GET['cred_id'] : '&add_cred=1';
+                        echo "<script>location.replace('?page=inventory/credentials{$credTo}');</script>";
                         break;
                     case "inventory/crud/delete_credential":
-                        include "inventory/crud/delete_credential.php";
+                        echo "<script>location.replace('?page=inventory/credentials');</script>";
                         break;
                     case "organization/crud/change_password":
                         include "organization/crud/change_password.php";
@@ -232,8 +395,9 @@ if(isset($_GET['ajax'])){
                     case "organization/includes/user_assets":
                         include "organization/includes/user_assets.php";
                         break;
+                    // Lumang delete link (GET): naka-AJAX na ang delete (?ajax=announcement_api)
                     case "announcement/crud/delete_announcement":
-                        include "announcement/crud/delete_announcement.php";
+                        echo "<script>location.replace('?page=announcement/announcements');</script>";
                         break;
                         
                         
@@ -244,6 +408,10 @@ if(isset($_GET['ajax'])){
 
                     case 'inventory/print/print_transactions':
                         include 'inventory/print/print_transactions.php';
+                        break;
+
+                    case 'inventory/print/print_issuance':
+                        include 'inventory/print/print_issuance.php';
                         break;
 
                     case 'inventory/print/print_returned':
@@ -272,23 +440,28 @@ if(isset($_GET['ajax'])){
                         include "ticket/sla.php";
                         break;
                     
+                    // Lumang SLA Settings page: nasa Settings page na (SLA & business hours)
                     case "ticket/sla_settings":
-                        include "ticket/sla_settings.php";  
+                        echo "<script>location.replace('?page=settings#sla');</script>";
                         break;
+                    // Lumang link ng detalye: pop-up na sa SLA page (?ajax=sla_ticket_logs)
                     case "sla_ticket_logs":
-                        include "ticket/includes/sla_ticket_logs.php";
-                        exit;
+                        echo "<script>location.replace('?page=ticket/sla');</script>";
+                        break;
 
-                    // case "ticket/sla_ticket_logs":
-                    //     include "ticket/sla_ticket_logs.php";
-                    //     break;
 
-                    case "ticket/view_ticket":
-                        include "ticket/view_ticket.php";
+                    case "ticket/view_ticket":   // lumang link: listahan + bukas ang View Ticket pop-up
+                        $_GET['open'] = (int) ($_GET['ticket_id'] ?? 0);
+                        require_once __DIR__ . '/../shared/helpers/permissions.php';
+                        include perm_allowed($conn, 'atickets.view_all', true) ? "ticket/all_tickets.php" : "ticket/assigned_tickets.php";
                         break;
                     case "ticket/view_request":
                         include "ticket/view_request.php";
                         break;
+                   case "ticket/includes/add_purch_request":   // Create LMR ng Purchasing (shared/purchasing/add_request.php)
+                        include "ticket/includes/add_purch_request.php";
+                        break;
+
                    case "ticket/view_purch_request":
                         include "ticket/view_purch_request.php";
                         break;
@@ -301,12 +474,6 @@ if(isset($_GET['ajax'])){
                     case "ticket/crud/delete_recommendation":
                         include "ticket/crud/delete_recommendation.php";
                         break;
-                    case "ticket/includes/admin_tickets":
-                        include "ticket/includes/admin_tickets.php";
-                        break;
-                    // case "ticket/includes/send_message":
-                    //     include "ticket/includes/send_message.php";
-                    //     break;
                     case "ticket/includes/update_ticket_field":
                         include "ticket/includes/update_ticket_field.php";
                         break;
@@ -315,41 +482,37 @@ if(isset($_GET['ajax'])){
                         break;
                     case "ticket/includes/update_status":
                         include "ticket/includes/update_status.php";
-                    // case "ticket/includes/update_status_lmr":
-                    //     include "ticket/includes/update_status_lmr.php";
-                    //     break;
+                        break;      // dati walang break: tumutuloy sa LMR Category page
+                    // Dating "LMR Category" page: nasa Purchasing LMR > Settings >
+                    // Request Categories na. Lumang link / bookmark -> doon dalhin.
                     case "ticket/lmr_category":
-                        include "ticket/lmr_category.php";
-                        break;
                     case "ticket/crud/add_request_category":
-                        include "ticket/crud/add_request_category.php";
-                        break;
                     case "ticket/crud/edit_request_category":
-                        include "ticket/crud/edit_request_category.php";
-                        break;
-                    case "ticket/crud/delete_request_category":
-                        include "ticket/crud/delete_request_category.php";
+                        echo "<script>location.replace('?page=ticket/purch_lmr&settings=categories');</script>";
                         break;
                     case "ticket/includes/reassign_ticket":
                         include "ticket/includes/reassign_ticket.php";
                         break;
 
-                    case "ticket/includes/image_modal":
-                        include "ticket/includes/image_modal.php";
-                        break;
 
+
+                    // Lumang Create Ticket page: pop-up na sa All Tickets (ticket_form_modal.php)
                     case "ticket/crud/add_ticket":
-                        include "ticket/crud/add_ticket.php";
+                        $_GET['create'] = in_array($_GET['type'] ?? '', ['incident', 'service', 'change', 'material'], true) ? $_GET['type'] : 'incident';
+                        $tlScope = 'all';
+                        include "ticket/all_tickets.php";
                         break;
 
+                    // Lumang Create / Edit / Delete LMR pages: pop-up na sa
+                    // IT LMR page (assets/js/lmr_requests.js ang nagbubukas)
                     case "ticket/crud/add_request":
-                        include "ticket/crud/add_request.php";
+                        echo "<script>location.replace('?page=ticket/requests&create=1&ticket_id=" . (int) ($_GET['ticket_id'] ?? 0) . "');</script>";
                         break;
                     case "ticket/crud/edit_request":
-                        include "ticket/crud/edit_request.php";
+                        echo "<script>location.replace('?page=ticket/requests&edit=" . (int) ($_GET['id'] ?? 0) . "');</script>";
                         break;
                     case "ticket/crud/delete_request":
-                        include "ticket/crud/delete_request.php";
+                        echo "<script>location.replace('?page=ticket/requests');</script>";
                         break;
                     // Organization
 
@@ -365,9 +528,6 @@ if(isset($_GET['ajax'])){
                         include "organization/users.php";
                         break;
 
-                    // case "user/users":
-                    // include "user/users.php";
-                    // break;
 
                     case "../forgot_password":
                         include "../forgot_password.php";
@@ -383,6 +543,16 @@ if(isset($_GET['ajax'])){
 
                     case "signature":
                     include "signature/signature.php";
+                    break;
+
+                    // Permissions: sino ang puwedeng gumawa ng ano (admin lang; hindi pa enforced)
+                    case "organization/permissions":
+                    include "organization/permissions.php";
+                    break;
+
+                    // Logs: user logs + system logs (admin lang)
+                    case "logs":
+                    include "activity_logs/logs.php";
                     break;
 
                     default:

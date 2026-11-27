@@ -1,11 +1,19 @@
 <!-- Transaction Details Modal -->
 <div class="modal fade" id="transactionModal" tabindex="-1" aria-hidden="true">
+  <!-- ‹ › naunang / susunod na row (assets/js/issuance.js); nasa labas ng .modal-dialog -->
+  <button type="button" id="trnPrevBtn" class="trn-nav-btn trn-nav-prev" title="Previous (←)" aria-label="Previous record">
+    <i class="bi bi-chevron-left"></i>
+  </button>
+  <button type="button" id="trnNextBtn" class="trn-nav-btn trn-nav-next" title="Next (→)" aria-label="Next record">
+    <i class="bi bi-chevron-right"></i>
+  </button>
   <div class="modal-dialog modal-dialog-centered" style="max-width: 800px;">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header  text-white py-3 px-4">
         <h5 class="modal-title fw-bold">
           <i class="fas fa-receipt me-2"></i>Transaction Details
         </h5>
+        <span id="trnNavCounter" class="trn-nav-counter ms-auto me-3"></span>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body p-4">
@@ -23,6 +31,11 @@
               <div class="mb-3">
                 <label class="text-muted small">User</label>
                 <p class="fw-semibold mb-0" id="modalUser">—</p>
+              </div>
+              <!-- Issuance No. (kasama sa isang issuance ng maraming item): link sa slip -->
+              <div class="mb-3 d-none" id="modalIssuanceWrap">
+                <label class="text-muted small">Issuance</label>
+                <p class="fw-semibold mb-0" id="modalIssuance">—</p>
               </div>
               <div class="mb-3">
                 <label class="text-muted small">Item</label>

@@ -51,10 +51,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && $showForm) {
             $message = "<div class='alert alert-success'>Password reset successful. Redirecting to login...</div>";
             $success = true;
             $showForm = false;
+
+            log_activity('password_reset', 'auth', 'reset their password using an emailed link',
+                [], 'success', ['id' => $user['user_id']]);   // pangalan: hinahanap ng logger
             header("refresh:1;url=../ITSM/user/index.php?page=login"); 
             // Redirect after 3 seconds
         } else {
             $message = "<div class='alert alert-danger'>Failed to reset password. Try again.</div>";
+
+            log_activity('password_reset', 'auth', 'failed to reset their password', [], 'error', ['id' => $user['user_id']]);
         }
     }
 }
@@ -66,7 +71,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && $showForm) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reset Password</title>
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 <style>
 body { background: #f5f5f5; }
 .reset-card {

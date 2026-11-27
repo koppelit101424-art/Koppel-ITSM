@@ -24,21 +24,12 @@ if ($user_id) {
     }
 }
 
-require __DIR__ . '/../../../PHPMailer/Exception.php';
-require __DIR__ . '/../../../PHPMailer/PHPMailer.php';
-require __DIR__ . '/../../../PHPMailer/SMTP.php';
-$mail = new PHPMailer(true);
-
+// Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
+require_once __DIR__ . '/../../../shared/helpers/mailer.php';
 try {
-    $mail->isSMTP();
-    $mail->Host       = 'smtp.gmail.com';
-    $mail->SMTPAuth   = true;
-    $mail->Username   = 'koppelit101424@gmail.com';
-    $mail->Password   = 'mxos dkkk glen syhu';
-    $mail->SMTPSecure = 'tls';
-    $mail->Port       = 587;
-// eymk qyiv awbw wvxb
-    $mail->setFrom('koppelit101424@gmail.com', 'IT Support');
+    // SMTP login at "From" ay galing sa shared/config/mail.php
+    $mail = itsm_mailer();
+
     $mail->addAddress($userEmail, $fullname);
     $mail->addCC('itticketing@koppel.ph');
 

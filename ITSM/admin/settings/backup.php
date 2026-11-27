@@ -5,6 +5,12 @@ set_time_limit(0);
 
 include __DIR__ . '/../../includes/auth.php';
 include __DIR__ . '/../../includes/db.php';
+// PERMISSIONS: kapareho ng Settings page (buong database ang laman nito)
+require_once __DIR__ . '/../../shared/helpers/permissions.php';
+if (!perm_allowed($conn, 'settings.manage', (($_SESSION['user_type'] ?? '') === 'admin'))) {
+    http_response_code(403);
+    exit('You do not have permission to download a backup.');
+}
 
 
 // 🔒 OPTIONAL: Enable admin restriction if needed

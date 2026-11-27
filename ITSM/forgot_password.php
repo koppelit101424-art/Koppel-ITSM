@@ -4,9 +4,8 @@ use PHPMailer\PHPMailer\Exception;
 
 include 'includes/db.php';
 
-require 'PHPMailer/Exception.php';
-require 'PHPMailer/PHPMailer.php';
-require 'PHPMailer/SMTP.php';
+// Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
+require_once __DIR__ . '/shared/helpers/mailer.php';
 
 $message = "";
 
@@ -40,25 +39,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 
         // SEND EMAIL
-        $mail = new PHPMailer(true);
-
         try {
 
-            $mail->isSMTP();
-
-            $mail->Host = 'smtp.gmail.com';
-
-            $mail->SMTPAuth = true;
-
-            $mail->Username = 'koppelit101424@gmail.com';
-
-            $mail->Password = 'qmol klsu mdqb itpk';
-
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-
-            $mail->Port = 587;
-
-            $mail->setFrom('koppelit101424@gmail.com', 'Koppel ITSM');
+            // SMTP login at "From" ay galing sa shared/config/mail.php
+            $mail = itsm_mailer('Koppel ITSM');
 
             $mail->addAddress($email, $user['fullname']);
 
@@ -80,11 +64,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         Reset link sent to your email.
                         </div>";
 
+            log_activity('password_reset_request', 'auth', 'requested a password reset link',
+                ['email' => $email], 'success', ['id' => $user['user_id'], 'name' => $user['fullname']]);
+
         } catch (Exception $e) {
 
             $message = "<div class='alert alert-danger'>
                         Email could not be sent.
                         </div>";
+
+            log_activity('password_reset_request', 'auth', 'requested a password reset link, but the email could not be sent',
+                ['email' => $email], 'error', ['id' => $user['user_id'], 'name' => $user['fullname']]);
         }
 
     } else {
@@ -92,6 +82,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $message = "<div class='alert alert-danger'>
                     Email not found.
                     </div>";
+
+        log_activity('password_reset_request', 'auth', 'requested a password reset for unknown email "' . $email . '"',
+            ['email' => $email], 'warning', ['id' => null, 'name' => null]);
     }
 }
 ?>
@@ -100,7 +93,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 <html>
 <head>
 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 
 </head>
 

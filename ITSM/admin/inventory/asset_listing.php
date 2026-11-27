@@ -1,6 +1,12 @@
 <?php
 include __DIR__ . '/../../includes/auth.php';
 include __DIR__ . '/../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module): bawal tingnan -> lock, walang data
+require_once __DIR__ . '/../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+if (!perm_allowed($conn, 'assets.view', true)) {
+    echo perm_page_lock('assets.view', 'the asset listing');
+    return;
+}
 
 // ============================
 // GET FILTERS
@@ -219,9 +225,9 @@ while($c = $condQuery->fetch_assoc()) $conditionsArr[] = $c;
     <div class="card-header d-flex justify-content-between align-items-center bg-white border-bottom-0">
         <h5 class="mb-0 text-primary fw-semibold"><?= htmlspecialchars($itemName) ?></h5>
         <div>
-            <a href="?page=inventory/crud/add_item" class="btn btn-sm btn-primary me-2">
+            <button type="button" class="btn btn-sm btn-primary me-2" data-bs-toggle="modal" data-bs-target="#addItemModal">
                 <i class="fas fa-plus me-1"></i> Add Item
-            </a>
+            </button>
         </div>
     </div>
 
@@ -335,6 +341,7 @@ while($c = $condQuery->fetch_assoc()) $conditionsArr[] = $c;
 
 <?php if (isset($_SESSION['user_type']) && $_SESSION['user_type'] === 'admin'): ?>
     <?php include "inventory/includes/context_menu.php"; ?>
+    <?php include __DIR__ . '/includes/item_action_modals.php'; // Edit / Borrow / Issue pop-up ?>
 <?php endif; ?>
 
 <?php include __DIR__ . '/includes/inv_modal.php'; ?>
@@ -625,3 +632,6 @@ function exportInventoryCSV() {
     link.click();
 }
 </script>
+
+<?php // Add New Item pop-up (form + autocomplete)
+include __DIR__ . '/includes/add_item_modal.php'; ?>

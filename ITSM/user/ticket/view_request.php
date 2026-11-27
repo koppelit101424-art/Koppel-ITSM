@@ -91,7 +91,7 @@ $recommendations = $recStmt->get_result();
                     <div class="col-md-4"><strong>Ticket</strong></div>
                     <div class="col-md-8">
                         <?php if(!empty($request['ticket_id'])): ?>
-                            <a href="?page=ticket/view_ticket&ticket_id=<?= $request['ticket_id'] ?>">
+                            <a href="?page=ticket/view&ticket_id=<?= $request['ticket_id'] ?>">
                                 <?= htmlspecialchars($request['ticket_number']) ?>
                             </a>
                         <?php else: ?>

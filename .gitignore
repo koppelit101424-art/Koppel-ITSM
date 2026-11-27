@@ -70,11 +70,22 @@ sessions/
 # ---------- Dependencies ----------
 vendor/
 node_modules/
+# Pero ang Bootstrap / Bootstrap Icons na naka-host sa server (hindi CDN) ay kasama
+!ITSM/assets/vendor/
 
 # ---------- OS / editor ----------
 .DS_Store
 Thumbs.db
 desktop.ini
-.vscode/
+.vscode/*
+# Pero kasama ang Run and Debug buttons (Git: Start / Commit / PR / Revert)
+!.vscode/launch.json
 .idea/
 *.code-workspace
+
+# ---------- Realtime hub (port + secret key; scripts/realtime_hub.sh init) ----------
+.realtime/
+
+# ---------- Mail (SMTP) settings ----------
+# Totoong SMTP login. Kopyahin ang mail.example.php -> mail.php sa bawat server.
+ITSM/shared/config/mail.php

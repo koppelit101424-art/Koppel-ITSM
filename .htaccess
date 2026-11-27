@@ -1,31 +1,84 @@
+# ============================================================================
+#  KOPPEL ITSM - APACHE RULES
+# ============================================================================
+#  ANO ITO : Mga harang sa mga file at folder na HINDI dapat mabuksan sa
+#            browser (git history, credentials, shared na code, notes).
+#
+#  GAMIT   : Nasa ugat ito ng repo (katabi ng ITSM/), kaya ang mga path sa
+#            ibaba ay nagsisimula sa "ITSM/". Kusang binabasa ng Apache
+#            (kailangan: AllowOverride All at mod_rewrite).
+#
+#  OUTPUT  : 404 o 403 sa mga naka-harang; walang epekto sa mga normal na
+#            page (user/index.php, admin/index.php, atbp.).
+#
+#  PAANO I-TEST : curl -I http://<server>/<folder>/.git/config   -> 404
+# ============================================================================
+
 DirectoryIndex login.php index.php
 Options -Indexes
 
 RewriteEngine On
 
-# =========================================================
-# ALLOW AJAX ENDPOINTS
-# =========================================================
-RewriteRule ^user/ticket/includes/assign_request\.php$ - [L]
-RewriteRule ^user/ticket/includes/bulk_update_requests\.php$ - [L]
+# ----------------------------------------------------------------------------
+#  1. NAKATAGONG FILES AT FOLDERS  (.git, .gitignore, .env, .htaccess)
+#     Bakit: laman ng .git ang buong history ng code, kasama ang mga lumang
+#     password. Sinasagot ng 404 para hindi halatang mayroon.
+# ----------------------------------------------------------------------------
+RewriteRule (^|/)\. - [R=404,L]
 
-# =========================================================
-# BLOCK SENSITIVE DIRECTORIES
-# =========================================================
-RewriteRule ^(?:config|includes|database|core|auth)(?:/|$) - [F,L]
+# ----------------------------------------------------------------------------
+#  REALTIME (scripts/realtime_hub.php)
+#     /ITSM/rt/sub -> realtime hub sa 127.0.0.1 (Server-Sent Events).
+#     Bawat environment ay may sariling port (tingnan ang .realtime/config.php):
+#       may "staging" sa URL -> 8790 (staging); iba pa -> 8791 (production)
+#     /sub lang ang naipapasa; ang /pub at /health ay lokal lang (may key).
+# ----------------------------------------------------------------------------
+RewriteCond %{REQUEST_URI} staging [NC]
+RewriteRule ^ITSM/rt/sub$ http://127.0.0.1:8790/sub [P,L,QSA,NC]
+RewriteCond %{REQUEST_URI} !staging [NC]
+RewriteRule ^ITSM/rt/sub$ http://127.0.0.1:8791/sub [P,L,QSA,NC]
 
-# =========================================================
-# BLOCK user/ticket/includes EXCEPT ALLOWED FILES
-# =========================================================
-RewriteRule ^user/ticket/includes/(?!assign_request\.php$|bulk_update_requests\.php$).* - [F,L]
+# ----------------------------------------------------------------------------
+#  2. MGA PRIBADONG FOLDER
+#     ITSM/includes, ITSM/user/includes -> login check at database settings
+#     ITSM/shared                       -> code at config na para sa PHP lang
+#     ITSM/PHPMailer                    -> library, hindi page
+#     ITSM/docs, scripts                -> notes at server scripts
+#     Ang PHP ay nakaka-"include" pa rin sa mga ito; browser lang ang hinaharang.
+# ----------------------------------------------------------------------------
+RewriteRule ^ITSM/(includes|shared|PHPMailer|docs)(/|$) - [F,L]
+RewriteRule ^ITSM/user/includes(/|$) - [F,L]
+RewriteRule ^scripts(/|$) - [F,L]
 
-# =========================================================
-# CUSTOM ERROR PAGES
-# =========================================================
-ErrorDocument 403 /errors/403.php
-ErrorDocument 404 /errors/404.php
+# ----------------------------------------------------------------------------
+#  3. MGA TEMPLATE AT README  (db.example.php, mail.example.php, README.md)
+# ----------------------------------------------------------------------------
+RewriteRule \.example\.php$ - [F,L]
+RewriteRule (^|/)README\.md$ - [F,L]
 
-# =========================================================
-# TICKET FRIENDLY URL
-# =========================================================
-RewriteRule ^user/tickets/([0-9]+)$ user/ticket/view.php?ticket_id=$1 [L,QSA]
+# ----------------------------------------------------------------------------
+#  4. WALANG PHP NA TATAKBO SA LOOB NG UPLOADS
+#     Bakit: kung may makapag-upload ng .php file, hindi ito mapapatakbo.
+#     Ang mga totoong attachment (pdf, jpg, docx...) ay nabubuksan pa rin.
+# ----------------------------------------------------------------------------
+RewriteRule (^|/)uploads/.*\.(php[0-9]?|phtml|phar)$ - [F,L,NC]
+
+# ----------------------------------------------------------------------------
+#  5. MGA SIGNATURE  (ITSM/uploads/signatures)
+#     Bakit: pribado ang pirma ng user. Hindi direktang mabubuksan ang file;
+#     dumadaan sa admin/index.php?ajax=signature_api&action=image (may login
+#     at sariling signature lang).
+# ----------------------------------------------------------------------------
+RewriteRule ^ITSM/uploads/signatures(/|$) - [F,L,NC]
+
+# ----------------------------------------------------------------------------
+#  6. COMPRESSION (gzip)
+#     Bakit: walang compression dati, kaya buong laki ang ipinapadala (hal.
+#     ~2 MB na All Tickets page, ~26 KB na JS). Naka-gzip na ngayon ang
+#     HTML, CSS, JS, JSON at SVG. Ang realtime stream (text/event-stream)
+#     ay HINDI kasama para hindi ma-buffer.
+# ----------------------------------------------------------------------------
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml text/javascript
+    AddOutputFilterByType DEFLATE application/javascript application/x-javascript application/json application/xml image/svg+xml
+</IfModule>

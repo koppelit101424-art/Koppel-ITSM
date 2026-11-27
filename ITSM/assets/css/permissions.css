@@ -1,0 +1,415 @@
+/*
+ * ============================================================================
+ *  PERMISSIONS PAGE - itsura
+ * ============================================================================
+ *  ANO ITO : Dalawang hanay (kaliwa: sino, kanan: ano), 3-state na checkbox,
+ *            mga module card, save bar sa ibaba, at Check access table.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/permissions.css">
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.perm-page { --pm-navy: #1E3A8A; --pm-line: #e5e7eb; --pm-soft: #f8fafc; --pm-allow: #1d4ed8; --pm-deny: #dc2626; }
+
+/* ---------- TABS (Setup / Check access) ---------- */
+.perm-tabs .perm-tab { border: 1px solid var(--pm-line); background: #fff; color: #475569; font-weight: 500; }
+.perm-tabs .perm-tab.active { background: var(--pm-navy); border-color: var(--pm-navy); color: #fff; }
+
+/* ---------- BANNER + PAGKAKASUNOD ---------- */
+.perm-banner {
+    display: flex; gap: .75rem; align-items: flex-start;
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
+    border-radius: .6rem; padding: .65rem .9rem; font-size: .8125rem; margin-bottom: 1rem;
+}
+.perm-banner > i { font-size: 1.1rem; margin-top: .05rem; }
+.perm-banner-soft { background: #f8fafc; border-color: var(--pm-line); color: #334155; margin: .75rem 0 0; }
+.perm-order { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: #475569; }
+.perm-order > .bi-chevron-right { font-size: .65rem; color: #94a3b8; }
+.perm-lvl {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border-radius: 999px;
+    font-size: .72rem; font-weight: 600; white-space: nowrap;
+}
+.perm-lvl-user       { background: #ede9fe; color: #6d28d9; }
+.perm-lvl-position   { background: #e0f2fe; color: #0369a1; }
+.perm-lvl-department { background: #dcfce7; color: #166534; }
+.perm-lvl-none       { background: #f1f5f9; color: #64748b; }
+
+/* ---------- LAYOUT ---------- */
+.perm-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 991.98px) { .perm-layout { grid-template-columns: 1fr; } }
+
+/* ---------- KALIWA ---------- */
+.perm-side {
+    border: 1px solid var(--pm-line); border-radius: .75rem; background: #fff;
+    position: sticky; top: .75rem; display: flex; flex-direction: column; max-height: calc(100vh - 7rem); overflow: hidden;
+}
+.perm-scope-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--pm-line); }
+.perm-scope {
+    border: 0; background: var(--pm-soft); color: #64748b; font-size: .75rem; font-weight: 600;
+    padding: .55rem .25rem; display: flex; flex-direction: column; align-items: center; gap: .15rem;
+    border-bottom: 2px solid transparent; transition: color .15s, background-color .15s;
+}
+.perm-scope i { font-size: 1rem; }
+.perm-scope:hover { color: var(--pm-navy); background: #f1f5ff; }
+.perm-scope.active { background: #fff; color: var(--pm-navy); border-bottom-color: var(--pm-navy); }
+.perm-side-search, .perm-find { position: relative; }
+.perm-side-search { padding: .6rem .6rem .35rem; }
+.perm-side-search > i, .perm-find > i { position: absolute; left: 1.2rem; top: 50%; transform: translateY(-35%); color: #94a3b8; font-size: .8rem; pointer-events: none; }
+.perm-find > i { left: .65rem; transform: translateY(-50%); }
+.perm-side-search input, .perm-find input { padding-left: 1.9rem; border-radius: .5rem; }
+.perm-side-filter { display: flex; justify-content: space-between; align-items: center; padding: 0 .75rem .5rem; font-size: .75rem; color: #64748b; }
+.perm-subjects { overflow-y: auto; padding: 0 .4rem .5rem; flex: 1 1 auto; min-height: 120px; }
+.perm-subject {
+    width: 100%; border: 0; background: transparent; text-align: left; border-radius: .5rem;
+    padding: .45rem .6rem; display: flex; align-items: center; gap: .5rem; transition: background-color .12s;
+}
+.perm-subject:hover { background: #f1f5ff; }
+.perm-subject.active { background: #e0e7ff; box-shadow: inset 3px 0 0 var(--pm-navy); }
+.perm-subject:focus-visible { outline: 2px solid var(--pm-navy); outline-offset: -2px; }
+.perm-subject-txt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.perm-subject-title { font-size: .8125rem; font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-subject-sub { font-size: .72rem; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-subject-badges { display: flex; gap: .2rem; flex: 0 0 auto; }
+.perm-loading { padding: 1rem; text-align: center; color: #94a3b8; font-size: .8125rem; }
+
+.perm-badge {
+    display: inline-flex; align-items: center; gap: .15rem; padding: .05rem .4rem; border-radius: 999px;
+    font-size: .68rem; font-weight: 700; white-space: nowrap;
+}
+.perm-badge-allow { background: #dbeafe; color: var(--pm-allow); }
+.perm-badge-deny  { background: #fee2e2; color: var(--pm-deny); }
+.perm-badge-set   { background: #ede9fe; color: #6d28d9; }
+
+/* ---------- KANAN ---------- */
+.perm-main { min-width: 0; }
+.perm-empty {
+    border: 1px dashed #cbd5e1; border-radius: .75rem; padding: 3rem 1rem; text-align: center; color: #64748b;
+}
+.perm-empty > i { font-size: 2rem; color: #94a3b8; }
+.perm-empty h6 { margin: .5rem 0 .25rem; color: #334155; font-weight: 600; }
+.perm-empty p { font-size: .8125rem; margin: 0; }
+
+.perm-subject-head, .perm-check-user {
+    display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem;
+    border: 1px solid var(--pm-line); border-radius: .75rem; background: #fff; margin-bottom: .75rem; flex-wrap: wrap;
+}
+.perm-subject-ico {
+    width: 2.5rem; height: 2.5rem; border-radius: .65rem; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem;
+}
+.perm-ico-department { background: #dcfce7; color: #166534; }
+.perm-ico-position   { background: #e0f2fe; color: #0369a1; }
+.perm-ico-user       { background: #ede9fe; color: #6d28d9; }
+.perm-subject-name { font-weight: 700; color: #0f172a; font-size: 1rem; }
+.perm-subject-meta { font-size: .78rem; color: #64748b; }
+.perm-summary { display: flex; gap: .3rem; }
+.perm-summary .perm-badge { font-size: .75rem; padding: .2rem .6rem; }
+
+.perm-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+.perm-toolbar .perm-find { flex: 1 1 220px; }
+.perm-preset-menu { width: 340px; max-height: 60vh; overflow-y: auto; }
+.perm-preset-item { display: flex; align-items: stretch; }
+.perm-preset-item .dropdown-item { white-space: normal; display: flex; flex-direction: column; gap: .05rem; }
+.perm-preset-name { font-weight: 600; font-size: .8125rem; }
+.perm-preset-n { font-size: .68rem; font-weight: 700; background: #e0e7ff; color: var(--pm-navy); border-radius: 999px; padding: 0 .4rem; margin-left: .2rem; }
+.perm-preset-desc { font-size: .72rem; color: #64748b; }
+.perm-preset-del { border: 0; background: transparent; color: #94a3b8; padding: 0 .75rem; }
+.perm-preset-del:hover { color: var(--pm-deny); }
+
+.perm-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .75rem; color: #64748b; margin-bottom: .75rem; align-items: center; }
+.perm-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+.perm-legend-tip { color: #334155; font-weight: 600; }
+
+/* ---------- 3-STATE CHECKBOX ---------- */
+.perm-cb {
+    flex: 0 0 auto; width: 1.35rem; height: 1.35rem; border-radius: .35rem; padding: 0;
+    border: 1.5px solid #cbd5e1; background: #fff; position: relative; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; transition: background-color .12s, border-color .12s;
+}
+.perm-cb::after { font-family: "bootstrap-icons"; font-size: .95rem; line-height: 1; color: #fff; }
+.perm-cb:hover { border-color: var(--pm-navy); }
+.perm-cb:focus-visible { outline: 2px solid var(--pm-navy); outline-offset: 2px; }
+.perm-cb[data-state="inherit"] { border-style: dashed; }
+.perm-cb[data-state="allow"]   { background: var(--pm-allow); border-color: var(--pm-allow); }
+.perm-cb[data-state="allow"]::after { content: "\F633"; }              /* bi-check-lg */
+.perm-cb[data-state="deny"]    { background: var(--pm-deny); border-color: var(--pm-deny); }
+.perm-cb[data-state="deny"]::after  { content: "\F659"; font-size: .8rem; }  /* bi-x-lg */
+.perm-cb[data-state="partial"] { background: #93c5fd; border-color: #93c5fd; }
+.perm-cb[data-state="partial"]::after { content: "\F63B"; }            /* bi-dash-lg */
+.perm-demo { width: 1rem; height: 1rem; cursor: default; }
+.perm-demo::after { font-size: .7rem !important; }
+
+/* ---------- MATRIX ---------- */
+.perm-portal { margin-bottom: 1rem; }
+.perm-portal-head {
+    display: flex; align-items: center; gap: .45rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; color: #64748b; margin: .25rem 0 .5rem;
+}
+.perm-module { border: 1px solid var(--pm-line); border-radius: .7rem; background: #fff; margin-bottom: .6rem; }
+.perm-module-head {
+    display: flex; align-items: center; gap: .6rem; padding: .55rem .8rem; background: var(--pm-soft);
+    border-bottom: 1px solid var(--pm-line); border-radius: .7rem .7rem 0 0;
+}
+.perm-row:last-child { border-radius: 0 0 .7rem .7rem; }
+.perm-module-ico { color: var(--pm-navy); }
+.perm-module-name { font-weight: 700; color: #0f172a; font-size: .875rem; }
+.perm-module-count { margin-left: auto; display: flex; gap: .25rem; align-items: center; }
+.perm-module-total { font-size: .7rem; color: #94a3b8; margin-left: .15rem; }
+.perm-module-more { border: 0; background: transparent; color: #64748b; padding: .1rem .35rem; border-radius: .35rem; }
+.perm-module-more:hover { background: #e0e7ff; color: var(--pm-navy); }
+
+.perm-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(150px, 230px); gap: .75rem; align-items: center;
+    padding: .5rem .8rem; border-top: 1px solid #f1f5f9; cursor: pointer; transition: background-color .12s;
+}
+.perm-row:first-of-type { border-top: 0; }
+.perm-row:hover { background: #f8faff; }
+.perm-row.is-changed { background: #fffbeb; box-shadow: inset 3px 0 0 #f59e0b; }
+.perm-row-txt { display: flex; flex-direction: column; min-width: 0; }
+.perm-row-label { font-size: .8125rem; font-weight: 600; color: #1f2937; }
+.perm-row-hint { font-size: .72rem; color: #94a3b8; }
+.perm-type {
+    display: inline-flex; align-items: center; gap: .25rem; font-size: .68rem; font-weight: 600; text-transform: capitalize;
+    padding: .1rem .45rem; border-radius: .35rem; background: #f1f5f9; color: #64748b; white-space: nowrap;
+}
+.perm-type-view     { background: #f1f5f9; color: #475569; }
+.perm-type-create   { background: #dcfce7; color: #166534; }
+.perm-type-edit     { background: #e0f2fe; color: #0369a1; }
+.perm-type-delete   { background: #fee2e2; color: #b91c1c; }
+.perm-type-status   { background: #fef3c7; color: #92400e; }
+.perm-type-interact { background: #ede9fe; color: #6d28d9; }
+.perm-type-export, .perm-type-print { background: #e0e7ff; color: #4338ca; }
+.perm-type-manage   { background: #fce7f3; color: #9d174d; }
+.perm-row-note { text-align: right; min-width: 0; }
+.perm-note { font-size: .72rem; color: #94a3b8; }
+.perm-note i { margin: 0 .1rem; }
+.perm-note-allow { color: var(--pm-allow); font-weight: 700; }
+.perm-note-deny  { color: var(--pm-deny); font-weight: 700; }
+.perm-note-inh-allow { color: #3b82f6; }
+.perm-note-inh-deny  { color: #f87171; }
+@media (max-width: 767.98px) {
+    .perm-row { grid-template-columns: auto minmax(0, 1fr); }
+    .perm-type, .perm-row-note { grid-column: 2; text-align: left; justify-self: start; }
+}
+
+/* ---------- SAVE BAR ---------- */
+.perm-savebar {
+    position: fixed; left: 50%; bottom: 1.5rem; transform: translate(-50%, 150%);
+    display: flex; align-items: center; gap: .6rem; padding: .45rem .5rem .45rem 1.1rem;
+    background: #1E3A8A; color: #fff; border-radius: 999px; box-shadow: 0 10px 30px rgba(15, 23, 42, .3);
+    z-index: 1040; opacity: 0; pointer-events: none; transition: transform .25s ease, opacity .25s ease; font-size: .875rem;
+}
+.perm-savebar.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.perm-savebar .btn { border-radius: 999px; }
+
+/* ---------- CHECK ACCESS ---------- */
+.perm-check-top { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1rem; }
+.perm-check-find { flex: 1 1 360px; max-width: 520px; }
+.perm-check-results {
+    position: absolute; left: 0; right: 0; top: calc(100% + .25rem); z-index: 20; background: #fff;
+    border: 1px solid var(--pm-line); border-radius: .6rem; box-shadow: 0 10px 25px rgba(15, 23, 42, .12); max-height: 320px; overflow-y: auto;
+}
+.perm-check-hit { display: flex; flex-direction: column; width: 100%; border: 0; background: #fff; text-align: left; padding: .5rem .8rem; }
+.perm-check-hit:hover, .perm-check-hit:focus-visible { background: #f1f5ff; }
+.perm-check-hit b { font-size: .8125rem; color: #0f172a; }
+.perm-check-hit small { color: #94a3b8; font-size: .72rem; }
+.perm-ck-table { font-size: .8125rem; }
+.perm-ck-table thead th { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: #64748b; background: #e9edf2; }
+.perm-ck-mod th { background: var(--pm-soft); color: #0f172a; font-size: .8rem; }
+.perm-ck-action small { display: block; color: #94a3b8; font-size: .72rem; }
+.perm-result { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; white-space: nowrap; }
+.perm-result.is-allow { color: #15803d; }
+.perm-result.is-deny  { color: #94a3b8; }
+.perm-ck-from { color: #64748b; font-size: .75rem; }
+
+.perm-modal-head { background: #1E3A8A; color: #fff; }
+
+/* ---------- + ADD (tabi ng search) ---------- */
+.perm-side-search { display: flex; gap: .4rem; align-items: center; }
+.perm-side-search input { flex: 1 1 auto; min-width: 0; }
+.perm-add-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .25rem; border-radius: .5rem; }
+.perm-added-tag { color: #6d28d9; font-weight: 600; }
+.perm-add-similar {
+    margin-top: .6rem; padding: .5rem .65rem; border-radius: .5rem; font-size: .78rem;
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+}
+.perm-similar {
+    border: 1px solid #fcd34d; background: #fff; color: #92400e; border-radius: 999px;
+    padding: .05rem .55rem; font-size: .75rem; margin: .15rem .1rem 0 0;
+}
+.perm-similar:hover { background: #fef3c7; }
+
+/* ---------- ENFORCE SWITCH (bawat module) ---------- */
+.perm-enf {
+    display: inline-flex; align-items: center; gap: .35rem; margin: 0 0 0 .5rem; padding: .1rem .55rem .1rem .4rem;
+    border: 1px solid var(--pm-line); border-radius: 999px; background: #fff; font-size: .72rem; font-weight: 600; color: #64748b; cursor: pointer;
+}
+.perm-enf .form-check-input { margin: 0; cursor: pointer; }
+.perm-module.is-enforced .perm-enf { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.perm-module.is-enforced .perm-enf .form-check-input:checked { background-color: #dc2626; border-color: #dc2626; }
+.perm-enf-pill { display: inline-block; padding: 0 .45rem; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: .72rem; }
+
+/* ---------- HIERARCHY NG POSITIONS (drag & drop) ---------- */
+.perm-rank-hint {
+    display: flex; gap: .45rem; align-items: flex-start; margin: 0 .6rem .45rem; padding: .4rem .6rem;
+    border-radius: .5rem; background: #f5f3ff; color: #5b21b6; font-size: .72rem; line-height: 1.35;
+}
+.perm-rank-hint > i { margin-top: .1rem; }
+.perm-subject-row { display: flex; align-items: center; gap: .15rem; border-radius: .5rem; }
+.perm-subject-row .perm-subject { flex: 1 1 auto; min-width: 0; padding-left: .35rem; }
+.perm-subject-row.active { background: #e0e7ff; box-shadow: inset 3px 0 0 var(--pm-navy); }
+.perm-subject-row.active .perm-subject { background: transparent; box-shadow: none; }
+.perm-drag {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    width: 1.1rem; height: 1.9rem; color: #cbd5e1; cursor: grab; border-radius: .35rem; touch-action: none;
+}
+.perm-subject-row:hover .perm-drag { color: #64748b; }
+.perm-drag:hover { background: #eef2ff; }
+.perm-drag:active { cursor: grabbing; }
+.perm-rank {
+    flex: 0 0 auto; min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: #ede9fe; color: #5b21b6; font-size: .68rem; font-weight: 700;
+}
+.perm-rank.is-unranked { background: #f1f5f9; color: #94a3b8; }
+.perm-subject-row:not(.can-drag) .perm-rank { margin-left: .35rem; }
+.perm-subjects.is-sorting .perm-subject-row:not(.is-dragging):hover { background: transparent; }
+.perm-subject-row.is-dragging { opacity: .45; background: #ede9fe; outline: 2px dashed #a78bfa; outline-offset: -2px; }
+.perm-extra-tag { color: #5b21b6; font-weight: 600; }
+
+/* ---------- ROLES NG USER ---------- */
+.perm-roles {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: -.25rem 0 .75rem;
+    padding: .55rem .7rem; border: 1px solid var(--pm-line); border-radius: .6rem; background: var(--pm-soft);
+}
+.perm-roles-label { font-size: .75rem; font-weight: 700; color: #334155; margin-right: .25rem; }
+.perm-roles-label small { font-weight: 500; color: #94a3b8; margin-left: .2rem; }
+.perm-roles-list { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; flex: 1 1 auto; min-width: 0; }
+.perm-role-chip {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .25rem .15rem .2rem; border-radius: 999px;
+    background: #fff; border: 1px solid #ddd6fe; color: #4c1d95; font-size: .78rem; font-weight: 600;
+}
+.perm-role-chip.is-primary { border-color: #bae6fd; color: #0c4a6e; }
+.perm-role-no {
+    display: inline-flex; align-items: center; justify-content: center; width: 1.2rem; height: 1.2rem; border-radius: 50%;
+    background: #ede9fe; color: #5b21b6; font-size: .65rem; font-weight: 700;
+}
+.perm-role-chip.is-primary .perm-role-no { background: #e0f2fe; color: #0369a1; }
+.perm-role-lock { font-size: .65rem; color: #94a3b8; margin-right: .3rem; }
+.perm-role-del {
+    border: 0; background: transparent; color: #94a3b8; border-radius: 50%; width: 1.3rem; height: 1.3rem;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0;
+}
+.perm-role-del:hover { background: #fee2e2; color: #b91c1c; }
+.perm-gt { font-size: .6rem; color: #94a3b8; }
+.perm-role-add { border-radius: 999px; }
+.perm-role-menu { width: 280px; }
+.perm-role-opts { max-height: 260px; overflow-y: auto; }
+.perm-role-opt { display: flex; align-items: center; gap: .45rem; border-radius: .4rem; font-size: .8125rem; }
+
+/* ---------- VIEW AS (pop-up) ---------- */
+.perm-va-list { max-height: 330px; overflow-y: auto; border: 1px solid var(--pm-line); border-radius: .6rem; padding: .25rem; }
+.perm-va-role { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: .4rem; font-size: .8125rem; cursor: pointer; margin: 0; }
+.perm-va-role:hover { background: #f1f5ff; }
+.perm-va-role .form-check-input { margin: 0; flex: 0 0 auto; }
+.perm-va-summary { font-size: .8125rem; }
+.perm-va-head { margin-bottom: .4rem; }
+.perm-va-count { margin-bottom: .5rem; }
+.perm-va-mods { display: flex; flex-wrap: wrap; gap: .3rem; max-height: 220px; overflow-y: auto; }
+.perm-va-mod {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .5rem; border-radius: 999px;
+    background: #eff6ff; color: #1e3a8a; font-size: .72rem;
+}
+.perm-va-mod.is-none { background: #f1f5f9; color: #94a3b8; }
+.perm-va-note {
+    display: flex; gap: .6rem; align-items: flex-start; padding: .6rem .75rem; border-radius: .6rem;
+    background: #f5f3ff; color: #4c1d95; font-size: .78rem;
+}
+.perm-viewas-btn { border-radius: .5rem; }
+
+/* Saang portal ang module (hal. may "Helpdesk Tickets" sa User at sa Admin) */
+.perm-portal-pill { margin-left: .4rem; padding: .05rem .45rem; border-radius: 999px; font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.perm-portal-user  { background: #ecfdf5; color: #047857; }
+.perm-portal-admin { background: #eff6ff; color: #1d4ed8; }
+
+/* Enforce all (header ng bawat portal) */
+.perm-portal-head { display: flex; align-items: center; gap: .4rem; }
+.perm-enf-all { font-size: .72rem; }
+.perm-enf-all.is-on { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.perm-enf-all .form-check-input:checked, .perm-enf-all .form-check-input:indeterminate { background-color: #dc2626; border-color: #dc2626; }
+.perm-enf-all-n { font-weight: 500; opacity: .75; margin-left: .15rem; }
+
+/* ---------- TABS: User Portal | Admin Portal ---------- */
+.perm-ptabs { display: flex; gap: .25rem; border-bottom: 2px solid var(--pm-line); margin-bottom: .75rem; position: sticky; top: 0; z-index: 5; background: #fff; padding-top: .25rem; }
+.perm-ptab {
+    display: inline-flex; align-items: center; gap: .45rem; border: 0; background: transparent; color: #64748b;
+    padding: .55rem 1rem; font-weight: 600; font-size: .875rem; border-bottom: 2px solid transparent; margin-bottom: -2px; border-radius: .4rem .4rem 0 0;
+}
+.perm-ptab:hover { color: #1E3A8A; background: #f5f8ff; }
+.perm-ptab.active { color: #1E3A8A; border-bottom-color: #1E3A8A; background: #eef2ff; }
+.perm-ptab-n { padding: .05rem .45rem; border-radius: 999px; background: #dbeafe; color: #1e40af; font-size: .7rem; font-weight: 700; }
+.perm-ptab-n.is-zero { background: #f1f5f9; color: #94a3b8; }
+.perm-ptab-dot { width: .45rem; height: .45rem; border-radius: 50%; background: #f59e0b; }
+.perm-ptab-dot.d-none { display: none; }
+.perm-ptab-empty { padding: 1rem; text-align: center; color: #64748b; font-size: .85rem; border: 1px dashed var(--pm-line); border-radius: .6rem; }
+.perm-ptab-empty.d-none { display: none; }
+
+/* Badge sa kanan ng pangalan ng user: saang portal */
+.perm-upill { display: inline-block; margin-left: .4rem; padding: .02rem .45rem; border-radius: 999px; font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; vertical-align: .12em; white-space: nowrap; }
+.perm-upill-admin { background: #dbeafe; color: #1d4ed8; }
+.perm-upill-user  { background: #dcfce7; color: #15803d; }
+.perm-subject-title .perm-upill { vertical-align: .08em; }
+
+/* ---------- VIEW AS (user / positions / departments) ---------- */
+.perm-va-userchip { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .35rem .25rem .7rem; border-radius: 999px; background: #ede9fe; color: #5b21b6; font-weight: 600; font-size: .85rem; }
+.perm-va-userx { border: 0; background: transparent; color: inherit; width: 1.3rem; height: 1.3rem; border-radius: 50%; line-height: 1; padding: 0; font-size: 1rem; }
+.perm-va-userx:hover { background: #ddd6fe; }
+.perm-va-portal { display: flex; align-items: center; font-size: .8125rem; }
+.perm-va-portal.d-none { display: none !important; }
+.perm-va-list { max-height: 260px; }
+.perm-va-order .perm-order { flex-wrap: wrap; }
+
+/* ---------- ALLOW / DENY / INHERIT: icon buttons sa kanan; checkbox = status lang ---------- */
+.perm-row { grid-template-columns: auto minmax(0, 1fr) auto minmax(140px, 220px) auto; cursor: default; }
+.perm-cb-status { cursor: default; pointer-events: none; }
+.perm-seg { display: inline-flex; border: 1px solid var(--pm-line); border-radius: .5rem; overflow: hidden; background: #fff; flex: 0 0 auto; }
+.perm-seg-btn {
+    border: 0; background: transparent; color: #94a3b8; width: 2rem; height: 1.85rem; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .9rem; transition: background-color .12s, color .12s;
+}
+.perm-seg-btn + .perm-seg-btn { border-left: 1px solid var(--pm-line); }
+.perm-seg-btn:hover { background: #f1f5f9; color: #334155; }
+.perm-seg-btn:focus-visible { outline: 2px solid var(--pm-navy); outline-offset: -2px; }
+.perm-seg-allow.active   { background: var(--pm-allow); color: #fff; }
+.perm-seg-deny.active    { background: var(--pm-deny); color: #fff; }
+.perm-seg-inherit.active { background: #e2e8f0; color: #334155; }
+.perm-seg-demo { display: inline-flex; align-items: center; justify-content: center; width: 1.35rem; height: 1.2rem; border-radius: .3rem; margin-right: .3rem; font-size: .75rem; color: #fff; vertical-align: -.15em; }
+.perm-seg-demo.perm-seg-allow { background: var(--pm-allow); }
+.perm-seg-demo.perm-seg-deny { background: var(--pm-deny); }
+.perm-seg-demo.perm-seg-inherit { background: #e2e8f0; color: #334155; }
+@media (max-width: 767.98px) {
+    .perm-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .perm-seg { grid-column: 3; grid-row: 1; }
+}
+.perm-banner-short { align-items: center; padding: .45rem .8rem; }
+.perm-banner-short .perm-order { gap: .3rem; align-items: center; flex-wrap: wrap; }
+
+/* ---------- MAS KAUNTING KULAY ---------- */
+.perm-row { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+/* Uri ng action: label lang */
+.perm-type, .perm-type-view, .perm-type-create, .perm-type-edit, .perm-type-delete, .perm-type-status,
+.perm-type-interact, .perm-type-export, .perm-type-print, .perm-type-manage { background: transparent; color: #94a3b8; padding: 0; font-weight: 500; }
+.perm-type i { display: none; }
+/* ✓ ↺ ✕: icon lang ang may kulay kapag napili */
+.perm-seg-btn { color: #cbd5e1; }
+.perm-seg-allow.active, .perm-seg-deny.active, .perm-seg-inherit.active { background: transparent; }
+.perm-seg-allow.active   { color: var(--pm-allow); }
+.perm-seg-inherit.active { color: #475569; }
+.perm-seg-deny.active    { color: var(--pm-deny); }
+.perm-seg-btn.active i { -webkit-text-stroke: .6px currentColor; font-size: 1rem; }
+/* Portal label ng module: abo lang */
+.perm-portal-user, .perm-portal-admin { background: #f1f5f9; color: #64748b; }
+/* Uri ng action (View / Create / Interact...): kapareho ng dating puwesto
+   (may bakanteng lugar sa pagitan nito at ng mga button, gaya noong may text pa) */
+.perm-row { grid-template-columns: auto minmax(0, 1fr) 80px minmax(150px, 230px) auto; }
+.perm-row .perm-type { justify-self: center; }
+.perm-row .perm-seg { grid-column: 5; }

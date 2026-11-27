@@ -2,9 +2,8 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-require __DIR__ . '/../../../PHPMailer/Exception.php';
-require __DIR__ . '/../../../PHPMailer/PHPMailer.php';
-require __DIR__ . '/../../../PHPMailer/SMTP.php';
+// Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
+require_once __DIR__ . '/../../../shared/helpers/mailer.php';
 
 if (!isset($conn, $lmr_no, $user_id, $validItems)) {
     return;
@@ -95,17 +94,10 @@ IT Support Team
 ========================================= */
 try {
 
-    $mail = new PHPMailer(true);
+    // SMTP login at "From" ay galing sa shared/config/mail.php
+    $mail = itsm_mailer();
 
-    $mail->isSMTP();
-    $mail->Host       = 'smtp.gmail.com';
-    $mail->SMTPAuth   = true;
-    $mail->Username   = 'koppelit101424@gmail.com';
-    $mail->Password   = 'qmol klsu mdqb itpk';
-    $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-    $mail->Port       = 587;
 
-    $mail->setFrom('koppelit101424@gmail.com', 'IT Support');
 
     // REQUESTOR
     $mail->addAddress($userEmail, $fullname);
@@ -122,7 +114,7 @@ try {
 
 } catch (Exception $e) {
 
-    error_log("LMR Email Error: " . $mail->ErrorInfo);
+    error_log("LMR Email Error: " . $e->getMessage());
 
 }
 ?>

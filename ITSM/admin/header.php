@@ -23,11 +23,22 @@ $initials = strtoupper(
 
 <div class="ms-auto d-flex align-items-center gap-2">
 
-<!-- NOTIFICATION -->
-<!-- <button class="btn btn-light position-relative">
-<i class="bi bi-bell"></i>
-<span class="notification-badge">3</span>
-</button> -->
+<!--
+  ============================================================================
+   CHANGE LOGS BUTTON
+  ============================================================================
+   ANO ITO : Icon (walang text) sa kaliwa ng notification bell. Binubuksan ang
+             Change Logs pop-up (#changelogModal).
+   DATA    : admin/changelog_modal.php  <-  shared/changelogs/changelog-vX.XX.txt
+  ============================================================================
+-->
+<button type="button" class="changelog-btn" data-bs-toggle="modal" data-bs-target="#changelogModal"
+        title="Change Logs" aria-label="Change Logs">
+<i class="fas fa-clock-rotate-left"></i>
+</button>
+
+<!-- NOTIFICATION BELL (shared/notifications/bell.php) -->
+<?php include __DIR__ . '/../shared/notifications/bell.php'; ?>
 
 <!-- USER DROPDOWN -->
 <div class="dropdown">
@@ -35,11 +46,11 @@ $initials = strtoupper(
 <button class="btn user-dropdown d-flex align-items-center gap-2" data-bs-toggle="dropdown">
 
 <div class="avatar-circle">
-<?= $initials ?>
+<?= htmlspecialchars($initials, ENT_QUOTES, 'UTF-8') ?>
 </div>
 
 <span class="user-name">
-<?= $fullname ?>
+<?= htmlspecialchars($fullname, ENT_QUOTES, 'UTF-8') ?>
 </span>
 
 <!-- <i class="bi bi-chevron-down small user-arrow"></i> -->
@@ -66,8 +77,12 @@ $initials = strtoupper(
 
 </div>
 
+
+
 </div>
 </div>
+
+<?php include __DIR__ . '/changelog_modal.php'; ?>
 
 
 <!-- Drawer overlay -->

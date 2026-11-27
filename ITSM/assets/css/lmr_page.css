@@ -1,0 +1,85 @@
+/*
+ * ============================================================================
+ *  IT LMR PAGE - pipeline at needs action (hindi ang table)
+ * ============================================================================
+ *  ANO ITO : Itsura ng itaas ng IT LMR page: Request pipeline (mga stage na
+ *            may arrow), Ended (Rejected / Canceled / All), Needs action list,
+ *            at "Showing: ... ✕" chip. Header + skeleton: assets_page.css.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/lmr_page.css">  (class: "lp-")
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.lp-wrap { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.1rem; font-family: Inter, system-ui, sans-serif; }
+.lp-card { background: #fff; border: 1px solid #e5e7eb; border-radius: .9rem; padding: 1rem 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); min-width: 0; }
+.lp-card-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin-bottom: .7rem; }
+
+/* Kulay ayon sa tone ng status (lmr_statuses) */
+.lp-t-amber { --c: #d97706; --bg: #fef3c7; }
+.lp-t-blue  { --c: #2563eb; --bg: #dbeafe; }
+.lp-t-green { --c: #16a34a; --bg: #dcfce7; }
+.lp-t-slate { --c: #475569; --bg: #e2e8f0; }
+.lp-t-red   { --c: #dc2626; --bg: #fee2e2; }
+.lp-t-gray  { --c: #6b7280; --bg: #f3f4f6; }
+
+/* ---------- PIPELINE (stage -> stage) ---------- */
+.lp-pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem; }
+.lp-stage {
+    position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: .6rem;
+    align-items: center; padding: .75rem .8rem; border: 1px solid #eef0f4; border-radius: .75rem; background: #fff; text-align: left;
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+.lp-stage:not(:last-child)::after {
+    content: "\f054"; font-family: "Font Awesome 6 Free"; font-weight: 900; position: absolute; right: -.95rem; top: 50%; transform: translateY(-50%);
+    font-size: .65rem; color: #cbd5e1; pointer-events: none;
+}
+.lp-stage:hover { border-color: var(--c); background: #fcfdff; }
+.lp-stage.active { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); background: color-mix(in srgb, var(--bg) 35%, #fff); }
+.lp-stage-ico { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: .6rem; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--c); }
+.lp-stage-n { font-size: 1.45rem; font-weight: 800; color: #0f172a; line-height: 1; font-variant-numeric: tabular-nums; }
+.lp-stage-lbl { font-size: .78rem; font-weight: 600; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-stage-hint { grid-column: 1 / -1; margin-top: .45rem; font-size: .68rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-stage.active .lp-stage-ico { background: var(--c); color: #fff; }
+
+/* Ended + All */
+.lp-ended { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .8rem; padding-top: .75rem; border-top: 1px dashed #e5e7eb; }
+.lp-ended-lbl { font-size: .72rem; font-weight: 600; color: #94a3b8; margin-right: .2rem; }
+.lp-end { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .65rem; border: 1px solid #e5e7eb; border-radius: 999px; background: #fff; font-size: .76rem; font-weight: 600; color: #475569; }
+.lp-end i { color: var(--c, #64748b); font-size: .72rem; }
+.lp-end b { font-weight: 700; color: #0f172a; }
+.lp-end:hover { border-color: var(--c, #c7d2fe); }
+.lp-end.active { border-color: var(--c, #1E3A8A); background: var(--bg, #eef2ff); }
+.lp-all { --c: #1E3A8A; --bg: #eef2ff; margin-left: auto; }
+.lp-legacy { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .5rem; }
+.lp-legacy #lpLegacyList { display: contents; }
+
+/* ---------- NEEDS ACTION ---------- */
+.lp-acts { display: grid; gap: .45rem; }
+.lp-act { display: flex; align-items: center; gap: .65rem; padding: .55rem .7rem; border: 1px solid #eef0f4; border-radius: .7rem; background: #fff; text-align: left; transition: border-color .15s, background-color .15s; }
+.lp-act:hover { border-color: #c7d2fe; background: #f8faff; }
+.lp-act.active { border-color: #1E3A8A; background: #eef2ff; }
+.lp-act-ico { flex: none; width: 32px; height: 32px; border-radius: .55rem; display: flex; align-items: center; justify-content: center; font-size: .8rem; }
+.lp-act-ico.t-red { background: #fee2e2; color: #dc2626; }
+.lp-act-ico.t-amber { background: #fef3c7; color: #b45309; }
+.lp-act-ico.t-slate { background: #e2e8f0; color: #475569; }
+.lp-act-txt { min-width: 0; }
+.lp-act-txt b { display: block; font-size: .8rem; color: #0f172a; }
+.lp-act-txt small { display: block; font-size: .7rem; color: #94a3b8; }
+.lp-act-n { margin-left: auto; font-size: 1.1rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+.lp-act:not(.is-zero) .t-red ~ .lp-act-n { color: #dc2626; }
+.lp-act.is-zero { opacity: .55; }
+.lp-act.is-zero .lp-act-ico { filter: grayscale(1); }
+.lp-wrap button:focus-visible { outline: 2px solid #1E3A8A; outline-offset: 2px; }
+
+/* "Showing: ... ✕" */
+.lp-focus { display: flex; align-items: center; gap: .45rem; margin-bottom: .6rem; font-size: .78rem; color: #64748b; font-weight: 600; }
+.lp-focus-chip { display: inline-flex; align-items: center; gap: .45rem; padding: .22rem .5rem .22rem .7rem; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #1E3A8A; font-size: .78rem; }
+.lp-focus-chip i { font-size: .62rem; color: #64748b; }
+.lp-focus-chip:hover i { color: #dc2626; }
+
+@media (max-width: 1199.98px) { .lp-wrap { grid-template-columns: 1fr; } }
+@media (max-width: 767.98px) {
+    .lp-pipe { grid-template-columns: 1fr 1fr; }
+    .lp-stage:nth-child(2)::after { display: none; }
+    .lp-all { margin-left: 0; }
+}

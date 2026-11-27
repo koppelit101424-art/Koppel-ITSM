@@ -17,6 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // PERMISSIONS (kapag naka-ON ang Organization): Enable / Disable = "Edit users"
+    require_once __DIR__ . '/../../../shared/helpers/permissions.php';
+    if (isset($_POST['toggle_status_user_id']) && !perm_allowed($conn, 'users.edit')) {
+        unset($_POST['toggle_status_user_id']);
+        echo '<div class="alert alert-danger m-3">' . htmlspecialchars(perm_denied_message('users.edit')) . '</div>';
+    }
     // Enable / Disable Account
     if (isset($_POST['toggle_status_user_id']) && isset($_POST['new_status'])) {
         $user_id = (int)$_POST['toggle_status_user_id'];

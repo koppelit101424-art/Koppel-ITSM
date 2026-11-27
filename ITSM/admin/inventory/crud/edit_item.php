@@ -1,208 +1,231 @@
 <?php
-include __DIR__ . '/../../../includes/auth.php';
-include __DIR__ . '/../../../includes/db.php';
-include 'edit_sql.php';
-?>
+/*
+ * ============================================================================
+ *  EDIT ITEM - AJAX SAVE
+ * ============================================================================
+ *  ANO ITO : Sine-save ang binagong item mula sa "Edit Item" pop-up nang
+ *            hindi nagre-reload ang page.
+ *
+ *  GAMIT   : POST index.php?ajax=update_item   (FormData ng #editItemForm,
+ *                                               admin lang)
+ *            GET  ?page=inventory/crud/edit_item&item_id=5  -> lumang link:
+ *                 bubuksan ang All Assets at ang Edit pop-up ng item na iyon
+ *
+ *  DATA    : $_POST: item_id, item_code, name, brand, model, serial_number,
+ *            description, quantity, date_received, type_id, condition,
+ *            at specs (cpu, ram, rom, motherboard, os, key, antivirus,
+ *            comp_name). Tables: item_tb, laptop_pc_specs.
+ *
+ *  OUTPUT  : JSON
+ *              success -> { success: true, message, item_id, row_html }
+ *              error   -> { success: false, message }  (403/404/409/422/500)
+ * ============================================================================
+ */
+include_once __DIR__ . '/../../../includes/auth.php';
+include_once __DIR__ . '/../../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module)
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+perm_require($conn, 'assets.edit', true);
+require_once __DIR__ . '/../includes/item_action_helpers.php';
 
-<div class="main-content" id="mainContent">
+// Lumang link (GET): ilipat sa All Assets at buksan ang pop-up
+if (($_GET['ajax'] ?? '') !== 'update_item') {
+    $id = (int) ($_GET['item_id'] ?? 0);
+    echo "<script>location.replace('?page=inventory/all_assets&edit_item={$id}');</script>";
+    return;
+}
 
-<div class="card">
-<div class="card-header d-flex justify-content-between align-items-center text-white">
-<h2>Edit Item</h2>
-</div>
+ob_start();
+item_action_require_admin();
 
-<div class="card-body">
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    item_action_respond(['success' => false, 'message' => 'Invalid request.'], 405);
+}
 
-<?php if ($message): ?>
-<div class="alert alert-info"><?= $message ?></div>
-<?php endif; ?>
+/* ---------- 1. BASAHIN AT I-CHECK ANG FORM ---------- */
+$itemId = (int) ($_POST['item_id'] ?? 0);
+$old    = $itemId > 0 ? item_action_find($conn, $itemId) : null;
+if (!$old) {
+    item_action_respond(['success' => false, 'message' => 'Item not found. It may have been deleted.'], 404);
+}
 
-<form method="POST" class="mt-3">
+$itemCode    = item_action_post('item_code');
+$name        = item_action_post('name');
+$brand       = item_action_post('brand');
+$model       = item_action_post('model');
+require_once __DIR__ . '/../includes/serial_helper.php';
+$serial      = item_normalize_serial(item_action_post('serial_number'));   // blank / none -> "N/A"
+$description = item_action_post('description');
+$quantityRaw = item_action_post('quantity');
+$dateRecv    = item_action_post('date_received');
+$typeId      = (int) item_action_post('type_id');
+$conditionId = (int) item_action_post('condition');
 
-<!-- BASIC INFO -->
+$errors = [];
+if ($name === '')  { $errors[] = 'Item is required.'; }
+if ($brand === '') { $errors[] = 'Brand is required.'; }
+if ($model === '') { $errors[] = 'Model is required.'; }
+if (!preg_match('/^\d+$/', $quantityRaw)) { $errors[] = 'Quantity must be 0 or more.'; }
+if (!item_action_valid_date($dateRecv))   { $errors[] = 'Date Received is not a valid date.'; }
 
-<div class="row mb-3">
+$check = $conn->prepare('SELECT 1 FROM item_type WHERE type_id = ?');
+$check->bind_param('i', $typeId);
+$check->execute();
+if (!$check->get_result()->fetch_row()) { $errors[] = 'Please select an Item Type.'; }
 
-<div class="col-md-4">
-<label class="form-label">Item Code</label>
-<input type="text" id="item_code" name="item_code" class="form-control"
-value="<?= htmlspecialchars($item['item_code']) ?>">
-</div>
+$check = $conn->prepare('SELECT 1 FROM item_condition_tb WHERE condition_id = ?');
+$check->bind_param('i', $conditionId);
+$check->execute();
+if (!$check->get_result()->fetch_row()) { $errors[] = 'Please select a Condition.'; }
 
-<div class="col-md-4">
-<label class="form-label">Item</label>
-<input type="text" name="name" class="form-control"
-value="<?= htmlspecialchars($item['name']) ?>" required>
-</div>
+/*
+ * GROUP (item_groups.php): group_id = ''    -> mag-isang item (walang group)
+ *                          group_id = 'new' -> bagong group mula sa Item name + Type
+ *                          group_id = 5     -> isama sa group 5 (sinusunod ang
+ *                                              pangalan at Type ng group)
+ * Walang group_id sa POST (lumang form): mananatili sa group kung tugma pa.
+ */
+require_once __DIR__ . '/../includes/item_groups.php';
+$groupsOk   = item_groups_ready($conn);
+$oldGroupId = $groupsOk ? ((int) ($old['group_id'] ?? 0) ?: null) : null;
+$newGroupId = $oldGroupId;
+$makeGroup  = false;
+if ($groupsOk) {
+    if (array_key_exists('group_id', $_POST)) {
+        $gv = trim((string) $_POST['group_id']);
+        if ($gv === '') {
+            $newGroupId = null;
+        } elseif ($gv === 'new') {
+            $newGroupId = null;
+            $makeGroup  = true;                      // gagawin sa loob ng transaction
+        } elseif ($g = item_group_get($conn, (int) $gv)) {
+            $newGroupId = (int) $g['group_id'];
+            $name       = $g['group_name'];
+            $typeId     = (int) $g['type_id'];
+        } else {
+            $errors[] = 'The selected group no longer exists.';
+        }
+    } elseif ($oldGroupId) {
+        $g = item_group_get($conn, $oldGroupId);
+        if (!$g || (int) $g['type_id'] !== $typeId || strcasecmp(trim($g['group_name']), $name) !== 0) $newGroupId = null;
+    }
+}
 
-<div class="col-md-4">
-<label class="form-label">Brand</label>
-<input type="text" name="brand" class="form-control"
-value="<?= htmlspecialchars($item['brand']) ?>" required>
-</div>
+if ($errors) {
+    item_action_respond(['success' => false, 'message' => implode(' ', $errors)], 422);
+}
 
-</div>
+$quantity = (int) $quantityRaw;
+if ($itemCode === '') {
+    $itemCode = (string) $old['item_code'];          // walang laman = huwag palitan
+}
 
+// Serial: bawal ang kapareho ng ibang item (kapag binago lang, para hindi
+// ma-block ang pag-edit ng mga lumang item na may dati nang doble)
+$hasSerial = item_has_serial($serial);
+if ($hasSerial && strcasecmp($serial, (string) $old['serial_number']) !== 0) {
+    $check = $conn->prepare('SELECT item_code FROM item_tb WHERE serial_number = ? AND item_id <> ? LIMIT 1');
+    $check->bind_param('si', $serial, $itemId);
+    $check->execute();
+    if ($dup = $check->get_result()->fetch_row()) {
+        item_action_respond(['success' => false, 'message' => "Serial number already used by item {$dup[0]}."], 409);
+    }
+}
 
-<div class="row mb-3">
+/* ---------- 2. I-SAVE (iisang transaction: item + specs) ---------- */
+$specFields = ['cpu', 'ram', 'rom', 'motherboard', 'os', 'key', 'antivirus', 'comp_name'];
+$spec = [];
+foreach ($specFields as $field) {
+    $spec[$field] = item_action_post($field);
+}
+$hasSpecInput = array_filter($spec, static fn($v) => $v !== '') !== [];
 
-<div class="col-md-6">
-<label class="form-label">Model</label>
-<input type="text" name="model" class="form-control"
-value="<?= htmlspecialchars($item['model']) ?>" required>
-</div>
+item_action_db_strict(true);
+try {
+    $conn->begin_transaction();
 
-<div class="col-md-6">
-<label class="form-label">Serial Number</label>
-<input type="text" name="serial_number" class="form-control"
-value="<?= htmlspecialchars($item['serial_number']) ?>">
-</div>
+    $stmt = $conn->prepare(
+        'UPDATE item_tb
+            SET item_code = ?, name = ?, brand = ?, model = ?, serial_number = ?, description = ?,
+                quantity = ?, date_received = ?, type_id = ?, condition_id = ?
+          WHERE item_id = ?'
+    );
+    $stmt->bind_param('ssssssisiii', $itemCode, $name, $brand, $model, $serial, $description,
+        $quantity, $dateRecv, $typeId, $conditionId, $itemId);
+    $stmt->execute();
+    $stmt->close();
 
-</div>
+    if ($groupsOk) {
+        if ($makeGroup) {
+            $newGroupId = item_group_create($conn, $typeId, $name, (int) ($_SESSION['user_id'] ?? 0) ?: null);
+        }
+        $stmt = $conn->prepare('UPDATE item_tb SET group_id = ? WHERE item_id = ?');
+        $stmt->bind_param('ii', $newGroupId, $itemId);
+        $stmt->execute();
+        $stmt->close();
+        if ($oldGroupId && $oldGroupId !== $newGroupId) item_group_cleanup($conn, $oldGroupId);
+    }
 
+    // Specs: i-save kapag may laman ang form, o kapag may dati nang specs
+    // (para mabura rin kapag inalis ang laman)
+    $check = $conn->prepare('SELECT 1 FROM laptop_pc_specs WHERE item_id = ?');
+    $check->bind_param('i', $itemId);
+    $check->execute();
+    $hasSpecRow = (bool) $check->get_result()->fetch_row();
+    $check->close();
 
-<div class="mb-3">
-<label class="form-label">Description</label>
-<textarea name="description" class="form-control" rows="5"><?= htmlspecialchars($item['description']) ?></textarea>
-</div>
+    if ($hasSpecRow && isset($_POST['cpu'])) {
+        $stmt = $conn->prepare(
+            'UPDATE laptop_pc_specs
+                SET cpu = ?, ram = ?, rom = ?, motherboard = ?, os = ?, `key` = ?, antivirus = ?, comp_name = ?
+              WHERE item_id = ?'
+        );
+        $stmt->bind_param('ssssssssi', $spec['cpu'], $spec['ram'], $spec['rom'], $spec['motherboard'],
+            $spec['os'], $spec['key'], $spec['antivirus'], $spec['comp_name'], $itemId);
+        $stmt->execute();
+        $stmt->close();
+    } elseif (!$hasSpecRow && $hasSpecInput) {
+        $stmt = $conn->prepare(
+            'INSERT INTO laptop_pc_specs (item_id, cpu, ram, rom, motherboard, os, `key`, antivirus, comp_name)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->bind_param('issssssss', $itemId, $spec['cpu'], $spec['ram'], $spec['rom'], $spec['motherboard'],
+            $spec['os'], $spec['key'], $spec['antivirus'], $spec['comp_name']);
+        $stmt->execute();
+        $stmt->close();
+    }
 
+    $conn->commit();
+} catch (Throwable $e) {
+    $conn->rollback();
+    item_action_db_strict(false);
+    log_system('error', 'sql_error', 'Edit item failed: ' . $e->getMessage(), ['item_id' => $itemId], 'database');
+    item_action_respond(['success' => false, 'message' => 'Item could not be saved. Please try again.'], 500);
+}
+item_action_db_strict(false);
 
-<div class="row mb-3">
+/* ---------- 3. LOG: ano ang binago (luma -> bago) ---------- */
+$changes = [];
+$compare = [
+    'item_code' => $itemCode, 'name' => $name, 'brand' => $brand, 'model' => $model,
+    'serial_number' => $serial, 'description' => $description, 'quantity' => $quantity,
+    'date_received' => $dateRecv, 'type_id' => $typeId, 'condition_id' => $conditionId,
+];
+if ($groupsOk) { $compare['group_id'] = $newGroupId; }
+foreach ($compare as $field => $new) {
+    if ((string) $old[$field] !== (string) $new) {
+        $changes[$field] = ['from' => $old[$field], 'to' => $new];
+    }
+}
+log_activity('edit', 'inventory', 'updated ' . itsm_log_label($name, $itemId),
+    ['item_id' => $itemId, 'item_code' => $itemCode, 'changes' => $changes ?: 'no item field changes (specs only or none)'], 'success');
 
-<div class="col-md-3">
-<label class="form-label">Quantity</label>
-<input type="number" name="quantity" class="form-control"
-value="<?= htmlspecialchars($item['quantity']) ?>" required>
-</div>
-
-<div class="col-md-3">
-<label class="form-label">Date Received</label>
-<input type="date" name="date_received" class="form-control"
-value="<?= htmlspecialchars($item['date_received']) ?>" required>
-</div>
-
-<div class="col-md-3">
-<label class="form-label">Item Type</label>
-
-<select name="type_id" class="form-control" required>
-
-<option value="">Select Type</option>
-
-<?php while($type = $type_result->fetch_assoc()): ?>
-
-<option value="<?= $type['type_id'] ?>"
-<?= ($type['type_id'] == $item['type_id']) ? 'selected' : '' ?>>
-
-<?= htmlspecialchars($type['type_name']) ?>
-
-</option>
-
-<?php endwhile; ?>
-
-</select>
-
-</div>
-<div class="col-md-3">
-    <label class="form-label">Condition</label>
-    <select name="condition" class="form-control" required>
-        <option value="">Select Condition</option>
-
-        <?php foreach($conditionsArr as $cond): ?>
-            <option value="<?= $cond['condition_id'] ?>"
-                <?= ($item['condition_id'] == $cond['condition_id']) ? 'selected' : '' ?>>
-                
-                <?= htmlspecialchars($cond['condition_name']) ?>
-            </option>
-        <?php endforeach; ?>
-
-    </select>
-</div>
-</div>
-
-
-<!-- COMPUTER SPECS -->
-
-<?php 
-$item_lower = strtolower($item['name']);
-if (strpos($item_lower, 'laptop') !== false || strpos($item_lower, 'system unit') !== false || strpos($item_lower, 'tablet') !== false):
-?>
-
-
-<!-- <h6 class="mb-3 text-primary">Computer Specs</h6> -->
-
-<div class="row mb-3">
-
-<div class="col-md-4">
-<label class="form-label">CPU</label>
-<input type="text" name="cpu" class="form-control"
-value="<?= htmlspecialchars($specs['cpu'] ?? '') ?>">
-</div>  
-
-<div class="col-md-4">
-<label class="form-label">RAM</label>
-<input type="text" name="ram" class="form-control"
-value="<?= htmlspecialchars($specs['ram'] ?? '') ?>">
-</div>
-
-<div class="col-md-4">
-<label class="form-label">Storage</label>
-<input type="text" name="rom" class="form-control"
-value="<?= htmlspecialchars($specs['rom'] ?? '') ?>">
-</div>
-
-</div>
-
-
-<div class="row mb-3">
-
-<div class="col-md-6">
-<label class="form-label">Motherboard</label>
-<input type="text" name="motherboard" class="form-control"
-value="<?= htmlspecialchars($specs['motherboard'] ?? '') ?>">
-</div>
-
-<div class="col-md-6">
-<label class="form-label">Operating System</label>
-<input type="text" name="os" class="form-control"
-value="<?= htmlspecialchars($specs['os'] ?? '') ?>">
-</div>
-
-</div>
-
-
-<div class="row mb-3">
-
-<div class="col-md-4">
-<label class="form-label">Product Key</label>
-<input type="text" name="key" class="form-control"
-value="<?= htmlspecialchars($specs['key'] ?? '') ?>">
-</div>
-
-<div class="col-md-4">
-<label class="form-label">Antivirus</label>
-<input type="text" name="antivirus" class="form-control"
-value="<?= htmlspecialchars($specs['antivirus'] ?? '') ?>">
-</div>
-
-<div class="col-md-4">
-<label class="form-label">Computer Name</label>
-<input type="text" name="comp_name" class="form-control"
-value="<?= htmlspecialchars($specs['comp_name'] ?? '') ?>">
-</div>
-
-</div>
-
-<?php endif; ?>
-
-
-<button type="submit" class="btn btn-primary">Update Item</button>
-
-<a href="" onclick="window.history.back(); return false;" class="btn btn-secondary">
-Back
-</a>
-
-</form>
-
-</div>
-</div>
-</div>
+item_action_respond([
+    'success'  => true,
+    'message'  => "Item updated successfully! Code: {$itemCode}",
+    'item_id'  => $itemId,
+    'row_html' => item_action_row_html($conn, $itemId),
+    'group_id' => $newGroupId,
+    // lumipat ng group / naging mag-isa: ire-refresh ng page ang table
+    'group_changed' => $groupsOk && $oldGroupId !== $newGroupId,
+]);

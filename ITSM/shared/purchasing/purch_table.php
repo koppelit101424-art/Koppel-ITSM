@@ -1,0 +1,457 @@
+<?php
+/*
+ * ============================================================================
+ *  PURCHASING LMR - TABLE HELPERS (shared: user + admin)
+ * ============================================================================
+ *  ANO ITO : Iisang lugar ng:
+ *              purch_viewer()       -> sino ang naka-login at ano ang puwede
+ *              purch_fetch_rows()   -> mga item na puwede niyang makita
+ *              purch_group_rows()   -> pinagsama ayon sa LMR
+ *              purch_lmr_row_html() -> <tr> ng table: ISANG row bawat LMR
+ *                                      (data-items = JSON ng bawat item)
+ *              purch_item_data()    -> detalye ng isang item
+ *            Ginagamit ng page (lmr_list.php) at ng AJAX na kumukuha ng
+ *            bagong rows pagka-save (rows.php), kaya iisa ang patakaran at
+ *            itsura ng row.
+ *
+ *  GAMIT   : require_once __DIR__ . '/purch_table.php';
+ *            $viewer = purch_viewer($conn);
+ *            foreach (purch_group_rows(purch_fetch_rows($conn, $viewer)) as $items) echo purch_lmr_row_html($items, $viewer);
+ *
+ *  DATA    : purch_request_tb, user_tb (gumawa at purchaser),
+ *            request_category_tb; shared/config/purchasing.php
+ *
+ *  OUTPUT  : Mga function lang (walang output kapag in-include).
+ * ============================================================================
+ */
+require_once __DIR__ . '/../config/purchasing.php';
+require_once __DIR__ . '/lmr_schema.php';          // isang row bawat LMR (purch_lmr_tb)
+require_once __DIR__ . '/../helpers/permissions.php';   // Permissions (Enforce switch ng Purchasing LMR)
+
+if (!function_exists('purch_pkey')) {
+    /*
+     * ------------------------------------------------------------------------
+     *  PERMISSIONS NG PURCHASING LMR
+     * ------------------------------------------------------------------------
+     *  ANO ITO : purch_pkey('purch.update') -> key ng portal na ito:
+     *              user portal  -> purch.*  (module "Purchasing LMR", User Portal)
+     *              admin portal -> apurch.* (module "Purchasing LMR", Admin Portal)
+     *                              '' kapag walang katumbas (lumang patakaran)
+     *            purch_can($conn, 'purch.update', $legacy) -> bool
+     *              OFF ang module = $legacy (gaya ng dati); ON = permission
+     *            purch_need_msg($key) -> mensahe kapag bawal
+     * ------------------------------------------------------------------------
+     */
+    function purch_pkey(string $key): string
+    {
+        if (!(defined('ITSM_PORTAL') && ITSM_PORTAL === 'admin')) return $key;
+        $map = ['purch.view_own' => 'apurch.view', 'purch.view_dept' => 'apurch.view', 'purch.view_group' => 'apurch.view',
+                'purch.update' => 'apurch.update', 'purch.assign_self' => 'apurch.update', 'purch.bulk_update' => 'apurch.update',
+                'purch.attach_po' => 'apurch.update', 'purch.export' => 'apurch.export'];
+        return $map[$key] ?? '';
+    }
+    function purch_can(mysqli $conn, string $key, bool $legacy = true): bool
+    {
+        $k = purch_pkey($key);
+        return $k === '' ? $legacy : perm_allowed($conn, $k, $legacy);
+    }
+    function purch_enforced(mysqli $conn): bool
+    {
+        return perm_is_enforced($conn, purch_pkey('purch.view_own'));
+    }
+    function purch_need_msg(string $key): string
+    {
+        $k = purch_pkey($key);
+        return $k === '' ? "You don't have permission to do this." : perm_denied_message($k);
+    }
+    /* data-perm para sa HTML (walang laman kapag walang katumbas sa portal na ito) */
+    function purch_perm_attr(string $key, string $mode = ''): string
+    {
+        $k = purch_pkey($key);
+        return $k === '' ? '' : ' ' . perm_attr($k, $mode);
+    }
+    /* Harang sa AJAX (403 JSON) */
+    function purch_need(mysqli $conn, string $key, bool $legacy = true): void
+    {
+        $k = purch_pkey($key);
+        if ($k !== '') perm_require($conn, $k, $legacy);
+    }
+}
+
+if (!function_exists('purch_viewer')) {
+
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_viewer()  -> sino ang naka-login at ano ang puwede
+     * ------------------------------------------------------------------------
+     *  OUTPUT  : [
+     *              user_id, department, company,
+     *              is_admin_portal,
+     *              is_purchasing  -> Purchasing dept O user_type admin
+     *                                (may edit controls, bulk, CSV; walang Print)
+     *              has_tools      -> Purchasing dept O (admin portal at admin)
+     *                                (buong filters: company, department, ...)
+     *            ]
+     *            (Magkaiba ang dalawa: ang admin sa user portal ay may
+     *             edit controls pero simpleng filters lang - gaya ng dati.)
+     * ------------------------------------------------------------------------
+     */
+    function purch_viewer(mysqli $conn): array
+    {
+        $uid = (int) ($_SESSION['user_id'] ?? 0);
+        $st  = $conn->prepare('SELECT department, company FROM user_tb WHERE user_id = ?');
+        $st->bind_param('i', $uid);
+        $st->execute();
+        $u = $st->get_result()->fetch_assoc() ?: [];
+        $st->close();
+
+        $dept     = trim((string) ($u['department'] ?? ''));
+        $isAdmin  = strcasecmp(trim((string) ($_SESSION['user_type'] ?? '')), 'admin') === 0;
+        $isPurchDept = purch_is_purchasing_dept($dept);
+        $adminPortal = defined('ITSM_PORTAL') && ITSM_PORTAL === 'admin';
+
+        $isPurch = $isPurchDept || $isAdmin;
+        $v = [
+            'user_id'         => $uid,
+            'department'      => $dept,
+            'company'         => trim((string) ($u['company'] ?? '')),
+            'is_admin_portal' => $adminPortal,
+            'is_purchasing'   => $isPurch,
+            'has_tools'       => $isPurchDept || ($adminPortal && $isAdmin),
+            // Saklaw ng makikita: all | group | dept | own | none (dati: admin portal = lahat)
+            'scope'           => $isPurch ? ($adminPortal ? 'all' : 'group') : 'dept',
+            'enforced'        => false,
+        ];
+
+        // PERMISSIONS: kapag naka-ON ang Purchasing LMR, ang mga checkbox ang sinusunod
+        if (purch_enforced($conn)) {
+            $v['enforced'] = true;
+            if ($adminPortal) {
+                $v['scope'] = purch_can($conn, 'purch.view_group') ? 'all' : 'none';
+            } else {
+                $v['scope'] = purch_can($conn, 'purch.view_group') ? 'group'
+                            : (purch_can($conn, 'purch.view_dept') ? 'dept'
+                            : (purch_can($conn, 'purch.view_own') ? 'own' : 'none'));
+            }
+            $upd = purch_can($conn, 'purch.update', $isPurch);
+            $v['is_purchasing'] = $upd;                         // Update Request panel, purchasers
+            $v['has_tools']     = $upd || purch_can($conn, 'purch.settings', $v['has_tools']);
+        }
+        // Mga kakayahan (OFF = gaya ng dati)
+        $v['can_create']    = purch_can($conn, 'purch.create');
+        $v['can_lmr_no']    = purch_can($conn, 'purch.edit_lmr_no');
+        $v['can_edit_own']  = purch_can($conn, 'purch.edit_own');
+        $v['can_update']    = purch_can($conn, 'purch.update', $isPurch);
+        $v['can_bulk']      = purch_can($conn, 'purch.bulk_update', $isPurch);
+        $v['can_attach']    = purch_can($conn, 'purch.attach');
+        $v['can_attach_po'] = purch_can($conn, 'purch.attach_po', $isPurch);
+        $v['can_comment']   = purch_can($conn, 'purch.comment');
+        $v['can_goods']     = purch_can($conn, 'purch.goods');
+        $v['can_print']     = purch_can($conn, 'purch.print');
+        $v['can_export']    = purch_can($conn, 'purch.export');
+        $v['can_settings']  = purch_can($conn, 'purch.settings', $isPurch);
+        return $v;
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_fetch_rows()  -> mga request na puwedeng makita
+     * ------------------------------------------------------------------------
+     *  ANO ITO : Kaparehong patakaran ng dati:
+     *              admin portal       -> lahat
+     *              Purchasing / admin -> mga company sa parehong grupo
+     *                                    (company ng GUMAWA ng request)
+     *              iba                -> sariling department lang
+     *            May JOIN na sa gumawa at purchaser (walang query bawat row).
+     *  DATA    : $ids    - (optional) ilang request_id lang (pagka-save)
+     *            $lmrNos - (optional) lahat ng item ng mga LMR No. na ito
+     *  OUTPUT  : array ng rows (assoc); may lmr_id, lmr_requestor at
+     *            lmr_created_by kapag handa ang purch_lmr_tb
+     * ------------------------------------------------------------------------
+     */
+    function purch_fetch_rows(mysqli $conn, array $viewer, array $ids = [], array $lmrNos = []): array
+    {
+        $where  = [];
+        $types  = '';
+        $params = [];
+
+        // Saklaw (purch_viewer): all | group | dept | own | none
+        $scope = $viewer['scope'] ?? ($viewer['is_purchasing'] ? ($viewer['is_admin_portal'] ? 'all' : 'group') : 'dept');
+        if ($scope === 'none') {
+            return [];                                           // walang permission na makakita
+        }
+        if ($scope === 'group') {
+            $companies = purch_company_group($viewer['company']);
+            if (!$companies) {
+                return [];                                       // walang grupo: walang makikita
+            }
+            $where[] = 'LOWER(TRIM(u.company)) IN (' . implode(',', array_fill(0, count($companies), '?')) . ')';
+            $types  .= str_repeat('s', count($companies));
+            array_push($params, ...$companies);
+        } elseif ($scope === 'dept') {
+            $where[] = 'TRIM(r.department) = TRIM(?)';
+            $types  .= 's';
+            $params[] = $viewer['department'];
+        } elseif ($scope === 'own') {
+            $where[] = 'r.created_by = ?';
+            $types  .= 'i';
+            $params[] = (int) $viewer['user_id'];
+        }
+
+        $ids = array_values(array_filter(array_map('intval', $ids), static fn($i) => $i > 0));
+        if ($ids) {
+            $where[] = 'r.request_id IN (' . implode(',', $ids) . ')';     // mga int lang
+        }
+        $lmrNos = array_values(array_unique(array_filter(array_map('trim', array_map('strval', $lmrNos)))));
+        if ($lmrNos) {
+            $where[] = 'TRIM(r.lmr_no) IN (' . implode(',', array_fill(0, count($lmrNos), '?')) . ')';
+            $types  .= str_repeat('s', count($lmrNos));
+            array_push($params, ...$lmrNos);
+        }
+        // Isang row bawat LMR: requester ng LMR (kapag handa ang structure)
+        $hdr = purch_lmr_schema($conn);
+
+        $sql = "SELECT r.request_id, r.user_id, r.lmr_no, r.department, r.item, r.category_id,
+                       rc.category_name, r.description, r.quantity, r.UoM, r.date_needed, r.remarks,
+                       r.date_created, r.status, r.order_status, r.priority, r.po_no, r.created_by,
+                       r.purchaser_id,
+                       " . ($hdr ? 'r.lmr_id, h.requestor AS lmr_requestor, h.created_by AS lmr_created_by,' : 'NULL AS lmr_id, NULL AS lmr_requestor, NULL AS lmr_created_by,') . "
+                       u.fullname  AS requestor_name,
+                       u.company   AS company,
+                       pu.fullname AS purchaser_fullname
+                FROM purch_request_tb r
+                LEFT JOIN user_tb u              ON u.user_id = r.created_by
+                LEFT JOIN user_tb pu             ON pu.user_id = r.purchaser_id
+                LEFT JOIN request_category_tb rc ON rc.category_id = r.category_id"
+             . ($hdr ? ' LEFT JOIN purch_lmr_tb h ON h.lmr_id = r.lmr_id' : '')
+             . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+             . ' ORDER BY r.date_created ASC, r.request_id ASC';
+
+        $st = $conn->prepare($sql);
+        if ($types !== '') {
+            $st->bind_param($types, ...$params);
+        }
+        $st->execute();
+        $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+        $st->close();
+        return $rows;
+    }
+
+    /* Ilang araw na (Lunes-Biyernes lang), simula KINABUKASAN ng pagkagawa */
+    function purch_working_days(?string $created): int
+    {
+        if (!$created || strpos($created, '0000') === 0) {
+            return 0;
+        }
+        $check = new DateTime(date('Y-m-d', strtotime($created)));
+        $check->modify('+1 day');
+        $today = new DateTime();
+        $days  = 0;
+        while ($check < $today) {
+            if ((int) $check->format('N') <= 5) {
+                $days++;
+            }
+            $check->modify('+1 day');
+        }
+        return $days;
+    }
+
+    /* "2026-11-20 08:15:00" -> "11-20-2026" (blangko kapag wala) */
+    function purch_date(?string $d): string
+    {
+        if (!$d || strpos($d, '0000') === 0) {
+            return '';
+        }
+        $t = strtotime($d);
+        return $t ? date('m-d-Y', $t) : '';
+    }
+
+    /* Ayusin ang text na hindi valid na UTF-8 (para hindi pumalya ang json_encode) */
+    function purch_utf8($v)
+    {
+        if (is_array($v)) {
+            return array_map('purch_utf8', $v);
+        }
+        if (is_string($v) && $v !== '' && !mb_check_encoding($v, 'UTF-8')) {
+            return mb_convert_encoding($v, 'UTF-8', 'Windows-1252');
+        }
+        return $v;
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_item_data()  -> lahat ng detalye ng ISANG item (para sa JS)
+     * ------------------------------------------------------------------------
+     *  OUTPUT : array (nagiging JSON sa data-items ng LMR row); ginagamit ng
+     *           Details pop-up, Update, Bulk, filter at CSV
+     * ------------------------------------------------------------------------
+     */
+    function purch_item_data(array $row, array $viewer): array
+    {
+        $row = purch_utf8($row);
+        $status   = strtolower(trim((string) $row['status']));
+        $order    = strtolower(trim((string) ($row['order_status'] ?? ''))) ?: 'n/a';
+        $priority = strtolower(trim((string) ($row['priority'] ?? '')));
+        $pid      = (int) $row['purchaser_id'];
+        $iso      = static fn($d) => ($d && strpos($d, '0000') !== 0) ? date('Y-m-d', strtotime($d)) : '';
+        $mine     = (int) $row['created_by'] === $viewer['user_id'];
+
+        return [
+            'id'             => (int) $row['request_id'],
+            'lmr_no'         => trim((string) $row['lmr_no']),
+            'lmr_id'         => (int) ($row['lmr_id'] ?? 0),
+            'po'             => (string) ($row['po_no'] ?? ''),
+            'company'        => (string) ($row['company'] ?? ''),
+            'department'     => (string) $row['department'],
+            'requestor'      => (string) ($row['requestor_name'] ?? '') ?: 'Unknown',
+            'item'           => (string) $row['item'],
+            'category_id'    => (int) ($row['category_id'] ?? 0),
+            'category'       => (string) ($row['category_name'] ?? ''),
+            'description'    => (string) ($row['description'] ?? ''),
+            'quantity'       => (string) $row['quantity'],
+            'uom'            => (string) $row['UoM'],
+            'remarks'        => (string) ($row['remarks'] ?? ''),
+            'status'         => $status,
+            'status_label'   => purch_label($status),
+            'status_tone'    => purch_tone('status', $status),
+            'order_status'   => $order,
+            'order_label'    => purch_label($order),
+            'order_tone'     => purch_tone('order', $order),
+            'priority'       => $priority,
+            'priority_label' => purch_label($priority),
+            'priority_tone'  => purch_tone('priority', $priority),
+            'purchaser_id'   => $pid,
+            'purchaser'      => $pid === 1 ? 'Unassigned' : ((string) ($row['purchaser_fullname'] ?? '') ?: 'Unknown'),
+            'created'        => purch_date($row['date_created']),
+            'created_iso'    => $iso($row['date_created']),
+            'created_raw'    => (string) $row['date_created'],
+            'needed'         => purch_date($row['date_needed']),
+            'needed_iso'     => $iso($row['date_needed']),
+            'days'           => purch_working_days($row['date_created']),
+            // Edit: sariling Pending lang, at sa user portal lang (walang route sa admin)
+            'can_edit'       => $mine && $status === 'pending' && !$viewer['is_admin_portal'],
+            // Update Request: hindi puwede kapag wala sa mapipiling status (hal. Closed)
+            'can_update'     => $viewer['is_purchasing'] && in_array($status, purch_selectable_statuses(), true),
+            'can_print'      => !$viewer['is_purchasing'],
+        ];
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_group_rows()  -> pagsamahin ang mga item ayon sa LMR
+     * ------------------------------------------------------------------------
+     *  OUTPUT : [ 'KOP-SVC-2611-00012' => [item row, item row, ...], ... ]
+     *           (susi: LMR No.; nakaayos ang mga item ayon sa request_id)
+     * ------------------------------------------------------------------------
+     */
+    function purch_group_rows(array $rows): array
+    {
+        $groups = [];
+        foreach ($rows as $r) {
+            $groups[trim((string) $r['lmr_no'])][] = $r;
+        }
+        foreach ($groups as &$g) {
+            usort($g, static fn($a, $b) => (int) $a['request_id'] <=> (int) $b['request_id']);
+        }
+        unset($g);
+        return $groups;
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_lmr_row_html()  -> <tr> ng table: ISANG row bawat LMR
+     * ------------------------------------------------------------------------
+     *  DATA   : $items - mga item row ng iisang LMR (purch_fetch_rows)
+     *  OUTPUT : <tr data-lmr="LMR No." data-items='[JSON ng bawat item]'>
+     *           Ayos ng column (tugma sa COLUMNS ng purch_lmr.js; X = Expand):
+     *             [check] LMR (▸ kapag maraming item), Requester, Department X,
+     *             Item(s), Category X, Description X, Qty X, PO X, Assigned to,
+     *             Urgency (pinakamataas), Status (buod), Order Status X,
+     *             Created X, Days, Needed (pinakamaaga), [⋮]
+     *           Kapag magkakaiba ang mga item: "2 statuses", "+2 more", atbp.
+     * ------------------------------------------------------------------------
+     */
+    function purch_lmr_row_html(array $items, array $viewer): string
+    {
+        $h     = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $data  = array_map(static fn($r) => purch_item_data($r, $viewer), $items);
+        $first = $data[0];
+        $n     = count($data);
+        $lmr   = $first['lmr_no'];
+        $dash  = '<span class="text-muted">—</span>';
+        $pill  = static fn($tone, $label, $extra = '') => '<span class="lmr-status lmr-tone-' . $h($tone) . '"' . $extra . '>' . $h($label) . '</span>';
+        $sub   = static fn($v) => trim((string) $v) !== '' ? '<div class="lmr-sub">' . $h($v) . '</div>' : '';
+        $uniq  = static fn($k) => array_values(array_unique(array_filter(array_column($data, $k), static fn($v) => trim((string) $v) !== '' && $v !== 'n/a')));
+
+        // Requester: KASALUKUYANG pangalan ng gumawa ng LMR (unang item; kapareho
+        // ng may-ari sa purch_lmr_tb). Hindi ang lumang text na naka-save, para
+        // hindi magbago ang pangalan sa table at sa search.
+        $requestor = $first['requestor'];
+        $statuses  = $uniq('status');
+        $ranks     = array_flip(purch_statuses());
+        usort($statuses, static fn($a, $b) => ($ranks[$a] ?? 99) <=> ($ranks[$b] ?? 99));
+        $least     = $statuses[0] ?? $first['status'];                                   // pinakamaagang yugto
+        $leastItem = current(array_filter($data, static fn($d) => $d['status'] === $least)) ?: $first;
+        $prank     = ['urgent' => 1, 'high' => 2, 'medium' => 3];
+        $prios     = $uniq('priority');
+        usort($prios, static fn($a, $b) => ($prank[$a] ?? 9) <=> ($prank[$b] ?? 9));
+        $topPrio   = $prios[0] ?? '';
+        $topPrioItem = current(array_filter($data, static fn($d) => $d['priority'] === $topPrio)) ?: $first;
+        $pos       = $uniq('po');
+        $purchasers = $uniq('purchaser');
+        $cats      = $uniq('category');
+        $orders    = array_values(array_unique(array_filter(array_column($data, 'order_label'), static fn($v) => $v !== 'N/A')));
+        $needed    = array_filter(array_column($data, 'needed_iso'));
+        sort($needed);
+        $neededIso = $needed[0] ?? '';
+        $neededLbl = $neededIso ? date('m-d-Y', strtotime($neededIso)) : '';
+        $days      = $first['days'];
+
+        // Buod ng status (tooltip): "2 × Canvassing, 1 × Final PO Approved"
+        $stCount = array_count_values(array_column($data, 'status_label'));
+        $stTitle = implode(', ', array_map(static fn($k, $v) => $v . ' × ' . $k, array_keys($stCount), $stCount));
+
+        $json   = $h(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        $search = $h(implode(' ', array_map(static fn($d) => $d['item'] . ' ' . $d['po'] . ' ' . $d['category'] . ' ' . $d['description'] . ' ' . $d['purchaser'], $data)));
+        $menu = '<li><a class="dropdown-item" href="#" data-purch-action="view"><i class="fas fa-eye me-2 text-secondary"></i>View details</a></li>'
+              . ($n > 1 ? '<li><a class="dropdown-item" href="#" data-purch-action="expand"><i class="fas fa-list me-2 text-secondary"></i>Show the ' . $n . ' items</a></li>' : '')
+              . '<li><a class="dropdown-item" href="?page=ticket/view_purch_request&request_id=' . $first['id'] . '"><i class="fas fa-up-right-from-square me-2 text-secondary"></i>Open full page</a></li>'
+              . ($n === 1 && $first['can_edit'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.edit_own') . ' href="?page=ticket/includes/edit_request&request_id=' . $first['id'] . '"><i class="fas fa-pen me-2 text-primary"></i>Edit</a></li>' : '')
+              . ($first['can_print'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.print') . ' href="#" data-purch-action="print"><i class="fas fa-print me-2 text-secondary"></i>Print LMR</a></li>' : '');
+
+        $html = '<tr data-lmr="' . $h($lmr) . '" data-request-id="' . $first['id'] . '" data-items="' . $json . '">';
+        if ($viewer['is_purchasing']) {
+            $html .= '<td class="inv-check-cell"><input type="checkbox" class="form-check-input purch-lmr-check" aria-label="Select all ' . $n . ' item(s) of ' . $h($lmr) . '"></td>';
+        }
+        $html .= '<td data-order="' . $first['id'] . '"><div class="purch-lmr-cell">'
+              .    ($n > 1 ? '<button type="button" class="purch-expand" aria-expanded="false" aria-label="Show the ' . $n . ' items of ' . $h($lmr) . '" title="Show items"><i class="bi bi-chevron-right"></i></button>' : '<span class="purch-expand-gap"></span>')
+              .    '<div class="min-w-0"><span class="lmr-no">' . $h($lmr) . '</span>'
+              .    ($n > 1 ? '<div class="lmr-sub purch-item-count">' . $n . ' items</div>' : ($first['po'] !== '' ? '<div class="lmr-sub">PO ' . $h($first['po']) . '</div>' : ''))
+              .    '<span class="d-none">' . $search . '</span></div></div></td>'
+            . '<td>' . $h($requestor) . $sub($first['department']) . '</td>'
+            . '<td class="inv-xcol">' . ($first['department'] !== '' ? $h($first['department']) : $dash) . '</td>'
+            . '<td><span class="fw-medium">' . $h($first['item']) . '</span>'
+            .     ($n > 1 ? '<div class="lmr-sub purch-more">+ ' . ($n - 1) . ' more item' . ($n - 1 === 1 ? '' : 's') . '</div>' : $sub($first['category'])) . '</td>'
+            . '<td class="inv-xcol">' . ($cats ? $h(implode(', ', $cats)) : $dash) . '</td>'
+            . '<td class="inv-xcol"><span class="lmr-desc" title="' . $h($first['description']) . '">' . ($n > 1 ? $h($n . ' items') : ($first['description'] !== '' ? $h($first['description']) : $dash)) . '</span></td>'
+            . '<td class="inv-xcol text-end" data-order="' . ($n > 1 ? $n * 100000 : (float) $first['quantity']) . '">' . ($n > 1 ? $n . ' items' : $h($first['quantity']) . ' ' . $h($first['uom'])) . '</td>'
+            . '<td class="inv-xcol">' . ($pos ? $h(implode(', ', $pos)) : $dash) . '</td>'
+            . '<td>' . (count($purchasers) === 1 && $purchasers[0] === 'Unassigned' ? '<span class="purch-unassigned">Unassigned</span>'
+                      : ($purchasers ? $h($purchasers[0]) . (count($purchasers) > 1 ? '<div class="lmr-sub">+ ' . (count($purchasers) - 1) . ' more</div>' : '') : $dash)) . '</td>'
+            . '<td data-order="' . ($prank[$topPrio] ?? 9) . '">' . ($topPrio !== '' ? $pill($topPrioItem['priority_tone'], $topPrioItem['priority_label']) : $dash) . '</td>'
+            . '<td data-order="' . ($ranks[$least] ?? 99) . '"' . ($n > 1 ? ' title="' . $h($stTitle) . '"' : '') . '>'
+            .     $pill($leastItem['status_tone'], $leastItem['status_label'])
+            .     (count($statuses) > 1 ? '<div class="lmr-sub purch-mixed"><i class="bi bi-layers me-1"></i>' . count($statuses) . ' statuses</div>'
+                    : ($first['order_status'] !== 'n/a' && $n === 1 ? '<div class="lmr-sub purch-order-sub">' . $h($first['order_label']) . '</div>' : '')) . '</td>'
+            . '<td class="inv-xcol">' . ($orders ? $h(implode(', ', $orders)) : $dash) . '</td>'
+            . '<td class="inv-xcol" data-order="' . $h($first['created_raw']) . '">' . $h($first['created']) . '</td>'
+            . '<td data-order="' . $days . '"><span class="purch-days' . ($days > 15 ? ' is-late' : '') . '" title="Working days since the request was created (Mon–Fri)">' . $days . ' day' . ($days === 1 ? '' : 's') . '</span></td>'
+            . '<td data-order="' . $h($neededIso) . '">' . $h($neededLbl) . '</td>'
+            . '<td class="lmr-actions-cell"><div class="dropdown">'
+            .   '<button type="button" class="lmr-act-btn" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" aria-label="Actions for ' . $h($lmr) . '" title="Actions"><i class="bi bi-three-dots-vertical"></i></button>'
+            .   '<ul class="dropdown-menu dropdown-menu-end shadow-sm">' . $menu . '</ul>'
+            . '</div></td>'
+            . '</tr>';
+        return $html;
+    }
+}

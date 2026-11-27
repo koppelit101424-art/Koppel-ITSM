@@ -2,6 +2,10 @@
 include 'includes/auth.php';
 include 'includes/db.php';
 
+// PERMISSIONS (kapag naka-ON ang module)
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+perm_require($conn, 'tickets.close_own');
+
 header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
