@@ -21,7 +21,7 @@ foreach (['lib', 'git_jobs', 'db_jobs', 'release_jobs', 'schedule_jobs', 'github
 
 const DP_QUIET = ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check'];      // wala sa History
 const DP_ACTIONS = ['refresh' => 'job_refresh', 'diff' => 'job_diff', 'commit' => 'job_commit', 'push' => 'job_push', 'sync' => 'job_sync', 'merge' => 'job_merge', 'db_copy' => 'job_db_copy',
-    'preflight' => 'job_preflight', 'release' => 'job_release', 'switch' => 'job_switch', 'transfer' => 'job_transfer', 'rollback' => 'job_rollback', 'preview' => 'job_preview',
+    'preflight' => 'job_preflight', 'release' => 'job_release', 'switch' => 'job_switch', 'transfer' => 'job_transfer', 'rollback' => 'job_rollback', 'preview' => 'job_preview', 'tag' => 'job_tag',
     'schedule' => 'job_schedule', 'unschedule' => 'job_unschedule',
     'gh_config' => 'job_gh_config', 'gh_login' => 'job_gh_login', 'gh_cancel' => 'job_gh_cancel', 'gh_logout' => 'job_gh_logout', 'gh_check' => 'job_gh_check'];
 
@@ -33,6 +33,10 @@ function dp_status(bool $full): void
     $own = DeployAuth::$token === '';
     if ($own && !ga_on()) ga_server();
     elseif ($own) ga_use((int) trim((string) @file_get_contents(dp_dir() . '/in/.viewing', false, null, 0, 12)));
+    // May bagong tumitingin na may account: huwag nang hintayin ang 60 segundo
+    static $who = '';
+    $now = DeployAuth::$uid . (DeployAuth::$token !== '' ? '+' : '-');
+    if ($now !== $who) { $who = $now; $tF = 0; }
     if ($full || time() - $tF > 60) {
         $tF = time();
         $t = static function (callable $f) { try { return $f(); } catch (Throwable $e) { return ['error' => mb_substr($e->getMessage(), 0, 300)]; } };
@@ -41,6 +45,17 @@ function dp_status(bool $full): void
         $s['git']   = $t(static fn() => git_status(DeployAuth::$token !== ''));
         $s['pr']    = $t(static fn() => git_pr());
         $s['db']    = $t(static fn() => db_status());
+        // Version tags + mungkahing susunod (para sa form ng merge)
+        try {
+            if (DeployAuth::$token !== '') {
+                $tags = tags_remote();
+                $s['tags'] = array_filter($tags, static fn($k) => (bool) preg_match(TAG_RE, (string) $k), ARRAY_FILTER_USE_KEY);
+                uksort($s['tags'], static fn($a, $b) => version_compare(ltrim($b, 'v'), ltrim($a, 'v')));
+                $s['base_tag'] = release_tag_at((string) ($s['git']['base']['sha'] ?? ''), $tags);
+                $s['log_version'] = release_log_version('HEAD');
+                $s['next_version'] = release_next_version($s['log_version'], $tags, '');
+            }
+        } catch (Throwable $e) {}
     } else { try { $s['git'] = git_status(false) + ['error' => '']; } catch (Throwable $e) {} }
     if ($own) DeployAuth::clear();
     try { $s['slots'] = slots_status(); } catch (Throwable $e) { $s['slots'] = ['setup' => false, 'error' => $e->getMessage()]; }

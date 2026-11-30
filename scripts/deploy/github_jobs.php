@@ -158,7 +158,7 @@ function ga_gate(string $action, int $uid): void
     DeployAuth::clear();
     if (!ga_on()) {
         if (in_array($action, GA_OPEN, true)) throw new DeployFail('GitHub sign-in is turned off.');
-        if (!ga_server() && in_array($action, ['commit', 'push', 'sync', 'merge', 'preflight', 'release', 'schedule'], true)) throw new DeployFail('The server is not signed in to GitHub (gh auth login).');
+        if (!ga_server() && in_array($action, ['commit', 'push', 'sync', 'merge', 'preflight', 'release', 'schedule', 'tag'], true)) throw new DeployFail('The server is not signed in to GitHub (gh auth login).');
         return;
     }
     if (in_array($action, GA_OPEN, true)) return;

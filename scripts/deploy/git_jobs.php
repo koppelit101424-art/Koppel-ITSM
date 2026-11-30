@@ -190,7 +190,10 @@ function job_sync(array $p): array
 }
 function job_merge(array $p): array
 {
-    $pr = DeployJob::step('Check the pull request', static function () use ($p) {
+    $ver = trim((string) ($p['version'] ?? ''));
+    $notes = tag_notes($p);
+    $pr = DeployJob::step('Check the pull request', static function () use ($p, $ver) {
+        release_check_version($ver, '', tags_remote());                          // bago mag-merge: dapat bago ang version
         $pr = git_pr();
         if (!$pr || (int) $pr['number'] !== (int) ($p['number'] ?? 0)) throw new DeployFail('This pull request is no longer open.');
         if ($pr['headRefOid'] !== ($p['sha'] ?? '')) throw new DeployFail('The pull request changed after you opened it. Review it again.');
@@ -199,15 +202,23 @@ function job_merge(array $p): array
         if ($pr['mergeable'] !== 'MERGEABLE') throw new DeployFail('GitHub is still checking the pull request. Try again in a minute.');
         return $pr;
     });
-    DeployJob::step('Merge on GitHub', static function () use ($pr) {
+    $sha = '';
+    DeployJob::step('Merge on GitHub', static function () use ($pr, &$sha) {
         // Merge commit (hindi squash) para tugma pa rin ang main ng staging
-        ga_repo('PUT', '/pulls/' . (int) $pr['number'] . '/merge', ['merge_method' => 'merge', 'sha' => $pr['headRefOid']]);
+        $sha = (string) (ga_repo('PUT', '/pulls/' . (int) $pr['number'] . '/merge', ['merge_method' => 'merge', 'sha' => $pr['headRefOid']])['sha'] ?? '');
         try { ga_repo('DELETE', '/git/refs/heads/' . implode('/', array_map('rawurlencode', explode('/', $pr['headRefName'])))); } catch (Throwable $e) { return 'Merged. The branch could not be deleted.'; }
     });
+    $note = " Version tag: $ver.";
+    try {
+        DeployJob::step("Create the tag $ver", static function () use ($ver, $sha, $notes) {
+            if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new DeployFail('GitHub did not return the merge commit.');
+            return tag_create($ver, $sha, $notes, tags_remote());
+        });
+    } catch (Throwable $e) { $note = ' The tag was not created (' . $e->getMessage() . '). Use Add version tag.'; }
     DeployJob::step('Update staging', static function () {
         dp_git(['fetch', '--quiet', '--prune', dp_conf('remote')], ['timeout' => 60]);
         try { dp_git(['merge', '--ff-only', '--quiet', git_ref()]); } catch (Throwable $e) { return 'Merged on GitHub. Staging has newer local work, so it was left as it is.'; }
         return 'Staging is up to date';
     });
-    return ['message' => 'Pull request #' . $pr['number'] . ' merged. It is ready to release.'];
+    return ['message' => 'Pull request #' . $pr['number'] . ' merged. It is ready to release.' . $note];
 }

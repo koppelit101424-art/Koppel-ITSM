@@ -28,7 +28,7 @@ if (!function_exists('dpw_dir')) {
         return ['refresh' => ['deploy.view', false, ''], 'diff' => ['deploy.view', false, ''], 'preflight' => ['deploy.view', false, ''],
                 'commit' => ['deploy.commit', false, ''], 'push' => ['deploy.commit', false, ''], 'sync' => ['deploy.commit', false, ''], 'merge' => ['deploy.commit', true, ''],
                 'db_copy' => ['deploy.db', true, 'COPY TO STAGING'],
-                'preview' => ['deploy.release', false, ''], 'release' => ['deploy.release', true, 'RELEASE'], 'switch' => ['deploy.release', true, 'SWITCH'],
+                'preview' => ['deploy.release', false, ''], 'tag' => ['deploy.commit', true, ''], 'release' => ['deploy.release', true, 'RELEASE'], 'switch' => ['deploy.release', true, 'SWITCH'],
                 'transfer' => ['deploy.release', true, 'TRANSFER'], 'rollback' => ['deploy.release', true, 'ROLL BACK'],
                 // schedule: RELEASE o SWITCH ang ita-type (api.php)
                 'schedule' => ['deploy.release', true, ''], 'unschedule' => ['deploy.release', false, ''],
