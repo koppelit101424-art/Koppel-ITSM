@@ -1,0 +1,30 @@
+/*
+ * ============================================================================
+ *  ITSM COMBO - itsura
+ * ============================================================================
+ *  ANO ITO : Style ng text input na may dropdown suggestion
+ *            (assets/js/itsm_combo.js).
+ *  GAMIT   : IT LMR page (via @import sa lmr_table.css) at ang
+ *            "Issue To" / "Borrowed By" ng Assets (item_action_modals.php).
+ * ============================================================================
+ */
+.itsm-combo { position: relative; }
+.itsm-combo-list {
+    display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 1070;
+    list-style: none; margin: 0; padding: .25rem 0; max-height: 260px; overflow-y: auto;
+    background: #fff; border: 1px solid #e5e7eb; border-radius: .5rem;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .12); font-size: .875rem;
+}
+.itsm-combo.open .itsm-combo-list { display: block; }
+.itsm-combo-list li { display: flex; align-items: baseline; gap: .75rem; padding: .45rem .75rem; cursor: pointer; color: #334155; }
+.itsm-combo-list li.active, .itsm-combo-list li:hover { background: #f5f8ff; color: #1E3A8A; }
+.itsm-combo-list li[aria-selected="true"] { font-weight: 600; color: #1E3A8A; }
+.itsm-combo-list li b { color: #1E3A8A; font-weight: 700; background: #e0e7ff; border-radius: 2px; }
+.itsm-combo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itsm-combo-sub { margin-left: auto; flex: none; font-size: .75rem; color: #94a3b8; font-weight: 400; }
+.itsm-combo-empty, .itsm-combo-more { color: #94a3b8 !important; cursor: default !important; font-style: italic; background: transparent !important; }
+.itsm-combo.is-invalid ~ .invalid-feedback, .itsm-combo.is-invalid .invalid-feedback { display: block; }
+
+/* stack: true -> dept sa ilalim ng name (2 linya) */
+.itsm-combo-stack .itsm-combo-list li { flex-direction: column; align-items: stretch; gap: 0; }
+.itsm-combo-stack .itsm-combo-sub { margin-left: 0; line-height: 1.2; }

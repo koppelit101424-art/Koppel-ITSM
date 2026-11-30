@@ -666,13 +666,6 @@ border-radius:50px;
 .text-blue{ 
     color: #0c3b63;
 }
-/* desktop modal */
-#desktopTable th,
-#desktopTable td {
-    font-size: 0.8125rem;
-    padding: 0.5rem !important;
-    white-space: nowrap;
-}
 .truncate-col {
     max-width: 180px;
     overflow: hidden;

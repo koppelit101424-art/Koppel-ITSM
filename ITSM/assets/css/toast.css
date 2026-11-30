@@ -1,0 +1,68 @@
+/*
+ * ============================================================================
+ *  TOAST NOTIFICATIONS - itsura
+ * ============================================================================
+ *  ANO ITO : Style ng mga toast sa kanang-ibaba ng screen.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/toast.css">
+ *            kasama ng assets/js/toast.js
+ *  OUTPUT  : Puting card, may kulay na guhit sa kaliwa ayon sa type, at
+ *            progress bar sa ilalim na umiikli hanggang mawala ang toast.
+ * ============================================================================
+ */
+
+#itsmToastStack {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 1300;               /* nasa ibabaw ng modal (1200) */
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    width: min(360px, calc(100vw - 2rem));
+    pointer-events: none;        /* hindi harang sa page sa paligid */
+}
+
+.itsm-toast {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: .65rem;
+    padding: .75rem .75rem .9rem .9rem;
+    background: #fff;
+    border-radius: .6rem;
+    border-left: 4px solid var(--toast-color);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, .15);
+    overflow: hidden;
+    pointer-events: auto;
+    font-size: .875rem;
+    animation: itsm-toast-in .25s ease-out;
+}
+
+.itsm-toast-success { --toast-color: #198754; }
+.itsm-toast-danger  { --toast-color: #dc3545; }
+.itsm-toast-warning { --toast-color: #f59e0b; }
+.itsm-toast-info    { --toast-color: #1E3A8A; }
+
+.itsm-toast-icon  { color: var(--toast-color); font-size: 1.1rem; margin-top: .05rem; }
+.itsm-toast-text  { flex: 1; color: #1f2937; line-height: 1.35; word-break: break-word; }
+.itsm-toast-close { font-size: .65rem; margin-top: .2rem; flex-shrink: 0; }
+
+/* Timer: umiikli mula 100% hanggang 0% */
+.itsm-toast-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    width: 100%;
+    background: var(--toast-color);
+    opacity: .7;
+}
+
+.itsm-toast-hide { animation: itsm-toast-out .3s ease-in forwards; }
+
+@keyframes itsm-toast-in  { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes itsm-toast-out { to   { opacity: 0; transform: translateX(24px); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .itsm-toast, .itsm-toast-hide { animation-duration: .01s; }
+}

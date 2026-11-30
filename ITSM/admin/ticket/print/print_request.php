@@ -1,7 +1,19 @@
 <?php
 include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
+
+// PERMISSIONS (kapag naka-ON ang IT LMR): Print
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';
+if (!perm_allowed($conn, 'aitlmr.print')) {
+    http_response_code(403);
+    echo '<link rel="stylesheet" href="../assets/vendor/bootstrap/css/bootstrap.min.css"><link rel="stylesheet" href="../assets/vendor/bootstrap-icons/bootstrap-icons.min.css"><link rel="stylesheet" href="../assets/css/perm_gate.css">'
+       . perm_page_lock('aitlmr.print', 'this print-out');
+    exit;
+}
 $fullname = $_SESSION['fullname'];
+// IT reco box (huling column): IT users lang
+require_once __DIR__ . '/../../../shared/helpers/it_user.php';
+$itBox = itsm_is_it_user($conn, (int) ($_SESSION['user_id'] ?? 0));
 // ✅ Get LMR No from URL (not request_id)
 $lmr_no = trim($_GET['lmr_no'] ?? '');
 
@@ -72,9 +84,9 @@ $recStmt->close();
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-      <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css">
+      <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="../assets/vendor/datatables/css/dataTables.bootstrap5.min.css">
   <title>Print Request</title>
   <style>
     body { 
@@ -154,7 +166,8 @@ $recStmt->close();
     <div class="row">
       <div class="col-8">
         <p class="caps">REQUISITIONING DEPT: &emsp;&emsp; <u><?= $shared['department'] ?></u></p>
-        <p class="caps">PROJECT/CUSTOMER: &emsp;&emsp; &emsp;<u><?= $shared['requestor'] ?></u></p>
+        <!--<p class="caps">PROJECT/CUSTOMER: &emsp;&emsp; &emsp;<u><?= $shared['requestor'] ?></u></p>-->
+      <p class="caps">REQUESTOR: &emsp;&emsp; &emsp;<u><?= $shared['requestor'] ?></u></p>
       </div>
       <div class="col-4">
         <p class="caps">LMR NO: &emsp;&emsp;<u><?= $shared['lmr_no'] ?></u></p>
@@ -174,8 +187,7 @@ $recStmt->close();
           <th class="price">PRICE</th>
           <th class="date">DATE NEEDED</th>
           <th class="remarks">REMARKS</th>
-          <th class="" >
-        </th>
+          <?php if ($itBox): ?><th class="" ></th><?php endif; ?>
         </tr>
       </thead>
       <tbody>

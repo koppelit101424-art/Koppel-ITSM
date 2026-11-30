@@ -1,5 +1,50 @@
-<!-- Item Details Modal -->
+<!--
+  ============================================================================
+   ITEM DETAILS MODAL (may Previous / Next na arrow)
+  ============================================================================
+   ANO ITO : Pop-up ng detalye ng item kapag na-click ang row sa inventory
+             table. May ‹ sa kaliwa at › sa kanan para lumipat sa naunang /
+             susunod na item nang hindi isinasara ang modal.
+   GAMIT   : include __DIR__ . '/includes/inv_modal.php';  (kasama ng inv_js.php)
+             Click ng arrow, o ArrowLeft / ArrowRight sa keyboard.
+   DATA    : Pinupuno ng fillItemModal() sa inv_js.php mula sa data-* ng <tr>.
+   OUTPUT  : Modal #itemDetailsModal, buttons #itemPrevBtn / #itemNextBtn,
+             counter #itemNavCounter ("12 / 299").
+  ============================================================================
+-->
+<style>
+  /* Fixed sa screen (hindi sa modal), kaya hindi gumagalaw kahit magbago
+     ang taas ng modal kada item. 400px = kalahati ng modal-lg (800px). */
+  #itemDetailsModal .item-nav-btn {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 1060;
+    width: 44px; height: 44px; border-radius: 50%; border: 0;
+    background: #fff; color: #1E3A8A; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+    display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+  }
+  #itemDetailsModal .item-nav-btn:hover:not(:disabled) { background: #1E3A8A; color: #fff; }
+  #itemDetailsModal .item-nav-btn:disabled { opacity: .35; cursor: not-allowed; }
+  #itemDetailsModal .item-nav-prev { left:  calc(50% - 400px - 60px); }
+  #itemDetailsModal .item-nav-next { right: calc(50% - 400px - 60px); }
+  /* Maliit na screen: walang espasyo sa gilid ng modal, kaya sa gilid ng screen */
+  @media (max-width: 991.98px) {
+    #itemDetailsModal .item-nav-prev { left: 6px; }
+    #itemDetailsModal .item-nav-next { right: 6px; }
+    #itemDetailsModal .item-nav-btn  { width: 36px; height: 36px; opacity: .9; }
+  }
+  #itemDetailsModal .item-nav-counter { font-size: .85rem; opacity: .85; }
+</style>
+
 <div class="modal fade modal-lg" id="itemDetailsModal" tabindex="-1" aria-hidden="true">
+
+  <!-- PREVIOUS / NEXT ARROWS (labas ng .modal-dialog para fixed sa screen;
+       ang .modal-dialog ay may transform habang nag-a-animate) -->
+  <button type="button" id="itemPrevBtn" class="item-nav-btn item-nav-prev" title="Previous item (←)" aria-label="Previous item">
+    <i class="fas fa-chevron-left"></i>
+  </button>
+  <button type="button" id="itemNextBtn" class="item-nav-btn item-nav-next" title="Next item (→)" aria-label="Next item">
+    <i class="fas fa-chevron-right"></i>
+  </button>
+
   <div class="modal-dialog modal-dialog-centered" >
     <div class="modal-content border-0 shadow-lg">
 
@@ -7,7 +52,8 @@
         <h5 class="modal-title fw-bold">
           <i class="fas fa-info-circle me-2"></i>Item Details
         </h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <span id="itemNavCounter" class="item-nav-counter ms-auto me-3"></span>
+        <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body p-4">

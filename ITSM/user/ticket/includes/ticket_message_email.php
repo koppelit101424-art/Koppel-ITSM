@@ -2,9 +2,8 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-require __DIR__ . '/../../../PHPMailer/Exception.php';
-require __DIR__ . '/../../../PHPMailer/PHPMailer.php';
-require __DIR__ . '/../../../PHPMailer/SMTP.php';
+// Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
+require_once __DIR__ . '/../../../shared/helpers/mailer.php';
 // REQUIRED VARIABLES BEFORE INCLUDING:
 // $ticketId, $ticketMessage, $senderId, $senderRole, $conn
 
@@ -33,9 +32,11 @@ $subject       = $ticket['subject'];
 $priority      = ucfirst($ticket['priority']);
 
 // BUILD EMAIL BODY
-$updateMessage = ($senderRole === 'admin') 
-    ? "Admin commented on the ticket:<br><br><b>{$ticketMessage}</b>"
-    : "$fullname commented on the ticket:<br><br><b>{$ticketMessage}</b>";
+$safeMessage   = nl2br(htmlspecialchars((string) $ticketMessage, ENT_QUOTES, 'UTF-8'));   // walang HTML na makakapasok sa email
+$safeName      = htmlspecialchars((string) $fullname, ENT_QUOTES, 'UTF-8');
+$updateMessage = ($senderRole === 'admin')
+    ? "Admin commented on the ticket:<br><br><b>{$safeMessage}</b>"
+    : "$safeName commented on the ticket:<br><br><b>{$safeMessage}</b>";
 
 $emailBody = "
 Hello Admin,<br><br>
@@ -49,16 +50,9 @@ IT Support Team
 
 // SEND EMAIL
 try {
-    $mail = new PHPMailer(true);
-    $mail->isSMTP();
-    $mail->Host       = 'smtp.gmail.com';
-    $mail->SMTPAuth   = true;
-    $mail->Username   = 'koppelit101424@gmail.com';
-    $mail->Password   = 'mxos dkkk glen syhu'; // App password
-    $mail->SMTPSecure = 'tls';
-    $mail->Port       = 587;
+    // SMTP login at "From" ay galing sa shared/config/mail.php
+    $mail = itsm_mailer();
 
-    $mail->setFrom('koppelit101424@gmail.com', 'IT Support');
     $mail->addAddress('itticketing@koppel.ph');
     // $mail->addCC($userEmail, $fullname);
 
@@ -68,5 +62,5 @@ try {
 
     $mail->send();
 } catch (Exception $e) {
-    error_log("Mail Error (ticket_message_email.php): " . $mail->ErrorInfo);
+    error_log("Mail Error (ticket_message_email.php): " . $e->getMessage());
 }

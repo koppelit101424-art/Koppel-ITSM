@@ -1,5 +1,8 @@
 <?php
-include __DIR__ . '/../../includes/db.php';
+include __DIR__ . '/../../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module)
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+perm_require($conn, 'desktops.view', true);
 
 header('Content-Type: application/json');
 

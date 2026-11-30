@@ -1,9 +1,62 @@
 <?php
+/*
+ * ============================================================================
+ *  PORTAL MARKER  (ITSM_PORTAL)
+ * ============================================================================
+ *  ANO ITO : Sinasabi kung aling portal ang tumatakbo: 'user'.
+ *            Ang mga page sa ITSM/shared/ ay ginagamit ng user at admin, kaya
+ *            dito nila nalalaman kung sino ang tumawag sa kanila.
+ *  GAMIT   : if (ITSM_PORTAL === 'admin') { ... }
+ *  DATA    : Naka-set dito mismo. Ang file na ito ay kasama sa lahat ng page
+ *            ng user portal, kaya laging available ang ITSM_PORTAL.
+ *  OUTPUT  : constant ITSM_PORTAL = 'user'
+ * ============================================================================
+ */
+if (!defined('ITSM_PORTAL')) {
+    define('ITSM_PORTAL', 'user');
+}
+
+/*
+ * ============================================================================
+ *  LOGGER
+ * ============================================================================
+ *  ANO ITO : Nagre-record ng user logs at system logs ng bawat request.
+ *  GAMIT   : Kusa. Pwede ring tawagin: log_activity(), log_system().
+ *  DATA    : shared/helpers/logger.php
+ *  OUTPUT  : Mga row sa table na activity_logs (Admin > Logs).
+ * ============================================================================
+ */
+require_once __DIR__ . '/../../shared/helpers/logger.php';
+
+// Production 1 / 2 (shared/deploy/slot.php): hiwalay ang session ng bawat isa,
+// kaya kailangang mag-login ulit para makapasok sa bagong release.
+require_once __DIR__ . '/../../shared/deploy/slot.php';
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.gc_maxlifetime', 28800); // 8 hours, dapat mas mahaba sa $timeout
+    $env = (strpos(__DIR__, 'staging') !== false) ? 'STG' : 'PRD';
+    if ($env === 'STG') {
+        session_save_path('/var/lib/php/session/staging');
+    }
+    session_name("ITSM_{$env}" . itsm_slot_suffix() . "_USER");         // cookie name: ITSM_STG_USER
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
-// $timeout = 1440; 15 minutes
+/*
+ * VIEW AS USER (tunay na POV, read-only): ?imp=<token> mula sa Permissions page,
+ * at harang sa anumang pag-save habang tumitingin. shared/helpers/impersonate.php
+ */
+require_once __DIR__ . '/../../shared/helpers/impersonate.php';
+itsm_imp_boot();
+
+$timeout = 3600; // 15 minutes
+
+itsm_slot_boot();
 
 $currentPage = $_GET['page'] ?? '';
 
@@ -19,17 +72,19 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 /* CHECK INACTIVITY */
-// if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY']) > $timeout) {
+if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY']) > $timeout) {
 
-//     session_unset();
-//     session_destroy();
+    log_activity('session_timeout', 'auth', 'was logged out of the User portal for inactivity', [], 'warning');
 
-//     header("Location: index.php?page=login&msg=timeout");
-//     exit;
-// }
+    session_unset();
+    session_destroy();
+
+    header("Location: index.php?page=login&msg=timeout");
+    exit;
+}
 
 /* UPDATE ACTIVITY */
-// $_SESSION['LAST_ACTIVITY'] = time();
+$_SESSION['LAST_ACTIVITY'] = time();
 
 /* ROLE CHECK */
 // if ($_SESSION['user_type'] !== 'user') {

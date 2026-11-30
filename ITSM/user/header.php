@@ -23,11 +23,13 @@ $initials = strtoupper(
 
 <div class="ms-auto d-flex align-items-center gap-2">
 
-<!-- NOTIFICATION -->
-<!-- <button class="btn btn-light position-relative">
-<i class="bi bi-bell"></i>
-<span class="notification-badge">3</span>
-</button> -->
+<!-- WHAT'S NEW: mga pagbabagong para sa users (shared/changelog_modal.php) -->
+<button type="button" class="changelog-btn" data-bs-toggle="modal" data-bs-target="#changelogModal" title="What's New" aria-label="What's New">
+<i class="fas fa-clock-rotate-left"></i>
+</button>
+
+<!-- NOTIFICATION BELL (shared/notifications/bell.php) -->
+<?php include __DIR__ . '/../shared/notifications/bell.php'; ?>
 
 <!-- USER DROPDOWN -->
 <div class="dropdown">
@@ -35,11 +37,11 @@ $initials = strtoupper(
 <button class="btn user-dropdown d-flex align-items-center gap-2" data-bs-toggle="dropdown">
 
 <div class="avatar-circle">
-<?= $initials ?>
+<?= htmlspecialchars($initials, ENT_QUOTES, 'UTF-8') ?>
 </div>
 
 <span class="user-name">
-<?= $fullname ?>
+<?= htmlspecialchars($fullname, ENT_QUOTES, 'UTF-8') ?>
 </span>
 
 </button>
@@ -48,6 +50,8 @@ $initials = strtoupper(
 </div>
 </div>
 
+
+<?php $clPortal = 'user'; include __DIR__ . '/../shared/changelog_modal.php'; ?>
 
 <!-- Drawer overlay -->
 <!-- <div class="sidebar-overlay"></div> -->

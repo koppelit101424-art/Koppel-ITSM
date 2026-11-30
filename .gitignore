@@ -1,0 +1,122 @@
+# ============================================================
+# Koppel ITSM - source code only. No user data, no secrets.
+# ============================================================
+
+# ---------- Credentials / config with secrets ----------
+# DB connection files (contain host/user/password).
+# Copy db.example.php -> db.php on each server.
+**/db.php
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.ppk
+*.kdbx
+.htpasswd
+.netrc
+.git-credentials
+.user.ini
+id_rsa*
+*.secret
+secrets/
+credentials.json
+auth.json
+
+# ---------- User-uploaded files ----------
+**/uploads/**
+!**/uploads/**/
+!**/uploads/**/.gitkeep
+
+# Saved signatures
+ITSM/admin/signature/*.png
+ITSM/admin/signature/*.jpg
+ITSM/admin/signature/*.jpeg
+**/signatures/
+
+# Generated inventory QR codes
+ITSM/admin/inventory/qrcodes/**
+!ITSM/admin/inventory/qrcodes/**/
+!ITSM/admin/inventory/qrcodes/**/.gitkeep
+
+# ---------- Data dumps / exports / backups ----------
+*.sql
+*.sql.gz
+*.dump
+*.db
+*.sqlite
+*.sqlite3
+*.csv
+*.xls
+*.xlsx
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.bak
+*.backup
+*.orig
+*.old
+*.rej
+*.tar.xz
+*.gz
+*.swp
+*~
+* - Copy.*
+* copy.*
+*_orig.php
+*-orig.php
+
+# ---------- Logs / temp / sessions ----------
+*.log
+error_log
+nohup.out
+*.pid
+*.tmp
+# Sa ugat lang (may "/"): para hindi matago ang code folder na may ganitong
+# pangalan, hal. ITSM/shared/logs/
+/logs/
+/tmp/
+/temp/
+/sessions/
+/ITSM/logs/
+/ITSM/tmp/
+/ITSM/temp/
+/ITSM/sessions/
+
+# ---------- Dependencies ----------
+vendor/
+node_modules/
+# Pero ang Bootstrap / Bootstrap Icons na naka-host sa server (hindi CDN) ay kasama
+!ITSM/assets/vendor/
+
+# ---------- OS / editor ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+# Pero kasama ang Run and Debug buttons (Git: Start / Commit / PR / Revert)
+!.vscode/launch.json
+.idea/
+# Sariling settings ng AI tool ng bawat developer
+.claude/
+*.code-workspace
+
+# ---------- Realtime hub (port + secret key; scripts/realtime_hub.sh init) ----------
+.realtime/
+
+# ---------- Control Panel worker (scripts/deploy/worker.sh init) ----------
+.deploy/
+
+# ---------- Sariling record ng bawat production (scripts/deploy) ----------
+release.json
+release.manifest
+
+# ---------- Mail (SMTP) settings ----------
+# Totoong SMTP login. Kopyahin ang mail.example.php -> mail.php sa bawat server.
+**/config/mail.php

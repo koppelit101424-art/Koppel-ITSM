@@ -1,0 +1,69 @@
+/*
+ * ============================================================================
+ *  NOTIFICATION BELL - itsura (user header)
+ * ============================================================================
+ *  ANO ITO : Bell sa kaliwa ng pangalan, pulang bilang ng hindi pa nababasa,
+ *            at dropdown ng notifications (parang Facebook).
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/notif_bell.css">  (class: "nb-")
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+/* Bell: walang background; puno (fill) ang icon, glow pag hover, "pindot" pag click */
+.nb-bell { position: relative; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: #1E3A8A; font-size: 1.3rem;
+    display: inline-flex; align-items: center; justify-content: center; transition: transform .12s ease, filter .2s ease, color .2s ease; }
+.nb-bell i { transition: transform .2s ease; }
+.nb-bell:hover, .nb-bell:focus-visible, .nb-bell[aria-expanded="true"] { color: #2563eb; filter: drop-shadow(0 0 6px rgba(37, 99, 235, .55)); outline: 0; }
+.nb-bell:hover i { animation: nb-ring .6s ease; }
+.nb-bell:active { transform: scale(.86); filter: drop-shadow(0 0 10px rgba(37, 99, 235, .8)); }
+.nb-bell.is-pop i { animation: nb-pop .35s ease; }
+@keyframes nb-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-4deg); } }
+@keyframes nb-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .nb-bell:hover i, .nb-bell.is-pop i { animation: none; } }
+.nb-count { position: absolute; top: -2px; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; border: 2px solid #fff;
+    background: #ef4444; color: #fff; font-size: .64rem; font-weight: 700; line-height: 15px; text-align: center; }
+.nb-count.d-none { display: none; }
+.nb-menu { width: 360px; max-width: calc(100vw - 24px); padding: 0; border: 1px solid #e5e7eb; border-radius: .9rem; overflow: hidden; margin-top: .4rem !important; }
+.nb-head { display: flex; align-items: center; justify-content: space-between; padding: .8rem 1rem .55rem; }
+.nb-head b { font-size: 1.05rem; color: #0f172a; }
+.nb-readall { border: 0; background: none; padding: 0; font-size: .78rem; font-weight: 600; color: #1E3A8A; }
+.nb-readall:hover { text-decoration: underline; }
+.nb-readall:disabled { color: #94a3b8; text-decoration: none; }
+.nb-list { list-style: none; margin: 0; padding: 0 .4rem .4rem; max-height: 380px; overflow-y: auto; }
+.nb-item { display: flex; align-items: flex-start; gap: .7rem; padding: .6rem .6rem; border-radius: .6rem; color: #1f2937; text-decoration: none; }
+.nb-item:hover { background: #f1f5f9; color: #1f2937; }
+.nb-ico { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: .9rem; }
+.nb-ico-ann { background: #1E3A8A; }
+.nb-ico-men { background: #b45309; }
+.nb-ico-tk { background: #0f766e; }
+.nb-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem; font-size: .84rem; line-height: 1.4; color: #475569; }
+.nb-txt b { color: #0f172a; font-weight: 600; }
+.nb-txt small { font-size: .72rem; color: #94a3b8; }
+.nb-item.is-unread .nb-txt small { color: #1E3A8A; font-weight: 600; }
+.nb-dot { flex: none; width: 10px; height: 10px; margin-top: .9rem; border-radius: 50%; background: transparent; }
+.nb-item.is-unread .nb-dot { background: #2563eb; }
+.nb-foot { padding: .55rem 1rem; border-top: 1px solid #e5e7eb; background: #f8fafc; font-size: .74rem; color: #94a3b8; text-align: center; }
+/* Walang laman / loading */
+.nb-empty { padding: 1.4rem 1rem; text-align: center; color: #94a3b8; font-size: .84rem; }
+/* Bagong notification: ring ng bell */
+.nb-bell.is-ring i { animation: nb-ring .9s ease 2; }
+@media (prefers-reduced-motion: reduce) { .nb-bell.is-ring i { animation: none; } }
+
+/* Button na "New data available" (live_tables.js) */
+.live-pill { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1080; padding: .55rem 1.1rem; border: 0; border-radius: 999px;
+    background: #1E3A8A; color: #fff; font-size: .88rem; font-weight: 600; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); }
+.live-pill:hover { background: #2563eb; }
+.live-pill:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+
+/* Hindi pa nababasa: tatak sa row / card + bar sa itaas ng page (notif_bell.js) */
+.nb-strip { display: flex; align-items: center; gap: .7rem; margin-bottom: 1rem; padding: .6rem 1rem; border: 1px solid #c7d2fe; border-radius: 10px; background: #eef2ff; color: #334155; font-size: .9rem; }
+.nb-strip i { color: #1E3A8A; } .nb-strip span { flex: 1; min-width: 0; }
+.nb-strip button { border: 0; background: transparent; color: #1d4ed8; font-weight: 600; padding: .2rem .5rem; border-radius: 6px; white-space: nowrap; }
+.nb-strip button:hover { background: #fff; } .nb-strip button:focus-visible { outline: 2px solid #2563eb; }
+.content:has(#purchView:not(.d-none)) .nb-strip { display: none; }
+table tbody tr.nb-new > td { background: #f5f8ff; }
+table tbody tr.nb-new > td:first-child { box-shadow: inset 4px 0 0 #2563eb; }
+tr.nb-new .lmr-no::after, tr.nb-new .inv-item::after, .an-card.nb-new .an-title::after { content: "NEW"; display: inline-block; margin-left: .45rem; padding: .05rem .4rem; border-radius: 999px; background: #ef4444; color: #fff;
+    font: 700 .62rem/1.5 Inter, system-ui, sans-serif; letter-spacing: .03em; vertical-align: middle; }
+.an-card.nb-new .an-title::after { content: "UNREAD"; }
+.an-card.nb-new { box-shadow: 0 0 0 2px #93c5fd; }

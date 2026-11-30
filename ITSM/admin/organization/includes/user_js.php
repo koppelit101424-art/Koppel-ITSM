@@ -1,7 +1,4 @@
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.5/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.5/js/dataTables.bootstrap5.min.js"></script>
+<?php /* jQuery, DataTables, Bootstrap: nasa <head> na ng index.php. HUWAG i-load ulit dito: nadodoble ang click (hal. dropdown ng bell: bukas-sara) */ ?>
 
     <!-- Context Menu + Resign + Enable/Disable JS -->
     <script>

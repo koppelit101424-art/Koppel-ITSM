@@ -1,7 +1,12 @@
 <?php
 include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
-$data = json_decode(file_get_contents("php://input"), true);
+// PERMISSIONS (kapag naka-ON ang module)
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';    // tv_notify (realtime)
+perm_require($conn, 'atickets.update', true);
+header('Content-Type: application/json; charset=utf-8');
+$data = json_decode(file_get_contents("php://input"), true) ?: [];
 
 function sendTicketEmail($conn, $ticket_id, $field, $old_value, $new_value, $comment, $type) {
 
@@ -38,7 +43,7 @@ function sendTicketEmail($conn, $ticket_id, $field, $old_value, $new_value, $com
     include __DIR__ . '/../crud/ticket_status_email.php';
 }
 
-$ticket_id = $data['ticket_id'] ?? null;
+$ticket_id = (int) ($data['ticket_id'] ?? 0) ?: null;
 $field     = $data['field'] ?? null;
 $comment   = $data['comment'] ?? null;
 $is_public = $data['is_public'] ?? 1;
@@ -62,6 +67,7 @@ if ($field === 'comment_only') {
 
     $stmt->bind_param("iisi", $ticket_id, $changed_by, $comment, $is_public);
     $stmt->execute();
+    tv_notify((int) $ticket_id, 'log', $conn);
 
     /* ✅ SEND EMAIL */
     sendTicketEmail($conn, $ticket_id, null, null, null, $comment, 'comment');
@@ -94,6 +100,18 @@ if (!in_array($field, $allowed)) {
 }
 
 $new_value = $data['value'];
+
+// Status: kilalang value lang
+$valid_status = ['waiting for support', 'waiting for customer', 'in progress', 'escalated',
+                 'pending', 'canceled', 'resolved', 'reopened', 'closed'];
+if ($field === 'status') {
+    $new_value = strtolower(trim((string) $new_value));
+    if (!in_array($new_value, $valid_status, true)) {
+        http_response_code(422);
+        echo json_encode(['success' => false, 'message' => 'Unknown status.']);
+        exit;
+    }
+}
 
 /* Get old value */
 $stmt = $conn->prepare("SELECT $field FROM ticket_tb WHERE ticket_id = ?");
@@ -131,6 +149,8 @@ $stmt->bind_param(
 );
 
 $stmt->execute();
+
+tv_notify((int) $ticket_id, 'ticket', $conn);
 
 /* ✅ SEND EMAIL */
 sendTicketEmail($conn, $ticket_id, $field, $old_value, $new_value, $comment, 'update');

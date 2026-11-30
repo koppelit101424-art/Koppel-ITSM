@@ -3,9 +3,8 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
 date_default_timezone_set('Asia/Manila');
-require __DIR__ . '/../../../PHPMailer/Exception.php';
-require __DIR__ . '/../../../PHPMailer/PHPMailer.php';
-require __DIR__ . '/../../../PHPMailer/SMTP.php';
+// Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
+require_once __DIR__ . '/../../../shared/helpers/mailer.php';
 
 if (!isset($ticketId, $ticketMessage, $senderId, $senderRole, $conn)) {
     error_log("ticket_message_email.php missing required variables");
@@ -35,14 +34,15 @@ $subject       = $ticket['subject'];
 $priority      = ucfirst($ticket['priority']);
 
 // BUILD EMAIL BODY
+$safeMessage = nl2br(htmlspecialchars((string) $ticketMessage, ENT_QUOTES, 'UTF-8'));   // walang HTML na makakapasok sa email
 if ($senderRole === 'admin') {
-    $updateMessage = "Admin commented on the ticket:<br><br><b>{$ticketMessage}</b>";
+    $updateMessage = "Admin commented on the ticket:<br><br><b>{$safeMessage}</b>";
 } else {
-    $updateMessage = "User commented on the ticket:<br><br><b>{$ticketMessage}</b>";
+    $updateMessage = "User commented on the ticket:<br><br><b>{$safeMessage}</b>";
 }
 
 $emailBody = "
-Hello {$fullname},<br><br>
+Hello " . htmlspecialchars((string) $fullname, ENT_QUOTES, 'UTF-8') . ",<br><br>
 {$updateMessage}<br><br>
 
 <a href='http://115.88.1.63/koppel-itsm/ITSM/user/index.php?page=ticket/view&ticket_id=$id'><button>Click here to reply</button> </a> <br><br>
@@ -53,16 +53,9 @@ IT Support Team
 
 // SEND EMAIL
 try {
-    $mail = new PHPMailer(true);
-    $mail->isSMTP();
-    $mail->Host       = 'smtp.gmail.com';
-    $mail->SMTPAuth   = true;
-    $mail->Username   = 'koppelit101424@gmail.com';
-    $mail->Password   = 'mxos dkkk glen syhu'; // App password
-    $mail->SMTPSecure = 'tls';
-    $mail->Port       = 587;
+    // SMTP login at "From" ay galing sa shared/config/mail.php
+    $mail = itsm_mailer();
 
-    $mail->setFrom('koppelit101424@gmail.com', 'IT Support');
     $mail->addAddress($userEmail, $fullname);
     // $mail->addCC('itticketing@koppel.ph');
 
@@ -72,5 +65,5 @@ try {
 
     $mail->send();
 } catch (Exception $e) {
-    error_log("Mail Error (ticket_message_email.php): " . $mail->ErrorInfo);
+    error_log("Mail Error (ticket_message_email.php): " . $e->getMessage());
 }

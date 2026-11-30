@@ -1,0 +1,190 @@
+/*
+ * ============================================================================
+ *  CREATE TICKET POP-UP - itsura
+ * ============================================================================
+ *  ANO ITO : Itsura ng #ticketCreateModal (user/ticket/includes/ticket_form_modal.php):
+ *            navy na header, type switch, topic cards, option list,
+ *            segmented Priority / Impact, drag & drop na attachments.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/ticket_form.css">
+ *            Kasama ang my_tickets.css (tk-c-*, tk-p-*, tk-avatar).
+ *            Lahat ng class dito ay may "tf-".
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+
+.tf { --tf-navy: #1E3A8A; --tf-line: #e5e7eb; --tf-muted: #64748b; --tf-err: #dc3545; border-radius: 1rem; overflow: hidden; }
+
+/* ---------- HEADER ---------- */
+.tf-head { background: var(--tf-navy); color: #fff; gap: .85rem; padding: 1rem 1.25rem; border-bottom: 0; }
+.tf-head .modal-title { font-weight: 600; font-size: 1.1rem; }
+.tf-head-sub { font-size: .8rem; color: rgba(255,255,255,.7); }
+.tf-head-icon {
+    flex: none; width: 40px; height: 40px; border-radius: .6rem;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.14); font-size: 1.05rem;
+}
+
+/* ---------- BODY ---------- */
+.tf-body { padding: 1.25rem 1.5rem; background: #f8fafc; }
+.tf-section { margin-bottom: 1.25rem; min-width: 0; }
+.tf-label { display: flex; align-items: center; gap: .45rem; float: none; width: auto; font-size: .875rem; font-weight: 600; color: #0f172a; margin-bottom: .5rem; padding: 0; }
+.tf-step {
+    width: 20px; height: 20px; border-radius: 50%; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: #e0e7ff; color: var(--tf-navy); font-size: .7rem; font-weight: 700;
+}
+.tf-req { color: var(--tf-err); }
+.tf-opt { font-size: .72rem; font-weight: 500; color: #94a3b8; }
+.tf-hint { font-size: .75rem; color: var(--tf-muted); margin-top: .35rem; }
+.tf-count { font-size: .72rem; color: #94a3b8; margin-top: .3rem; white-space: nowrap; }
+.tf-feedback { font-size: .78rem; color: var(--tf-err); margin-top: .3rem; display: none; }
+.tf-section.is-invalid .tf-feedback { display: block; }
+.tf-section.is-invalid .form-control,
+.tf-section.is-invalid .tf-topics,
+.tf-section.is-invalid .tf-options,
+.tf-section.is-invalid .tf-seg,
+.tf-section.is-invalid .tf-drop { border-color: var(--tf-err) !important; box-shadow: 0 0 0 .2rem rgba(220, 53, 69, .1); }
+.tf-section.is-invalid .tf-topics,
+.tf-section.is-invalid .tf-options { border: 1px solid; border-radius: .75rem; padding: .35rem; }
+
+/* Lahat ng radio ay nakatago; ang label ang pinipindot */
+.tf input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+
+/* ---------- TYPE SWITCH ---------- */
+.tf-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; padding: .25rem; background: #e9edf2; border-radius: .7rem; margin-bottom: 1.25rem; }
+.tf-type {
+    position: relative; display: flex; align-items: center; justify-content: center; gap: .45rem;
+    padding: .5rem; border-radius: .55rem; font-size: .85rem; font-weight: 600; color: var(--tf-muted);
+    cursor: pointer; transition: background-color .15s, color .15s, box-shadow .15s;
+}
+.tf-type:hover { color: #0f172a; }
+.tf-type:has(input:checked) { background: #fff; color: var(--tk-c); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.tf-type:has(input:focus-visible) { outline: 2px solid var(--tf-navy); outline-offset: 1px; }
+
+/* ---------- TOPIC CARDS ---------- */
+.tf-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; }
+.tf-topic {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem;
+    min-height: 82px; padding: .75rem .5rem; text-align: center; cursor: pointer;
+    background: #fff; border: 1px solid var(--tf-line); border-radius: .7rem;
+    font-size: .8rem; font-weight: 600; color: #334155;
+    transition: border-color .15s, background-color .15s, color .15s;
+}
+.tf-topic i { font-size: 1.2rem; color: #94a3b8; transition: color .15s; }
+.tf-topic:hover { border-color: #c7d2fe; background: #f5f8ff; }
+.tf-topic:has(input:checked) { border-color: var(--tf-navy); background: #eef2ff; color: var(--tf-navy); box-shadow: inset 0 0 0 1px var(--tf-navy); }
+.tf-topic:has(input:checked) i { color: var(--tf-navy); }
+.tf-topic:has(input:focus-visible) { outline: 2px solid var(--tf-navy); outline-offset: 2px; }
+
+/* ---------- OPTIONS (subject details) ---------- */
+.tf-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.tf-options-empty {
+    grid-column: 1 / -1; padding: 1rem; text-align: center; font-size: .8125rem; color: #94a3b8;
+    border: 1px dashed #cbd5e1; border-radius: .7rem; background: #fff;
+}
+.tf-option {
+    position: relative; display: flex; gap: .65rem; align-items: flex-start; cursor: pointer;
+    background: #fff; border: 1px solid var(--tf-line); border-radius: .7rem; padding: .65rem .8rem;
+    transition: border-color .15s, background-color .15s;
+}
+.tf-option:hover { border-color: #c7d2fe; background: #f5f8ff; }
+.tf-radio {
+    flex: none; width: 16px; height: 16px; margin-top: .15rem; border-radius: 50%;
+    border: 2px solid #cbd5e1; background: #fff; transition: border-color .15s, border-width .15s;
+}
+.tf-option b { display: block; font-size: .8125rem; font-weight: 600; color: #0f172a; }
+.tf-option small { display: block; font-size: .75rem; color: var(--tf-muted); line-height: 1.35; margin-top: .1rem; }
+.tf-option:has(input:checked) { border-color: var(--tf-navy); background: #eef2ff; }
+.tf-option:has(input:checked) .tf-radio { border: 5px solid var(--tf-navy); }
+.tf-option:has(input:focus-visible) { outline: 2px solid var(--tf-navy); outline-offset: 2px; }
+
+/* ---------- SEGMENTED (Priority / Impact) ---------- */
+.tf-seg { display: flex; border: 1px solid var(--tf-line); border-radius: .6rem; background: #fff; overflow: hidden; }
+.tf-seg-item {
+    position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: .4rem;
+    padding: .5rem .35rem; font-size: .8rem; font-weight: 500; color: #475569; cursor: pointer; white-space: nowrap;
+    transition: background-color .15s, color .15s;
+}
+.tf-seg-item + .tf-seg-item { border-left: 1px solid var(--tf-line); }
+.tf-seg-item i { font-size: .75rem; color: #94a3b8; }
+.tf-seg-item:hover { background: #f5f8ff; }
+.tf-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--p, #94a3b8); }
+.tf-seg-item:has(input:checked) { background: #eef2ff; color: var(--tf-navy); font-weight: 600; box-shadow: inset 0 -2px 0 var(--tf-navy); }
+.tf-seg-item:has(input:checked) i { color: var(--tf-navy); }
+.tf-seg-item:has(input:focus-visible) { outline: 2px solid var(--tf-navy); outline-offset: -2px; }
+
+/* ---------- DESCRIPTION ---------- */
+.tf-body .form-control { border-radius: .6rem; font-size: .875rem; background: #fff; }
+.tf-body .form-control:focus { border-color: #93c5fd; box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .1); }
+
+/* ---------- ATTACHMENTS ---------- */
+.tf-drop {
+    display: flex; flex-direction: column; align-items: center; gap: .2rem; cursor: pointer;
+    padding: 1rem; border: 1.5px dashed #cbd5e1; border-radius: .7rem; background: #fff;
+    font-size: .8125rem; color: #475569; text-align: center;
+    transition: border-color .15s, background-color .15s;
+}
+.tf-drop i { font-size: 1.4rem; color: #94a3b8; }
+.tf-drop b { color: var(--tf-navy); }
+.tf-drop small { font-size: .72rem; color: #94a3b8; }
+.tf-drop:hover, .tf-drop.is-over { border-color: var(--tf-navy); background: #f5f8ff; }
+.tf-drop:focus-visible { outline: 2px solid var(--tf-navy); outline-offset: 2px; }
+.tf-drop.is-full { opacity: .55; pointer-events: none; }
+.tf-files { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.tf-file {
+    display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem;
+    background: #fff; border: 1px solid var(--tf-line); border-radius: .55rem; font-size: .8rem;
+}
+.tf-file > i { color: var(--tf-navy); width: 1rem; text-align: center; }
+.tf-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tf-file-size { color: #94a3b8; font-size: .72rem; white-space: nowrap; }
+.tf-file-x { border: 0; background: transparent; color: #94a3b8; width: 24px; height: 24px; border-radius: .35rem; padding: 0; }
+.tf-file-x:hover { background: #fee2e2; color: var(--tf-err); }
+
+/* ---------- FOOTER ---------- */
+.tf-foot { background: #fff; border-top: 1px solid var(--tf-line); padding: .75rem 1.25rem; gap: .5rem; }
+.tf-me { display: flex; align-items: center; gap: .55rem; margin-right: auto; min-width: 0; font-size: .8rem; color: #334155; }
+.tf-foot .btn-primary { background: var(--tf-navy); border-color: var(--tf-navy); }
+
+/*
+ * ---------- REQUESTOR PICKER (admin Create Ticket lang) ----------
+ *  ANO ITO : Search box na may listahan ng user (avatar, pangalan, dept · company);
+ *            kapag napili, card na may "Change".
+ *  GAMIT   : admin/ticket/includes/ticket_form_modal.php + ticket_create.js
+ */
+.tf-types-4 { grid-template-columns: repeat(4, 1fr); }
+.tf-combo { position: relative; }
+.tf-combo-ico { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: .8rem; pointer-events: none; }
+.tf-combo .form-control { padding-left: 2.1rem; height: 42px; }
+.tf-combo-list {
+    position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: .3rem; list-style: none;
+    max-height: 264px; overflow-y: auto; background: #fff; border: 1px solid var(--tf-line); border-radius: .7rem;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .14);
+}
+.tf-combo-item {
+    display: flex; align-items: center; gap: .6rem; padding: .45rem .55rem; border-radius: .5rem; cursor: pointer; min-width: 0;
+}
+.tf-combo-item.active, .tf-combo-item:hover { background: #eef2ff; }
+.tf-combo-item .tk-avatar { flex: none; }
+.tf-combo-empty { padding: .8rem; text-align: center; font-size: .8rem; color: #94a3b8; }
+.tf-combo-more { padding: .35rem .55rem; font-size: .72rem; color: #94a3b8; }
+.tf-combo mark { background: #fef3c7; color: inherit; padding: 0; border-radius: .15rem; }
+.tf-person-name { display: block; font-size: .85rem; font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-person-meta { display: block; font-size: .74rem; color: var(--tf-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-person {
+    display: flex; align-items: center; gap: .7rem; padding: .6rem .7rem;
+    background: #fff; border: 1px solid var(--tf-navy); border-radius: .7rem; box-shadow: inset 0 0 0 1px var(--tf-navy);
+}
+.tf-person[hidden], .tf-combo[hidden] { display: none; }
+.tf-person .btn { flex: none; border-radius: .5rem; font-size: .75rem; }
+.tf-section.is-invalid .tf-combo .form-control { border-color: var(--tf-err); box-shadow: 0 0 0 .2rem rgba(220, 53, 69, .1); }
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 575.98px) {
+    .tf-body { padding: 1rem; }
+    .tf-options { grid-template-columns: 1fr; }
+    .tf-me { width: 100%; margin-bottom: .25rem; }
+    .tf-seg { flex-wrap: wrap; }
+    .tf-types-4 { grid-template-columns: repeat(2, 1fr); }
+}

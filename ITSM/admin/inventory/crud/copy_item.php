@@ -1,6 +1,12 @@
 <?php
 include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module): bawal tingnan -> lock, walang data
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+if (!perm_allowed($conn, 'assets.create', true)) {
+    echo perm_page_lock('assets.create', 'this page');
+    return;
+}
 include 'add_item_sql.php';
 $copy = [];
 
@@ -151,7 +157,7 @@ if (isset($_GET['copy_item'])) {
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<?php /* jQuery, DataTables, Bootstrap: nasa <head> na ng index.php. HUWAG i-load ulit dito: nadodoble ang click (hal. dropdown ng bell: bukas-sara) */ ?>
 <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {

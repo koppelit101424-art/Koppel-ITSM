@@ -1,19 +1,12 @@
 <?php
-include __DIR__ . '/../../../includes/db.php';
-
-if(isset($_POST['emp_id'])){
-
-    $emp_id = trim($_POST['emp_id']);
-
-    $stmt = $conn->prepare("SELECT user_id FROM user_tb WHERE emp_id = ?");
-    $stmt->bind_param("s",$emp_id);
-    $stmt->execute();
-    $stmt->store_result();
-
-    if($stmt->num_rows > 0){
-        echo "taken";
-    } else {
-        echo "available";
-    }
-
-}
+/*
+ * ============================================================================
+ *  LUMANG CHECK NG EMP ID  -> wala na
+ * ============================================================================
+ *  ANO ITO : Dati ay bukas ito kahit hindi naka-login. Ang check ay nasa
+ *            index.php?ajax=user_check_empid na (organization/includes/user_api.php).
+ *  OUTPUT  : 404
+ * ============================================================================
+ */
+http_response_code(404);
+exit;

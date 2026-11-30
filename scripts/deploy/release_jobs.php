@@ -1,0 +1,296 @@
+<?php
+/*
+ * ============================================================================
+ *  DEPLOY - RELEASE SA PRODUCTION 1 / 2 (blue-green)
+ * ============================================================================
+ *  ANO ITO : Dalawang kopya ng CODE, IISANG database. Isa ang Live; ang isa ang
+ *            paglalagyan ng susunod na release.
+ *              prepare  -> ilagay ang merged na code sa standby + dagdag sa database
+ *              switch   -> sa bago na papasok ang mga magla-login
+ *                          (gradual: tuloy ang naka-login sa luma hanggang mag-log out)
+ *              transfer -> tapusin: lahat sa bago na (kailangang mag-login ulit)
+ *              rollback -> bumalik sa kabilang production
+ *  GAMIT   : job_release(), job_switch(), job_transfer(), job_rollback(), slots_status()
+ *  DATA    : flag files sa slots_dir (binabasa ng router .htaccess):
+ *              active2        mayroon = Production 2 ang Live ; wala = Production 1
+ *              drain1, drain2 may mga user pa sa slot na ito (cookie ang sinusunod)
+ *              preview-<32hex> may admin na sumisilip sa standby
+ *            state.json       ready / previous / petsa (worker lang)
+ *  OUTPUT  : Nagta-throw ng DeployFail kapag hindi puwede.
+ * ============================================================================
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+/* Data (hindi code): symlink sa shared folder; hindi ginagalaw ng release */
+/* Content na ginawa sa staging: dinadala kapag WALA PA ang table sa production (unang release) */
+const RELEASE_CONTENT = ['kb_article_tb', 'about_contributor_tb', 'purch_lmr_prefix_tb', 'master_file_deptlist'];
+/* Control Panel: sa staging lang. Tinatanggal sa code bago ilagay sa production
+   (naiiwan: slot.php para sa login / banner, schema_boot.php para sa migration) */
+const STAGING_ONLY = ['ITSM/admin/deploy', 'ITSM/shared/deploy/page.php', 'ITSM/shared/deploy/api.php', 'ITSM/shared/deploy/lib.php', 'ITSM/assets/js/deploy.js', 'ITSM/assets/css/deploy.css',
+    'scripts/deploy/worker.php', 'scripts/deploy/worker.sh', 'scripts/deploy/slots_setup.sh', 'scripts/deploy/lib.php', 'scripts/deploy/git_jobs.php', 'scripts/deploy/db_jobs.php', 'scripts/deploy/release_jobs.php', 'scripts/deploy/schedule_jobs.php', 'scripts/deploy/github_jobs.php', 'scripts/git', '.vscode'];
+const SLOT_DATA = ['ITSM/uploads', 'ITSM/user/uploads', 'ITSM/admin/inventory/qrcodes', '.realtime'];
+
+function slot_flag(string $f): string { return dp_conf('slots_dir') . "/$f"; }
+function slot_ready(): bool { return is_dir(dp_conf('slots_dir')) && is_dir(dp_conf('slot_base') . '1') && is_dir(dp_conf('slot_base') . '2'); }
+function slot_need(): void { if (!slot_ready()) throw new DeployFail('Production 1 and Production 2 are not set up yet. Run: sudo bash ' . dp_root() . '/scripts/deploy/slots_setup.sh'); }
+function slot_active(): int { clearstatcache(); return file_exists(slot_flag('active2')) ? 2 : 1; }
+function slot_dir(int $n): string { return dp_conf('slot_base') . $n; }
+function slot_info(int $n): array { return (json_decode((string) @file_get_contents(slot_dir($n) . '/release.json'), true) ?: []) + ['sha' => '', 'subject' => '', 'version' => '', 'at' => 0, 'by' => '']; }
+function slot_v2(int $n): bool { return is_file(slot_dir($n) . '/ITSM/shared/deploy/slot.php'); }
+function slot_state(?array $set = null): array
+{
+    $f = slot_flag('state.json');
+    $s = (json_decode((string) @file_get_contents($f), true) ?: []) + ['ready' => 0, 'rollback' => 0, 'switched_at' => 0];
+    if ($set !== null) { $s = $set + $s; file_put_contents("$f.tmp", json_encode($s)); chmod("$f.tmp", 0644); rename("$f.tmp", $f); }
+    return $s;
+}
+function slot_set_flag(string $f, bool $on): void
+{
+    if ($on) { touch(slot_flag($f)); chmod(slot_flag($f), 0644); } else @unlink(slot_flag($f));
+    clearstatcache();
+    if (file_exists(slot_flag($f)) !== $on) throw new DeployFail("The router flag $f could not be changed.");
+}
+/* Users na aktibo sa slot (huling 15 minuto). null = hindi nag-uulat (v1) */
+function slot_users(int $n): ?int
+{
+    if (!slot_v2($n)) return null;
+    $c = 0;
+    foreach (glob(slot_flag("presence/$n") . '/*') ?: [] as $f) { $age = time() - (int) @filemtime($f); if ($age < 900) $c++; elseif ($age > 172800) @unlink($f); }
+    return $c;
+}
+/* File na binago nang diretso sa production (wala sa GitHub) */
+function slot_hot_edits(int $n): array
+{
+    $dir = slot_dir($n); $man = json_decode((string) @file_get_contents("$dir/release.manifest"), true);
+    if (is_array($man)) {
+        $bad = [];
+        foreach ($man as $f => $h) if (!is_file("$dir/$f") || sha1_file("$dir/$f") !== $h) $bad[] = $f;
+        return $bad;
+    }
+    if (!is_dir("$dir/.git")) return [];
+    $o = [];
+    foreach (explode("\0", dp_run(['git', '-c', 'core.quotepath=off', '-c', 'safe.directory=' . $dir, '-c', 'core.fileMode=false', 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=no'], ['cwd' => $dir])[0]) as $l)
+        if (preg_match('/^...(.+\.(php|js|css|htaccess))$/s', $l, $m)) $o[] = $m[1];
+    return $o;
+}
+function slot_head(int $n): string
+{
+    $s = slot_info($n)['sha'];
+    if ($s === '' && is_dir(slot_dir($n) . '/.git')) $s = trim(dp_run(['git', '-c', 'safe.directory=' . slot_dir($n), 'rev-parse', 'HEAD'], ['cwd' => slot_dir($n)])[0]);
+    return $s;
+}
+function slots_status(): array
+{
+    if (!slot_ready()) return ['setup' => false, 'cmd' => 'sudo bash ' . dp_root() . '/scripts/deploy/slots_setup.sh'];
+    $a = slot_active(); $st = slot_state();
+    $o = ['setup' => true, 'active' => $a, 'target' => 3 - $a, 'ready' => (int) $st['ready'], 'rollback' => (int) $st['rollback'], 'switched_at' => (int) $st['switched_at'], 'slots' => []];
+    foreach ([1, 2] as $n) {
+        $i = slot_info($n);
+        $drain = $n !== $a && file_exists(slot_flag("drain$n"));
+        $o['slots'][$n] = $i + ['users' => slot_users($n), 'v2' => slot_v2($n), 'state' => $n === $a ? 'live' : ($drain ? 'draining' : ((int) $st['ready'] === $n ? 'ready' : 'standby')), 'head' => slot_head($n)];
+    }
+    return $o;
+}
+/* Bukas ba ang login page ng slot na ito (dumadaan sa router) */
+function slot_health(int $n, bool $preview): string
+{
+    $cookie = '';
+    if ($preview) { $t = bin2hex(random_bytes(16)); slot_set_flag("preview-$t", true); $cookie = "ITSM_PREVIEW=$t"; }
+    try {
+        $seen = [];
+        foreach (['user', 'admin'] as $p) {
+            $a = ['curl', '-sk', '-m', '20', '-D', '-', '-o', '/dev/null', dp_conf('url') . "/ITSM/$p/index.php?page=login"];
+            if ($cookie !== '') array_splice($a, 1, 0, ['-H', "Cookie: $cookie"]);
+            $h = dp_run($a, ['fail' => 'The site did not answer.'])[0];
+            if (!preg_match('~^HTTP/\S+ 200~m', $h)) throw new DeployFail("The $p login page did not open: " . trim(strtok($h, "\n")));
+            if (slot_v2($n) && !preg_match('~^X-ITSM-Slot: ' . $n . '\s*$~mi', $h)) throw new DeployFail("The $p login page did not come from Production $n. Check the router.");
+            $seen[] = $p;
+        }
+        return implode(' and ', $seen) . ' login pages open';
+    } finally { if ($preview) slot_set_flag("preview-$t", false); }
+}
+
+function release_preflight(bool $fetch): array
+{
+    slot_need();
+    if ($fetch) dp_git(['fetch', '--quiet', '--prune', dp_conf('remote')], ['timeout' => 60, 'fail' => 'GitHub could not be reached.']);
+    $a = slot_active(); $n = 3 - $a;
+    $sha = trim(dp_git(['rev-parse', git_ref()]));
+    $o = ['slot' => $n, 'sha' => $sha, 'subject' => trim(dp_git(['log', '-1', '--format=%s', $sha])), 'block' => [], 'warn' => [], 'ok' => []];
+    if (file_exists(slot_flag("drain$n"))) $o['block'][] = "Production $n still has users. Finish the transfer first.";
+    else $o['ok'][] = "Production $n is free";
+    $live = slot_head($a);
+    if ($live !== '') {
+        [, , $c] = dp_run(['git', 'merge-base', '--is-ancestor', $live, $sha], ['ok' => [0, 1, 128]]);
+        if ($c !== 0) $o['block'][] = 'The commit running in production (' . substr($live, 0, 7) . ') is not part of this release. Users would lose features. Merge it first.';
+        elseif ($live === $sha) $o['warn'][] = 'Production already runs this commit.';
+        else $o['ok'][] = 'Includes everything that is live now';
+    }
+    // Nasa release ba ang mga kailangang file (gitignore, hindi pa naka-merge)
+    $tree = array_flip(explode("\n", trim(dp_git(['ls-tree', '-r', '--name-only', $sha]))));
+    $need = ['ITSM/shared/deploy/slot.php', 'ITSM/shared/logs/ui_log.php', 'ITSM/shared/config/permissions.php', 'scripts/deploy/schema_boot.php'];
+    $miss = array_values(array_filter($need, static fn($f) => !isset($tree[$f])));
+    if ($miss) $o['block'][] = 'Not on GitHub yet: ' . implode(', ', $miss) . '. Commit and merge first.'; else $o['ok'][] = 'All required files are on GitHub';
+    // Mga file na kinakain ng .gitignore
+    $ig = array_values(array_filter(explode("\n", dp_git(['ls-files', '-o', '-i', '--exclude-standard', '--', 'ITSM'])), static fn($f) => preg_match('~\.(php|js|css)$~', $f) && !preg_match('~(^|/)(db|mail)\.php$|/uploads/~', $f)));
+    if ($ig) $o['warn'][] = 'Code hidden by .gitignore, so it is not released: ' . implode(', ', array_slice($ig, 0, 5));
+    $hot = slot_hot_edits($a);
+    if ($hot) $o['warn'][] = count($hot) . ' ' . (count($hot) === 1 ? 'file was' : 'files were') . ' edited directly in Production ' . $a . ' and are not on GitHub: ' . implode(', ', array_slice($hot, 0, 6)) . '. These edits will not be in the new version.';
+    $s = git_status(false);
+    if ($s['files']) $o['warn'][] = count($s['files']) . ' changed files on staging are not committed, so they are not in this release.';
+    $d = dp_schema_diff(dp_schema(dp_db('staging'), dp_db_conf('staging')['db']), dp_schema(dp_db('prod'), dp_db_conf('prod')['db']));
+    foreach ($d['review'] as $r) $o['block'][] = "Database: $r";
+    $o['content'] = array_values(array_intersect(RELEASE_CONTENT, $d['create']));
+    $o['db'] = ['create' => $d['create'], 'changes' => array_column($d['sql'], 2)];
+    if (!$d['review']) $o['ok'][] = 'Database changes only add (' . count($d['create']) . ' tables, ' . count($d['sql']) . ' columns and indexes)';
+    if (!is_readable(dp_conf('prod_db'))) $o['block'][] = 'The production settings folder is missing. Run slots_setup.sh.';
+    if (disk_free_space(dirname(dp_conf('slots_dir'))) < 2 * 1073741824) $o['block'][] = 'Less than 2 GB of free disk space.';
+    return $o;
+}
+function job_preflight(array $p): array { return DeployJob::step('Check the release', static fn() => release_preflight(true)); }
+
+function job_release(array $p): array
+{
+    $pf = DeployJob::step('Check the release', static fn() => release_preflight(true));
+    if ($pf['block']) throw new DeployFail(implode(' ', $pf['block']));
+    if (($p['sha'] ?? '') !== $pf['sha']) throw new DeployFail('GitHub has a newer commit than the one you reviewed. Check the release again.');
+    if ($pf['warn'] && empty($p['ack'])) throw new DeployFail('Confirm the warnings first.');
+    $n = $pf['slot']; $dir = slot_dir($n); $sha = $pf['sha'];
+    if (slot_active() === $n) throw new DeployFail("Production $n is live.");
+    $build = sys_get_temp_dir() . '/dpbuild' . bin2hex(random_bytes(5));
+    mkdir($build, 0755);
+    try {
+        slot_state(['ready' => 0] + (slot_state()['rollback'] === $n ? ['rollback' => 0] : []));
+        DeployJob::step('Get the code from GitHub', static function () use ($build, $sha) {
+            $tar = "$build.tar";
+            dp_git(['archive', '--format=tar', '-o', $tar, $sha], ['timeout' => 120]);
+            dp_run(array_merge(['tar', '-xf', $tar, '-C', $build], array_map(static fn($x) => "--exclude=$x", STAGING_ONLY)));
+            unlink($tar);
+            foreach (['ITSM/includes/db.php', 'ITSM/user/includes/db.php'] as $f) {          // loader lang, walang password
+                $t = (string) file_get_contents(dp_root() . "/$f");
+                if (strpos($t, 'itsm_config_file') === false && strpos($t, '/includes/db.php') === false) throw new DeployFail("$f is not the password-free loader.");
+                if (preg_match('/\$(pass|password)\s*=\s*[\'"][^\'"]/', $t)) throw new DeployFail("$f contains a password.");
+                if (!is_dir(dirname("$build/$f"))) mkdir(dirname("$build/$f"), 0755, true);
+                file_put_contents("$build/$f", $t);
+            }
+            return substr($sha, 0, 7);
+        });
+        DeployJob::step('Check PHP syntax', static function () use ($build) {
+            $c = 0;
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$build/ITSM", FilesystemIterator::SKIP_DOTS)) as $f)
+                if ($f->getExtension() === 'php' && strpos($f->getPathname(), '/vendor/') === false) { dp_run(['php', '-l', $f->getPathname()], ['fail' => 'PHP syntax error: ' . substr($f->getPathname(), strlen($build) + 1)]); $c++; }
+            return "$c files";
+        });
+        $bak = DeployJob::step('Back up the production database', static fn() => basename(dp_backup('prod')));
+        DeployJob::step("Copy the code to Production $n", static function () use ($build, $dir, $sha, $pf, $p) {
+            $man = [];
+            foreach (explode("\n", trim(dp_run(['find', '.', '-type', 'f', '(', '-name', '*.php', '-o', '-name', '*.js', '-o', '-name', '*.css', '-o', '-name', '.htaccess', ')'], ['cwd' => $build])[0])) as $f) $man[substr($f, 2)] = sha1_file("$build/$f");
+            $a = ['rsync', '-rlpt', '--delete', '--chmod=D755,Fu=rwX,Fgo=rX', '--exclude=/.git', '--exclude=/release.json', '--exclude=/release.manifest'];
+            foreach (SLOT_DATA as $x) $a[] = "--exclude=/$x";
+            dp_run(array_merge($a, ["$build/", "$dir/"]), ['timeout' => 300]);
+            foreach (STAGING_ONLY as $x) if (file_exists("$dir/$x")) throw new DeployFail("$x must not be in production.");
+            foreach (SLOT_DATA as $x) if (!is_link("$dir/$x")) throw new DeployFail("$x in this production is not connected to the shared folder.");
+            foreach (glob("$dir/scripts/*.sh") ?: [] as $f) chmod($f, 0755);
+            if (!is_file("$dir/.realtime/config.php")) dp_run(['bash', "$dir/scripts/realtime_hub.sh", 'init', '8791'], ['cwd' => $dir, 'ok' => [0, 1]]);
+            file_put_contents("$dir/release.manifest", json_encode($man));
+            $v = '';
+            foreach (glob("$dir/ITSM/shared/changelogs/changelog-v*.txt") ?: [] as $f) if (preg_match('/changelog-(v[\d.]+)\.txt$/', $f, $m) && version_compare(ltrim($m[1], 'v'), ltrim($v ?: 'v0', 'v'), '>')) $v = $m[1];
+            file_put_contents("$dir/release.json", json_encode(['sha' => $sha, 'subject' => $pf['subject'], 'version' => $v, 'at' => time(), 'by' => (string) ($p['_by_name'] ?? '')], JSON_UNESCAPED_UNICODE));
+            chmod("$dir/release.json", 0644); chmod("$dir/release.manifest", 0644);
+        });
+        DeployJob::step('Add the database changes', static function () use ($dir, $p) {
+            $P = dp_db_conf('prod')['db']; $S = dp_db_conf('staging')['db'];
+            $m = dp_db('prod');
+            $before = [];
+            foreach (array_keys(dp_schema($m, $P)['t']) as $t) $before[$t] = (int) $m->query("SELECT COUNT(*) FROM `$P`.`$t`")->fetch_row()[0];
+            $st = dp_db('staging');
+            $moved = [];
+            if (!empty($p['copy_content'])) foreach (array_intersect(RELEASE_CONTENT, array_keys(dp_schema($st, $S)['t'])) as $t) {
+                if (isset($before[$t])) continue;
+                $m->query(preg_replace('/ AUTO_INCREMENT=\d+/', '', $st->query("SHOW CREATE TABLE `$S`.`$t`")->fetch_row()[1]));
+                $m->query("INSERT INTO `$P`.`$t` SELECT * FROM `$S`.`$t`");
+                $moved[] = $t;
+            }
+            if ($moved) DeployJob::log('   content from staging: ' . implode(', ', $moved));
+            $n = dp_migrate($dir, 'prod', $P);
+            $d = dp_schema_diff(dp_schema($st, $S), dp_schema($m, $P));
+            if ($d['review']) throw new DeployFail('Needs review: ' . implode(' | ', $d['review']));
+            $x = dp_schema_apply($m, $S, $P, $d);
+            foreach ($before as $t => $c) { $now = (int) $m->query("SELECT COUNT(*) FROM `$P`.`$t`")->fetch_row()[0]; if ($now < $c) DeployJob::log("   PANSIN: $t had $c rows, now $now (users may have deleted some)"); }
+            return "$n; $x";
+        });
+        DeployJob::step("Test Production $n", static fn() => slot_health($n, true));
+        slot_state(['ready' => $n]);
+        return ['message' => "Production $n has the new version and is ready. Users are not affected yet. Backup: $bak", 'slot' => $n];
+    } finally { dp_run(['rm', '-rf', '--', $build]); }
+}
+function job_switch(array $p): array
+{
+    slot_need();
+    $a = slot_active(); $n = 3 - $a; $gradual = ($p['mode'] ?? '') === 'gradual';
+    DeployJob::step('Check the new version', static function () use ($a, $n, $gradual, $p) {
+        if ((int) slot_state()['ready'] !== $n) throw new DeployFail("Production $n is not ready. Release to it first.");
+        if ((int) ($p['slot'] ?? 0) !== $n) throw new DeployFail('The live production changed. Open the panel again.');
+        if ($gradual && !slot_v2($a)) throw new DeployFail('The version that is live now cannot run together with the new one. Use "Everyone now" for this release.');
+        return slot_health($n, true);
+    });
+    DeployJob::step('Install audit logging', static function () use ($n) {
+        dp_run(['php', slot_dir($n) . '/ITSM/shared/helpers/audit_install.php'], ['env' => ['ITSM_CONFIG_DIR' => dp_conf_dir('prod', dp_db_conf('prod')['db'])], 'timeout' => 180]);
+    });
+    DeployJob::step("Send new logins to Production $n", static function () use ($a, $n, $gradual) {
+        slot_set_flag("drain$n", false);
+        slot_set_flag("drain$a", $gradual);
+        slot_set_flag('active2', $n === 2);
+        slot_state(['ready' => 0, 'rollback' => $a, 'switched_at' => time()]);
+    });
+    try { DeployJob::step('Test the live site', static fn() => slot_health($n, false)); }
+    catch (Throwable $e) {
+        DeployJob::step("Go back to Production $a", static function () use ($a, $n) { slot_set_flag('active2', $a === 2); slot_set_flag("drain$a", false); slot_state(['ready' => $n, 'rollback' => 0]); });
+        throw new DeployFail($e->getMessage() . " Production $a is live again.");
+    }
+    return ['message' => $gradual ? "Production $n is live for new logins. People already logged in stay on Production $a until they log in again." : "Production $n is live for everyone. They need to log in again."];
+}
+function job_transfer(array $p): array
+{
+    slot_need();
+    $a = slot_active(); $o = 3 - $a;
+    if (!file_exists(slot_flag("drain$o"))) throw new DeployFail('There is no transfer to finish.');
+    DeployJob::step("Close Production $o", static function () use ($o) { slot_set_flag("drain$o", false); slot_state(['rollback' => $o]); });
+    return ['message' => "Everyone is on Production $a. Production $o is free for the next release."];
+}
+function job_rollback(array $p): array
+{
+    slot_need();
+    $a = slot_active(); $o = 3 - $a;
+    if ((int) slot_state()['rollback'] !== $o) throw new DeployFail('There is no earlier version to go back to.');
+    DeployJob::step("Test Production $o", static function () use ($o, $a) {
+        $d = slot_dir($o);
+        if (!is_file("$d/ITSM/user/index.php")) throw new DeployFail("Production $o has no code.");
+        if (slot_v2($o)) slot_health($o, true);
+        return 'ok';
+    });
+    DeployJob::step("Make Production $o live", static function () use ($a, $o) {
+        slot_set_flag("drain$a", false); slot_set_flag("drain$o", false);
+        slot_set_flag('active2', $o === 2);
+        slot_state(['ready' => 0, 'rollback' => 0, 'switched_at' => time()]);
+    });
+    DeployJob::step('Test the live site', static fn() => slot_health($o, false));
+    return ['message' => "Production $o is live again. Everyone needs to log in again. No data was removed."];
+}
+/* Preview cookie ng admin (2 oras) */
+function job_preview(array $p): array
+{
+    slot_need();
+    $n = 3 - slot_active();
+    if (file_exists(slot_flag("drain$n"))) throw new DeployFail("Production $n still has users.");
+    $t = bin2hex(random_bytes(16));
+    slot_set_flag("preview-$t", true);
+    return ['token' => $t, 'slot' => $n];
+}
+function slots_tidy(): void
+{
+    if (!slot_ready()) return;
+    foreach (glob(slot_flag('preview-*')) ?: [] as $f) if (time() - (int) @filemtime($f) > 7200) @unlink($f);
+    $hub = slot_dir(slot_active()) . '/scripts/realtime_hub.sh';                                // realtime ng production
+    if (is_file($hub) && is_file(slot_dir(slot_active()) . '/.realtime/config.php')) { try { dp_run(['bash', $hub, 'ensure'], ['timeout' => 15, 'ok' => [0, 1]]); } catch (Throwable $e) {} }
+}

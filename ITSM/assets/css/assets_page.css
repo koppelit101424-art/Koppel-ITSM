@@ -1,0 +1,113 @@
+/*
+ * ============================================================================
+ *  ASSETS PAGE - itsura (hindi ang table)
+ * ============================================================================
+ *  ANO ITO : Header, stat cards (quick filter), type chips, naka-apply na
+ *            filter, card ng table, at skeleton loading ng All Assets,
+ *            Desktops at Issuance Record pages.
+ *            Ang table mismo ay nasa inventory_table.css (hindi binago).
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/assets_page.css">  (class: "ap-")
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+:root { --ap-navy: #1E3A8A; --ap-line: #e5e7eb; --ap-muted: #64748b; }
+
+/* ---------- HEADER ---------- */
+.ap-head { display: flex; align-items: center; gap: .9rem; margin: .25rem 0 1.1rem; font-family: Inter, system-ui, sans-serif; }
+.ap-head-icon {
+    flex: none; width: 44px; height: 44px; border-radius: .75rem; display: flex; align-items: center; justify-content: center;
+    background: var(--ap-navy); color: #fff; font-size: 1.1rem; box-shadow: 0 6px 16px rgba(30, 58, 138, .25);
+}
+.ap-title { margin: 0; font-size: 1.3rem; font-weight: 700; color: #0f172a; }
+.ap-sub { font-size: .84rem; color: var(--ap-muted); }
+
+/* ---------- STAT CARDS ---------- */
+.ap-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .85rem; margin-bottom: .9rem; font-family: Inter, system-ui, sans-serif; }
+.ap-stat {
+    position: relative; display: flex; align-items: center; gap: .8rem; padding: .9rem 1rem; min-width: 0;
+    background: #fff; border: 1px solid var(--ap-line); border-radius: .85rem; text-decoration: none; color: inherit;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04); transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+button.ap-stat { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.ap-stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ap-stat:hover { border-color: #c7d2fe; box-shadow: 0 6px 16px rgba(15, 23, 42, .07); transform: translateY(-1px); color: inherit; }
+.ap-stat:focus-visible { outline: 2px solid var(--ap-navy); outline-offset: 2px; }
+.ap-stat-ico { flex: none; width: 40px; height: 40px; border-radius: .7rem; display: flex; align-items: center; justify-content: center; font-size: 1rem; background: var(--bg); color: var(--fg); }
+.ap-stat-n { display: block; font-size: 1.35rem; font-weight: 700; color: #0f172a; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ap-stat-label { display: block; font-size: .76rem; font-weight: 600; color: var(--ap-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-stat.active { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg), 0 6px 16px rgba(15, 23, 42, .06); }
+.ap-stat.active .ap-stat-ico { background: var(--fg); color: #fff; }
+.ap-stat-flag { position: absolute; top: .65rem; right: .7rem; width: 8px; height: 8px; border-radius: 50%; background: #dc2626; box-shadow: 0 0 0 3px #fee2e2; }
+.ap-stat-flag.ap-flag-amber { background: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; }
+.ap-tone-navy  { --fg: #1E3A8A; --bg: #eef2ff; }
+.ap-tone-green { --fg: #16a34a; --bg: #dcfce7; }
+.ap-tone-blue  { --fg: #2563eb; --bg: #dbeafe; }
+.ap-tone-amber { --fg: #d97706; --bg: #fef3c7; }
+.ap-tone-red   { --fg: #dc2626; --bg: #fee2e2; }
+
+/* ---------- TYPE CHIPS ---------- */
+.ap-types { display: flex; gap: .4rem; overflow-x: auto; padding: .1rem .1rem .45rem; margin-bottom: .6rem; scrollbar-width: thin; font-family: Inter, system-ui, sans-serif; }
+.ap-type {
+    flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .8rem; border-radius: 999px;
+    border: 1px solid var(--ap-line); background: #fff; color: #334155; font-size: .8rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+    transition: background-color .15s, border-color .15s, color .15s;
+}
+.ap-type span { font-size: .7rem; font-weight: 700; color: var(--ap-muted); background: #f1f5f9; border-radius: 999px; padding: .02rem .45rem; }
+.ap-type:hover { border-color: #c7d2fe; background: #f5f8ff; color: var(--ap-navy); }
+.ap-type.active { background: var(--ap-navy); border-color: var(--ap-navy); color: #fff; }
+.ap-type.active span { background: rgba(255, 255, 255, .2); color: #fff; }
+
+/* ---------- NAKA-APPLY NA FILTER ---------- */
+.ap-active { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .85rem; font-size: .78rem; font-family: Inter, system-ui, sans-serif; }
+.ap-active-label { color: var(--ap-muted); font-weight: 600; margin-right: .15rem; }
+.ap-chip {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .22rem .4rem .22rem .65rem; border-radius: 999px;
+    background: #eef2ff; color: var(--ap-navy); text-decoration: none; border: 1px solid #c7d2fe;
+}
+.ap-chip span { color: #475569; }
+.ap-chip i { margin-left: .15rem; width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .6rem; color: #64748b; }
+.ap-chip:hover { background: #e0e7ff; color: var(--ap-navy); }
+.ap-chip:hover i { background: #fff; color: #dc2626; }
+.ap-clear { margin-left: .2rem; color: #dc2626; font-weight: 600; text-decoration: none; }
+.ap-clear:hover { text-decoration: underline; color: #b91c1c; }
+
+/* ---------- CARD NG TABLE ---------- */
+.ap-card { border: 1px solid var(--ap-line); border-radius: .9rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); overflow: visible; }
+.ap-card > .card-body { padding: 1.1rem 1.25rem 1rem; }
+
+/* ---------- SKELETON (habang nag-iinit ang DataTables) ---------- */
+.ap-card:not(.is-ready) .ap-table-wrap { position: absolute; left: -9999px; top: 0; width: 100%; visibility: hidden; }
+.ap-card.is-ready .ap-table-wrap { animation: ap-in .25s ease-out; }
+.ap-card.is-ready .ap-skel { display: none; }
+@keyframes ap-in { from { opacity: 0; } to { opacity: 1; } }
+.ap-skel-bar { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.ap-skel-head, .ap-skel-row { display: flex; align-items: center; gap: 1.25rem; padding: 0 .75rem; }
+.ap-skel-head { height: 40px; background: #f8fafc; border-radius: .5rem; margin-bottom: .25rem; }
+.ap-skel-head .ap-sk { height: 10px; }
+.ap-skel-row { height: 56px; border-bottom: 1px solid #f1f5f9; }
+.ap-skel-row:nth-child(odd) { background: #fcfcfd; }
+.ap-sk-item { width: 22%; display: flex; flex-direction: column; gap: .35rem; }
+.ap-sk-item .ap-sk { width: 70%; }
+.ap-sk {
+    display: block; height: 12px; border-radius: .4rem; flex: none;
+    background: linear-gradient(90deg, #eef0f4 0%, #f7f8fa 40%, #eef0f4 80%); background-size: 300% 100%;
+    animation: ap-shimmer 1.3s ease-in-out infinite;
+}
+.ap-sk.sm { height: 9px; }
+.ap-sk.pill { height: 22px; border-radius: 999px; }
+.ap-skel-bar .ap-sk { border-radius: .55rem; }
+.ap-skel-foot { display: flex; align-items: center; padding: 1rem .25rem 0; }
+@keyframes ap-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ap-sk { animation: none; } }
+
+/* Area chips ng Desktops (desktops.css ang kulay; dito lang ang ayos sa itaas ng card) */
+.dsk-areas.ap-types { flex-wrap: nowrap; margin-bottom: .85rem; }
+.dsk-areas.ap-types .dsk-area { flex: none; font-weight: 600; white-space: nowrap; }
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 1199.98px) { .ap-stats:not(.ap-stats-4) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 767.98px) {
+    .ap-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ap-skel-row .ap-sk:nth-child(n+5), .ap-skel-head .ap-sk:nth-child(n+5) { display: none; }
+}

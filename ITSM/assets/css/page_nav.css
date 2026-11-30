@@ -1,0 +1,43 @@
+/*
+ * ============================================================================
+ *  PAGE NAV - progress bar + palit ng laman (walang buong reload)
+ * ============================================================================
+ *  ANO ITO : 1. #itsmNavBar: manipis na guhit sa pinakaitaas (sa header)
+ *               habang kinukuha ang bagong page.
+ *            2. .itsm-nav-swap: nakatago ang laman habang inaayos ng script.
+ *            3. .itsm-nav-in: malambot na fade-in pagkalabas ng bagong page.
+ *  GAMIT   : Kasama ng assets/js/page_nav.js (sa <head> ng admin at user index.php).
+ *  OUTPUT  : Itsura lang.
+ * ============================================================================
+ */
+#itsmNavBar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    z-index: 2100;                       /* nasa ibabaw ng header (1100) */
+    pointer-events: none;
+    background: linear-gradient(90deg, #1E3A8A, #3b82f6);
+    box-shadow: 0 0 8px rgba(59, 130, 246, .55);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    opacity: 0;
+    transition: transform .25s ease, opacity .3s ease;
+}
+#itsmNavBar.show { opacity: 1; }
+#itsmNavBar.done { opacity: 0; transition: transform .2s ease, opacity .3s ease .15s; }
+
+html.itsm-nav-busy, html.itsm-nav-busy a { cursor: progress; }
+
+.content.itsm-nav-swap { visibility: hidden; }
+.content.itsm-nav-in { animation: itsm-nav-in .18s ease-out; }
+@keyframes itsm-nav-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #itsmNavBar { transition: opacity .2s ease; }
+    .content.itsm-nav-in { animation: none; }
+}

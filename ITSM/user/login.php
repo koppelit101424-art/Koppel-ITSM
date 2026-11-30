@@ -1,10 +1,10 @@
 <?php
-// session_start(); 
+include_once __DIR__ . '/includes/auth.php'; 
 include 'includes/db.php';
 // include '../includes/auth.php';
 
 $message = "";
-// $_SESSION['LAST_ACTIVITY'] = time();
+$_SESSION['LAST_ACTIVITY'] = time();
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
@@ -36,7 +36,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $_SESSION['fullname'] = $user['fullname'];
             $_SESSION['user_type'] = $user['user_type'];
             $_SESSION['department'] = $user['department'];
-            // $_SESSION['LAST_ACTIVITY'] = time();
+            $_SESSION['LAST_ACTIVITY'] = time();
+
+            // LOG: matagumpay na login
+            log_activity('login', 'auth', 'logged in to the User portal', ['username' => $username], 'success');
 
             // after successful login
             header("Location: index.php?page=announcement/announcements"); // redirect to router
@@ -48,6 +51,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     } else {
         $message = "User not found.";
+    }
+
+    // LOG: pumalyang login (disabled, maling password, o walang ganoong user).
+    // Hindi sine-save ang password; ang $message ang dahilan.
+    // ($user ay row ng user_tb lang kapag may nahanap; kung wala, ito ang
+    //  database username na galing sa db.php, kaya num_rows ang tinitingnan.)
+    if ($message !== "") {
+        // Kilalang account: "Full name(id) failed to log in ...";
+        // walang ganoong account: "Guest failed to log in ... as "<tinype>""
+        $found = $result->num_rows == 1;
+        log_activity('login_failed', 'auth',
+            'failed to log in to the User portal' . ($found ? '' : ' as "' . $username . '"') . ': ' . $message,
+            ['username' => $username], 'warning',
+            $found ? ['id' => $user['user_id'], 'name' => $user['fullname']] : ['id' => null, 'name' => null]);
     }
 
     $stmt->close();
@@ -214,8 +231,7 @@ $conn->close();
 <body>
   
   <div class="login-container">
-    <?php 
-    if(isset($_GET['msg']) && $_GET['msg'] == "timeout"): ?>
+    <?php if(isset($_GET['msg']) && $_GET['msg'] == "timeout"): ?>
     <div class="alert alert-warning">
         Session expired due to inactivity. Please login again.
     </div>

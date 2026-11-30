@@ -1,6 +1,9 @@
 <?php
 include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
+// PERMISSIONS (kapag naka-ON ang module)
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+perm_require($conn, 'atickets.update', true);
 
 $ticket_id  = $_POST['ticket_id'] ?? null;
 $status     = $_POST['status'] ?? null;

@@ -1,288 +1,146 @@
 <?php
-include __DIR__ . '/../../includes/auth.php';
-include __DIR__ . '/../../includes/db.php';
+/*
+ * ============================================================================
+ *  MY SIGNATURES (admin)
+ * ============================================================================
+ *  ANO ITO : Page ng e-signature ng naka-login na user:
+ *              1. Saved signatures: 3 slot; naka-blur (censored) ang preview
+ *                 hanggang i-click ang "mata"; may PRESET (default) na signature
+ *              2. Add a signature:
+ *                   - kaliwa: pumirma rito (mouse / touchpad / stylus)
+ *                   - kanan : QR para pumirma sa phone; realtime ang pagdating
+ *  GAMIT   : admin/index.php?page=signature
+ *  DATA    : ?ajax=signature_api (admin/signature/signature_api.php)
+ *            Realtime: topic "sig.<user_id>" (../rt/sub) -> opened / saved
+ *  OUTPUT  : HTML ng page. CSS: assets/css/signature.css
+ *            JS: assets/js/signature_pad.js + assets/js/signature_page.js
+ * ============================================================================
+ */
+include_once __DIR__ . '/../../includes/auth.php';
+include_once __DIR__ . '/../../includes/db.php';
+require_once __DIR__ . '/../../shared/helpers/signature.php';
+require_once __DIR__ . '/../../shared/helpers/realtime.php';
 
-header('Content-Type: application/json');
-
-$user_id = $_SESSION['user_id'];
-$action = $_GET['action'] ?? null;
-
-/* ==============================
-   SAVE SIGNATURE
-============================== */
-if ($action === 'save') {
-
-    $data = json_decode(file_get_contents("php://input"), true);
-
-    if (!isset($data['image'])) {
-        echo json_encode(['error' => 'No image']);
-        exit;
-    }
-
-    // Check limit
-    $stmt = $conn->prepare("SELECT COUNT(*) as total FROM user_signatures WHERE user_id = ?");
-    $stmt->bind_param("i", $user_id);
-    $stmt->execute();
-    $count = $stmt->get_result()->fetch_assoc()['total'];
-
-    if ($count >= 3) {
-        echo json_encode(['error' => 'Max 3 signatures reached']);
-        exit;
-    }
-
-    // Process image
-    $image = str_replace('data:image/png;base64,', '', $data['image']);
-    $image = str_replace(' ', '+', $image);
-    $imageData = base64_decode($image);
-
-    // Save file
-    $dir = "../uploads/signatures/";
-    if (!is_dir($dir)) {
-        mkdir($dir, 0777, true);
-    }
-
-    $fileName = 'sig_' . $user_id . '_' . time() . '.png';
-    $filePath = $dir . $fileName;
-
-    file_put_contents($filePath, $imageData);
-
-    // Save DB
-    $stmt = $conn->prepare("INSERT INTO user_signatures (user_id, file_path) VALUES (?, ?)");
-    $stmt->bind_param("is", $user_id, $filePath);
-    $stmt->execute();
-
-    echo json_encode(['success' => true]);
-    exit;
-}
-
-/* ==============================
-   GET SIGNATURES
-============================== */
-if ($action === 'list') {
-
-    $result = $conn->query("
-        SELECT id, file_path 
-        FROM user_signatures 
-        WHERE user_id = $user_id 
-        ORDER BY created_at DESC
-    ");
-
-    $data = [];
-    while ($row = $result->fetch_assoc()) {
-        $data[] = $row;
-    }
-
-    echo json_encode($data);
-    exit;
-}
-
-/* ==============================
-   NORMAL PAGE LOAD (HTML)
-============================== */
-header('Content-Type: text/html');
+$sgUid   = (int) $_SESSION['user_id'];
+$sgItems = sig_list($conn, $sgUid);
+$sgTopic = 'sig.' . $sgUid;
+$sgRt    = rt_sub_url([$sgTopic], rt_token($sgUid, [$sgTopic], 3600));
 ?>
+<link rel="stylesheet" href="../assets/css/signature.css">
 
-<!DOCTYPE html>
-<html>
-<head>
-<title>Signature Pad</title>
-
-<style>
-body {
-    font-family: Arial;
-    background: #f5f6fa;
-}
-
-.signature-container {
-    max-width: 520px;
-    margin: 40px auto;
-    background: #fff;
-    padding: 20px;
-    border-radius: 12px;
-    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
-}
-
-h3 {
-    margin-bottom: 10px;
-}
-
-#signature-pad {
-    width: 100%;
-    height: 200px;
-    border: 2px dashed #ccc;
-    border-radius: 10px;
-    background: #fff;
-    cursor: crosshair;
-}
-
-.actions {
-    margin-top: 10px;
-    display: flex;
-    gap: 10px;
-}
-
-.btn {
-    flex: 1;
-    padding: 10px;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: bold;
-}
-
-.btn.save {
-    background: #28a745;
-    color: white;
-}
-
-.btn.clear {
-    background: #dc3545;
-    color: white;
-}
-
-#message {
-    margin-top: 10px;
-    font-weight: bold;
-}
-
-#signature-list {
-    margin-top: 15px;
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.sig-box {
-    position: relative;
-}
-
-.sig-img {
-    width: 120px;
-    border: 1px solid #ddd;
-    padding: 5px;
-    border-radius: 6px;
-    background: #fff;
-}
-
-</style>
-</head>
-
-<body>
-
-<div class="signature-container">
-    <h3>🖊 Signature</h3>
-
-    <canvas id="signature-pad"></canvas>
-
-    <div class="actions">
-        <button class="btn clear" onclick="clearPad()">Clear</button>
-        <button class="btn save" onclick="saveSignature()">Save Signature</button>
+<div class="sg-page">
+    <!-- ===== HEADER ===== -->
+    <div class="sg-top">
+        <span class="sg-top-icon"><i class="fa-solid fa-signature"></i></span>
+        <div class="min-w-0">
+            <h4 class="sg-title">My signatures</h4>
+            <div class="sg-sub">Save up to <?= SIG_MAX ?> signatures. Your <b>preset</b> is used automatically when you sign documents.</div>
+        </div>
+        <span class="sg-usage" id="sgUsage"><span class="sg-usage-bar"><span id="sgUsageFill"></span></span><span id="sgUsageText"></span></span>
     </div>
 
-    <div id="message"></div>
+    <!-- ===== 1. SAVED SIGNATURES (3 slot) ===== -->
+    <section class="sg-card">
+        <div class="sg-card-head">
+            <div>
+                <h5>Saved signatures</h5>
+                <p><i class="fa-solid fa-shield-halved me-1"></i>Previews are hidden for privacy. Click <i class="fa-regular fa-eye"></i> to show one for 10 seconds.</p>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="sgRevealAll"><i class="fa-regular fa-eye me-1"></i><span>Show all</span></button>
+        </div>
+        <div class="sg-slots" id="sgSlots" aria-live="polite"></div>
+    </section>
 
-    <h4>Your Signatures (Max 3)</h4>
-    <div id="signature-list"></div>
+    <!-- ===== 2. ADD A SIGNATURE ===== -->
+    <section class="sg-card" id="sgAdd">
+        <div class="sg-card-head">
+            <div>
+                <h5>Add a signature</h5>
+                <p>Sign on this screen, or scan the QR code to sign on your phone.</p>
+            </div>
+        </div>
+
+        <div class="sg-full d-none" id="sgFull">
+            <i class="fa-solid fa-box-archive"></i>
+            <div><b>All <?= SIG_MAX ?> slots are used.</b><br>Delete a signature above to add a new one.</div>
+        </div>
+
+        <div class="sg-add" id="sgAddBody">
+            <!-- KALIWA: PAD -->
+            <div class="sg-draw">
+                <div class="sg-toolbar">
+                    <div class="sg-colors" role="radiogroup" aria-label="Ink color">
+                        <button type="button" class="sg-color active" data-color="#0f172a" style="--c:#0f172a" title="Black" aria-label="Black ink"></button>
+                        <button type="button" class="sg-color" data-color="#1E3A8A" style="--c:#1E3A8A" title="Navy" aria-label="Navy ink"></button>
+                        <button type="button" class="sg-color" data-color="#2563eb" style="--c:#2563eb" title="Blue" aria-label="Blue ink"></button>
+                        <button type="button" class="sg-color" data-color="#dc2626" style="--c:#dc2626" title="Red" aria-label="Red ink"></button>
+                        <!-- Custom na kulay (color picker): nagiging kulay ng napili ang bilog -->
+                        <label class="sg-color sg-color-custom" title="Custom color" aria-label="Custom ink color">
+                            <input type="color" id="sgColorPick" value="#7c3aed">
+                        </label>
+                    </div>
+                    <span class="sg-tool-sep"></span>
+                    <div class="sg-sizes" role="radiogroup" aria-label="Pen size">
+                        <button type="button" class="sg-size" data-w="1.6" title="Fine"><span style="--d:4px"></span></button>
+                        <button type="button" class="sg-size active" data-w="2.4" title="Medium"><span style="--d:6px"></span></button>
+                        <button type="button" class="sg-size" data-w="3.4" title="Bold"><span style="--d:9px"></span></button>
+                    </div>
+                    <div class="ms-auto d-flex gap-1">
+                        <button type="button" class="sg-tool" id="sgUndo" disabled title="Undo (Ctrl + Z)"><i class="fa-solid fa-rotate-left"></i><span>Undo</span></button>
+                        <button type="button" class="sg-tool" id="sgClear" disabled title="Clear"><i class="fa-solid fa-eraser"></i><span>Clear</span></button>
+                    </div>
+                </div>
+                <div class="sg-pad">
+                    <canvas id="sgCanvas" aria-label="Signature area"></canvas>
+                    <div class="sg-pad-hint" id="sgHint"><i class="fa-solid fa-pen-nib"></i>Sign here</div>
+                    <div class="sg-pad-line"><span>✕</span></div>
+                </div>
+                <div class="sg-draw-foot">
+                    <small class="text-muted"><i class="fa-solid fa-circle-info me-1"></i>Use your mouse, touchpad or a stylus. The image is trimmed and saved with a transparent background.</small>
+                    <button type="button" class="btn btn-primary px-4" id="sgSave" disabled><i class="fa-solid fa-floppy-disk me-1"></i>Save signature</button>
+                </div>
+            </div>
+
+            <div class="sg-or"><span>or</span></div>
+
+            <!-- KANAN: PHONE / QR -->
+            <div class="sg-phone" id="sgPhone" data-state="idle">
+                <div class="sg-phone-title"><i class="fa-solid fa-mobile-screen-button me-2"></i>Sign on your phone</div>
+
+                <div class="sg-qr">
+                    <div class="sg-qr-img" id="sgQrImg"></div>
+                    <div class="sg-qr-cover" id="sgQrCover">
+                        <i class="fa-solid fa-qrcode"></i>
+                        <button type="button" class="btn btn-primary btn-sm" id="sgQrShow"><i class="fa-solid fa-qrcode me-1"></i>Show QR code</button>
+                    </div>
+                </div>
+
+                <div class="sg-status" id="sgStatus" aria-live="polite">
+                    <span class="sg-status-dot"></span><span class="sg-status-text">Works on any phone camera, no app needed.</span>
+                </div>
+
+                <ol class="sg-steps">
+                    <li>Open your phone camera and scan the code.</li>
+                    <li>Sign with your finger, then tap <b>Save</b>.</li>
+                    <li>It appears here right away.</li>
+                </ol>
+
+                <div class="sg-phone-foot">
+                    <span class="sg-timer" id="sgTimer"><i class="fa-regular fa-clock me-1"></i><span>10:00</span></span>
+                    <button type="button" class="btn btn-sm btn-link" id="sgCopy" disabled><i class="fa-regular fa-copy me-1"></i>Copy link</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sgQrNew" disabled><i class="fa-solid fa-rotate me-1"></i>New code</button>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
 
 <script>
-let canvas = document.getElementById('signature-pad');
-let ctx = canvas.getContext('2d');
-let drawing = false;
-
-// Fix resolution
-canvas.width = canvas.offsetWidth;
-canvas.height = canvas.offsetHeight;
-
-canvas.addEventListener('mousedown', () => drawing = true);
-canvas.addEventListener('mouseup', () => {
-    drawing = false;
-    ctx.beginPath();
-});
-canvas.addEventListener('mousemove', draw);
-
-// Optional mobile support
-canvas.addEventListener('touchstart', () => drawing = true);
-canvas.addEventListener('touchend', () => {
-    drawing = false;
-    ctx.beginPath();
-});
-canvas.addEventListener('touchmove', drawTouch);
-
-function draw(e) {
-    if (!drawing) return;
-
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = "#000";
-
-    ctx.lineTo(e.offsetX, e.offsetY);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(e.offsetX, e.offsetY);
-}
-
-function drawTouch(e) {
-    e.preventDefault();
-    let rect = canvas.getBoundingClientRect();
-    let touch = e.touches[0];
-
-    let x = touch.clientX - rect.left;
-    let y = touch.clientY - rect.top;
-
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-}
-
-function clearPad() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-}
-
-function saveSignature() {
-    let dataURL = canvas.toDataURL();
-
-    fetch('?action=save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: dataURL })
-    })
-    .then(res => res.json())
-    .then(res => {
-        if (res.error) {
-            document.getElementById('message').innerHTML = "❌ " + res.error;
-        } else {
-            document.getElementById('message').innerHTML = "✅ Saved!";
-            clearPad();
-            loadSignatures();
-        }
-    });
-}
-
-function loadSignatures() {
-    fetch('?action=list')
-    .then(res => res.json())
-    .then(data => {
-        let html = '';
-
-        data.forEach(sig => {
-            html += `
-                <div class="sig-box">
-                    <img src="${sig.file_path}" class="sig-img">
-                </div>
-            `;
-        });
-
-        document.getElementById('signature-list').innerHTML = html;
-    });
-}
-
-loadSignatures();
+window.SIGNATURES = {
+    items: <?= json_encode($sgItems) ?>,
+    max: <?= SIG_MAX ?>,
+    realtime: <?= json_encode($sgRt) ?>
+};
 </script>
-
-</body>
-</html>
+<script src="../assets/js/signature_pad.js"></script>
+<script src="../assets/js/signature_page.js"></script>

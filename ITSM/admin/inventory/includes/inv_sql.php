@@ -31,35 +31,9 @@ while($t = $typeQuery->fetch_assoc()){
     $typesArr[] = $t;
 }
 
-$sql = "SELECT 
-            i.*, 
-            t.type_name,
-
-            s.cpu,
-            s.ram,
-            s.rom,
-            s.motherboard,
-            s.os,
-            s.`key`,
-            s.antivirus,
-            s.comp_name,
-            c.condition_name,
-            q.qr_code_path
-
-        FROM item_tb i
-
-        LEFT JOIN item_type t 
-            ON i.type_id = t.type_id
-
-        LEFT JOIN laptop_pc_specs s 
-            ON i.item_id = s.item_id
-
-        LEFT JOIN item_condition_tb c 
-             ON i.condition_id = c.condition_id
-            
-        LEFT JOIN qr_tb q ON i.item_id = q.item_id
-
-        WHERE 1=1";
+// Iisang SELECT para sa page at sa AJAX save (inventory_row.php)
+require_once __DIR__ . '/inventory_row.php';
+$sql = inventory_base_sql();
 
 $params = [];
 $types = "";
@@ -91,6 +65,11 @@ if($filterStatus){
     }
     elseif($filterStatus == "consumed"){
         $sql .= " AND i.type_id = 8";
+    }
+    elseif($filterStatus == "low"){
+        // Low stock: may laman pero hanggang sa threshold (Settings > Inventory: Low stock threshold)
+        $lowT = (int) ($conn->query("SELECT setting_value FROM system_settings WHERE setting_key = 'low_stock_threshold'")->fetch_row()[0] ?? 5);
+        $sql .= " AND i.quantity > 0 AND i.quantity <= " . $lowT;
     }
 }
 if($filterCondition){

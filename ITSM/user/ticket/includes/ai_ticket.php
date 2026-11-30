@@ -1,7 +1,10 @@
 <?php
-session_start();
 include 'includes/auth.php';
 include 'includes/db.php';
+
+// PERMISSIONS (kapag naka-ON ang module)
+require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
+perm_require($conn, 'tickets.ai_create');
 
 // Get JSON input
 $data = json_decode(file_get_contents("php://input"), true);
@@ -112,6 +115,10 @@ if (!$stmt->execute()) {
     echo json_encode(["success" => false, "error" => $stmt->error]);
     exit;
 }
+
+// Realtime: lumabas agad sa admin list at sa My Tickets ng user
+require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+tv_notify((int) $stmt->insert_id, 'new', $conn);
 
 // Return success
 echo json_encode([

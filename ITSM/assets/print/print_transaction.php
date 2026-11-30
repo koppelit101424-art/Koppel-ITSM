@@ -29,7 +29,7 @@ $row = $result->fetch_assoc();
   <meta charset="UTF-8">
   <title>ITSM - Print Issuance</title>
   <link rel="icon" href="../asset/img/Koppel_bip.ico">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="../vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
   <style>
     body { 
       padding: -10px; font-size: 10px; 

@@ -1,0 +1,385 @@
+/*
+ * ============================================================================
+ *  VIEW TICKET POP-UP - itsura
+ * ============================================================================
+ *  ANO ITO : Itsura ng #ticketViewModal (user/ticket/includes/ticket_view_modal.php):
+ *            navy na header, Conversation (chat bubbles + composer),
+ *            Activity timeline, at sidebar ng Details / Attachments / Rating.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/ticket_view.css">
+ *            Kasama ang lmr_table.css (lmr-status, lmr-tone-*) at
+ *            my_tickets.css (tk-avatar, tk-c-*, tk-p-*). Prefix: "tv-".
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+
+.tv { --tv-navy: #1E3A8A; --tv-line: #e5e7eb; --tv-muted: #64748b; --tv-bg: #f4f6fb; border-radius: 1rem; overflow: hidden; position: relative; }
+
+/* ---------- HEADER ---------- */
+.tv-head { background: var(--tv-navy); color: #fff; padding: .9rem 1.25rem; border-bottom: 0; gap: 1rem; }
+.tv-head .modal-title { font-weight: 600; font-size: 1.1rem; margin-top: .2rem; }
+.tv-head-meta { display: flex; align-items: center; gap: .5rem; }
+.tv-no {
+    font-size: .75rem; font-weight: 600; letter-spacing: .02em; padding: .15rem .55rem; border-radius: .35rem;
+    background: rgba(255,255,255,.15); color: #fff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.tv-head .lmr-status:empty { display: none; }
+
+/* ---------- LAYOUT ---------- */
+.tv-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; height: min(72vh, 680px); background: var(--tv-bg); }
+.tv-main { display: flex; flex-direction: column; min-height: 0; background: #fff; border-right: 1px solid var(--tv-line); position: relative; }
+.tv-side { overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .85rem; }
+
+/* ---------- TABS + LIVE ---------- */
+.tv-tabs { display: flex; align-items: center; gap: .25rem; padding: 0 1rem; border-bottom: 1px solid var(--tv-line); }
+.tv-tab {
+    border: 0; background: transparent; padding: .8rem .6rem; font-size: .85rem; font-weight: 500; color: var(--tv-muted);
+    border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: .4rem;
+}
+.tv-tab:hover { color: #0f172a; }
+.tv-tab.active { color: var(--tv-navy); border-bottom-color: var(--tv-navy); font-weight: 600; }
+.tv-tab:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: -2px; }
+.tv-tab-count { font-size: .68rem; font-weight: 600; padding: .05rem .4rem; border-radius: 999px; background: #eef2ff; color: var(--tv-navy); }
+.tv-live { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; font-size: .72rem; font-weight: 600; color: #94a3b8; }
+.tv-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+.tv-live[data-state="live"] { color: #16a34a; }
+.tv-live[data-state="live"] .tv-live-dot { background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.5); animation: tv-pulse 2s infinite; }
+.tv-live[data-state="wait"] { color: #d97706; }
+.tv-live[data-state="wait"] .tv-live-dot { background: #f59e0b; }
+.tv-live[data-state="off"] { cursor: pointer; }
+@keyframes tv-pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.5); } 70% { box-shadow: 0 0 0 6px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+@media (prefers-reduced-motion: reduce) { .tv-live-dot { animation: none !important; } }
+
+.tv-pane { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.tv-pane.active { display: flex; }
+
+/* ---------- THREAD ---------- */
+.tv-thread { position: relative; flex: 1; overflow-y: auto; padding: 1rem 1.25rem; background: #fafbfd; display: flex; flex-direction: column; gap: .15rem; }
+/* "Previous messages" / "Newer messages" (Messenger style na pag-load ng history) */
+.tv-pager {
+    align-self: center; display: inline-flex; align-items: center; gap: .4rem; margin: .4rem 0;
+    border: 1px solid #c7d2fe; background: #fff; color: var(--tv-navy); border-radius: 999px;
+    padding: .3rem .9rem; font-size: .75rem; font-weight: 600; transition: background-color .15s;
+}
+.tv-pager:hover { background: #eef2ff; }
+.tv-pager:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 2px; }
+.tv-day { align-self: center; margin: .75rem 0 .5rem; font-size: .7rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .05em; display: flex; align-items: center; gap: .6rem; width: 100%; }
+.tv-day::before, .tv-day::after { content: ""; flex: 1; height: 1px; background: var(--tv-line); }
+
+.tv-origin { background: #fff; border: 1px solid var(--tv-line); border-left: 3px solid var(--tv-navy); border-radius: .6rem; padding: .75rem .9rem; margin-bottom: .5rem; }
+.tv-origin-head { display: flex; align-items: center; gap: .5rem; font-size: .75rem; color: var(--tv-muted); margin-bottom: .35rem; }
+.tv-origin-head b { color: #0f172a; font-size: .8rem; }
+.tv-origin-topic { font-size: .78rem; font-weight: 600; color: var(--tv-navy); margin-bottom: .25rem; }
+.tv-origin-text { font-size: .875rem; color: #1f2937; white-space: pre-wrap; word-break: break-word; }
+
+/* Messenger style: magkakasunod na mensahe ng iisang tao = isang grupo.
+   Avatar ay nasa HULING bubble lang ng grupo (.has-next = may kasunod pa). Pangalan at oras: click sa bubble. */
+.tv-msg { display: flex; gap: .5rem; align-items: flex-end; max-width: 78%; margin-top: .6rem; }
+.tv-msg.mine { align-self: flex-end; flex-direction: row-reverse; }
+.tv-msg.cont { margin-top: .15rem; }
+.tv-msg > div { min-width: 0; display: flex; flex-direction: column; }
+.tv-msg.mine > div { align-items: flex-end; }
+.tv-msg .tk-avatar { width: 28px; height: 28px; }
+.tv-msg.show-meta .tk-avatar { margin-bottom: calc(.68rem * 1.4 + .2rem); }   /* kapantay pa rin ng bubble kapag lumabas ang oras */
+.tv-msg.has-next .tk-avatar { visibility: hidden; }
+.tv-bubble { padding: .55rem .8rem; border-radius: 1.1rem; font-size: .875rem; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+.tv-msg:not(.mine) .tv-bubble { background: #fff; border: 1px solid var(--tv-line); color: #0f172a; }
+.tv-msg.mine .tv-bubble { background: var(--tv-navy); color: #fff; }
+/* Pinagdugtong na sulok sa loob ng grupo */
+.tv-msg.mine.has-next .tv-bubble     { border-bottom-right-radius: .35rem; }
+.tv-msg.mine.cont .tv-bubble         { border-top-right-radius: .35rem; }
+.tv-msg:not(.mine).has-next .tv-bubble { border-bottom-left-radius: .35rem; }
+.tv-msg:not(.mine).cont .tv-bubble     { border-top-left-radius: .35rem; }
+.tv-msg-meta { font-size: .68rem; line-height: 1.4; color: #94a3b8; margin-top: .2rem; padding: 0 .8rem; }   /* kapantay ng text sa loob ng bubble */
+.tv-msg-meta b { color: #475569; font-weight: 600; }
+/* Pangalan ng IT sa itaas ng UNANG bubble ng grupo (Messenger style) */
+/* Nakatago ang pangalan at oras; lumalabas kapag ni-click ang bubble (.show-meta) */
+.tv-msg-name, .tv-msg-meta { display: none; }
+.tv-msg.show-meta .tv-msg-name, .tv-msg.show-meta .tv-msg-meta { display: block; animation: tv-in .15s ease-out; }
+.tv-bubble { cursor: pointer; }
+.tv-msg-name { font-size: .72rem; line-height: 1.2; font-weight: 600; color: #475569; margin-bottom: 2px; padding: 0 .8rem; }   /* kapantay ng oras at ng text ng bubble */
+/* Reply button sa dulo ng bubble (lumalabas kapag itinapat ang mouse) */
+.tv-line { display: flex; align-items: center; gap: .35rem; }
+.tv-msg.mine .tv-line { flex-direction: row-reverse; }
+.tv-stack { min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.tv-msg.mine .tv-stack { align-items: flex-end; }
+.tv-reply-btn {
+    flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #94a3b8;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; opacity: 0; transition: opacity .12s, background-color .12s;
+}
+.tv-msg:hover .tv-reply-btn, .tv-reply-btn:focus-visible { opacity: 1; }
+.tv-reply-btn:hover { background: #eef2ff; color: var(--tv-navy); }
+@media (hover: none) { .tv-reply-btn { opacity: .7; } }
+
+/* Quote ng sinagot na mensahe (nasa itaas ng bubble) */
+.tv-quote {
+    max-width: 100%; display: block; text-align: left; border: 0; cursor: pointer;
+    background: #eef2f7; color: #475569; border-radius: .8rem; padding: .35rem .7rem; margin-bottom: -.1rem;
+    font-size: .75rem; line-height: 1.35; border-left: 3px solid #94a3b8;
+}
+.tv-msg.mine .tv-quote { border-left: 0; border-right: 3px solid #93c5fd; text-align: right; }
+.tv-quote b { display: block; font-size: .68rem; color: #64748b; }
+.tv-quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tv-quote:hover { background: #e2e8f0; }
+.tv-msg.flash .tv-bubble, .tv-msg.flash .tv-att { animation: tv-flash 1.2s ease-out; }
+@keyframes tv-flash { 0%, 40% { box-shadow: 0 0 0 3px #fbbf24; } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* Bawat file ay hiwalay na item (hindi nasa loob ng text bubble) */
+.tv-att { display: block; border-radius: .9rem; overflow: hidden; border: 1px solid var(--tv-line); background: #fff; text-decoration: none; max-width: 260px; }
+.tv-att-img { padding: 0; cursor: zoom-in; }
+.tv-att-img img { display: block; max-width: 260px; max-height: 220px; width: auto; height: auto; object-fit: cover; background: #f1f5f9; }
+.tv-att-file { display: flex; align-items: center; gap: .6rem; padding: .55rem .75rem; min-width: 200px; color: #0f172a; cursor: pointer; text-align: left; }
+.tv-att-file:hover { background: #f8fafc; color: #0f172a; }
+.tv-att-file > i { font-size: 1.5rem; color: var(--fc, #64748b); }
+.tv-att-name { font-size: .8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+.tv-att-meta { font-size: .68rem; color: #94a3b8; text-transform: uppercase; }
+
+.tv-msg.is-new .tv-bubble { animation: tv-in .25s ease-out; }
+@keyframes tv-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.tv-empty { margin: auto; text-align: center; color: #94a3b8; font-size: .85rem; padding: 1.5rem; }
+.tv-empty i { display: block; font-size: 1.6rem; color: #cbd5e1; margin-bottom: .4rem; }
+
+.tv-newpill {
+    position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 3;
+    border: 0; border-radius: 999px; padding: .3rem .85rem; font-size: .75rem; font-weight: 600;
+    background: var(--tv-navy); color: #fff; box-shadow: 0 4px 12px rgba(30, 58, 138, .3);
+}
+
+/* ---------- COMPOSER ---------- */
+.tv-composer-wrap { margin: .75rem 1rem 0; border: 1px solid #cbd5e1; border-radius: .9rem; background: #fff; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+.tv-composer-wrap:focus-within { border-color: #93c5fd; box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .1); }
+.tv-composer-wrap.is-over { border-color: var(--tv-navy); border-style: dashed; background: #f5f8ff; }
+.tv-composer { display: flex; align-items: center; gap: .35rem; padding: .4rem; cursor: text; }
+.tv-composer button { cursor: pointer; }
+.tv-icon-btn {
+    flex: none; width: 32px; height: 32px; border: 0; border-radius: .55rem; background: transparent; color: #64748b;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .9rem;
+}
+.tv-icon-btn:hover { background: #eef2ff; color: var(--tv-navy); }
+.tv-icon-btn:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 1px; }
+
+/* Sinasagot na mensahe (nasa itaas ng input) */
+.tv-replybar { display: flex; align-items: center; gap: .6rem; padding: .5rem .5rem .5rem .85rem; background: #f8fafc; border-bottom: 1px solid var(--tv-line); }
+.tv-replybar > i { color: var(--tv-navy); font-size: .8rem; }
+.tv-replybar-name { font-size: .72rem; color: var(--tv-muted); }
+.tv-replybar-name b { color: var(--tv-navy); }
+.tv-replybar-text { font-size: .8rem; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Tray ng mga file bago i-send: pahalang na scroll */
+.tv-tray { list-style: none; margin: 0; padding: .6rem .6rem .4rem; display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x proximity; border-bottom: 1px solid var(--tv-line); background: #fbfcfe; }
+.tv-tray::-webkit-scrollbar { height: 6px; }
+.tv-tray::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+.tv-chip {
+    position: relative; flex: none; width: 132px; scroll-snap-align: start;
+    background: #fff; border: 1px solid var(--tv-line); border-radius: .6rem; overflow: hidden;
+}
+.tv-chip-thumb { height: 76px; display: flex; align-items: center; justify-content: center; background: #f1f5f9; }
+.tv-chip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tv-chip-thumb i { font-size: 1.7rem; color: var(--fc, #64748b); }
+.tv-chip-info { padding: .35rem .5rem .4rem; }
+.tv-chip-name { font-size: .72rem; font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-chip-meta { font-size: .65rem; color: #94a3b8; text-transform: uppercase; }
+.tv-chip-x {
+    position: absolute; top: .3rem; right: .3rem; width: 22px; height: 22px; border: 0; border-radius: 50%;
+    background: rgba(15, 23, 42, .65); color: #fff; font-size: .65rem; display: flex; align-items: center; justify-content: center;
+}
+.tv-chip-x:hover { background: #dc2626; }
+.tv-fc-pdf { --fc: #dc2626; } .tv-fc-word { --fc: #2563eb; } .tv-fc-excel { --fc: #16a34a; }
+.tv-fc-powerpoint { --fc: #ea580c; } .tv-fc-zip { --fc: #7c3aed; }
+.tv-composer textarea {
+    flex: 1; display: block; box-sizing: border-box; border: 0; outline: 0; resize: none; background: transparent;
+    font-size: .875rem; line-height: 20px; padding: 8px 0; height: 36px; min-height: 36px; max-height: 140px;
+    overflow-y: hidden;                                   /* walang scroll arrows hanggang umabot sa max */
+    -webkit-appearance: none; appearance: none; box-shadow: none; margin: 0; cursor: text;
+}
+.tv-composer textarea.is-max { overflow-y: auto; }
+.tv-composer textarea::placeholder { color: #94a3b8; }
+.tv-send { flex: none; width: 36px; height: 36px; border: 0; border-radius: .65rem; background: var(--tv-navy); color: #fff; font-size: .85rem; }
+.tv-send:disabled { background: #cbd5e1; }
+.tv-send:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 2px; }
+.tv-composer-hint { font-size: .68rem; color: #94a3b8; padding: .3rem 1rem .75rem; }
+.tv-closed { margin: .75rem 1rem; padding: .6rem .8rem; border-radius: .6rem; background: #f1f5f9; color: #475569; font-size: .8rem; }
+
+/* ---------- ACTIVITY TIMELINE ---------- */
+.tv-timeline { list-style: none; margin: 0; padding: 1rem 1.25rem; overflow-y: auto; flex: 1; }
+.tv-ev { position: relative; display: flex; gap: .75rem; padding-bottom: 1rem; }
+.tv-ev:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--tv-line); }
+.tv-ev-icon {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: .72rem; background: var(--tone-bg, #eef2ff); color: var(--tone-fg, var(--tv-navy)); position: relative; z-index: 1;
+}
+.tv-ev-body { min-width: 0; font-size: .8125rem; color: #334155; padding-top: .2rem; }
+.tv-ev-body b { color: #0f172a; font-weight: 600; }
+.tv-ev-when { font-size: .7rem; color: #94a3b8; margin-top: .1rem; }
+.tv-ev-note { margin-top: .4rem; padding: .5rem .7rem; background: #f8fafc; border: 1px solid var(--tv-line); border-radius: .5rem; white-space: pre-wrap; word-break: break-word; }
+.tv-from { text-decoration: line-through; color: #94a3b8; }
+
+/* ---------- SIDEBAR CARDS ---------- */
+.tv-card, .tv-rate, .tv-rated { background: #fff; border: 1px solid var(--tv-line); border-radius: .75rem; padding: .85rem 1rem; }
+.tv-card-title { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--tv-muted); margin-bottom: .6rem; display: flex; align-items: center; gap: .4rem; }
+.tv-dl { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: .55rem; column-gap: .5rem; font-size: .8125rem; }
+.tv-dl dt { color: var(--tv-muted); font-weight: 500; }
+.tv-dl dd { margin: 0; color: #0f172a; font-weight: 500; word-break: break-word; }
+.tv-dl .tk-who, .tv-dl .tk-cat, .tv-dl .tk-prio { white-space: normal; }
+
+.tv-files { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.tv-file { display: flex; align-items: center; gap: .5rem; padding: .4rem .5rem; border: 1px solid var(--tv-line); border-radius: .5rem; font-size: .8rem; }
+.tv-file > i { color: var(--tv-navy); width: 1rem; text-align: center; }
+.tv-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0; text-align: left; color: #0f172a; font-weight: 500; }
+.tv-file-name:hover { color: var(--tv-navy); text-decoration: underline; }
+.tv-file a { color: #94a3b8; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: .35rem; }
+.tv-file a:hover { background: #eef2ff; color: var(--tv-navy); }
+.tv-none { font-size: .8rem; color: #94a3b8; }
+
+/* ---------- RATING ---------- */
+.tv-rate { border-color: #fde68a; background: #fffbeb; text-align: center; }
+.tv-rate-title { font-weight: 600; font-size: .9rem; color: #0f172a; }
+.tv-stars { display: flex; justify-content: center; gap: .2rem; margin: .4rem 0 .2rem; }
+.tv-star { border: 0; background: transparent; font-size: 1.45rem; color: #e2e8f0; padding: 0 .1rem; transition: color .1s, transform .1s; }
+.tv-star.on { color: #f59e0b; }
+.tv-star:hover { transform: scale(1.12); }
+.tv-star:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 2px; border-radius: .25rem; }
+.tv-rate-label { font-size: .75rem; color: #92400e; min-height: 1.1em; }
+.tv-rated { text-align: center; font-size: .8rem; color: var(--tv-muted); }
+.tv-rated .tk-stars { font-size: 1rem; display: block; margin-bottom: .2rem; }
+
+/* ---------- ATTACHMENT VIEWER (nasa loob ng pop-up) ---------- */
+.tv-viewer { position: absolute; inset: 0; z-index: 10; background: rgba(15, 23, 42, .92); display: flex; flex-direction: column; }
+.tv-viewer-bar { display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; color: #fff; font-size: .875rem; font-weight: 500; }
+.tv-viewer-bar span { flex: 1; min-width: 0; }
+.tv-viewer-btn { border: 0; background: rgba(255,255,255,.12); color: #fff; width: 34px; height: 34px; border-radius: .5rem; display: inline-flex; align-items: center; justify-content: center; }
+.tv-viewer-btn:hover { background: rgba(255,255,255,.22); color: #fff; }
+.tv-viewer-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 1rem 1rem; }
+.tv-viewer-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: .4rem; }
+.tv-viewer-body iframe { width: 100%; height: 100%; border: 0; border-radius: .4rem; background: #fff; }
+
+/* ---------- LOADING ---------- */
+.tv-skel { height: .8rem; border-radius: 999px; background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 50%, #eef2f7 75%); background-size: 200% 100%; animation: tv-shim 1.2s infinite; margin: .5rem 0; }
+@keyframes tv-shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 991.98px) {
+    .tv-body { grid-template-columns: 1fr; height: auto; }
+    .tv-main { height: 70vh; border-right: 0; border-bottom: 1px solid var(--tv-line); }
+    .tv-side { overflow: visible; }
+    .tv-msg { max-width: 90%; }
+    .tv-att-img img, .tv-att { max-width: 200px; }
+}
+
+/* ============================================================================
+   SEARCH + PINNED MESSAGES (parang Messenger / Discord)
+   ============================================================================ */
+.tv-tools { margin-left: auto; display: flex; align-items: center; gap: .15rem; }
+.tv-tools + .tv-live { margin-left: .6rem; }
+.tv-tool {
+    position: relative; width: 32px; height: 32px; border: 0; border-radius: .55rem; background: transparent;
+    color: #64748b; display: inline-flex; align-items: center; justify-content: center; font-size: .85rem;
+}
+.tv-tool:hover, .tv-tool.active, .tv-tool[aria-expanded="true"] { background: #eef2ff; color: var(--tv-navy); }
+.tv-tool:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 1px; }
+.tv-tool-count {
+    position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+    background: var(--tv-navy); color: #fff; font-size: .6rem; font-weight: 700; line-height: 16px; text-align: center;
+}
+
+/* Dropdown ng pinned */
+.tv-pins { width: 360px; max-width: 92vw; padding: 0; border-radius: .8rem; overflow: hidden; border: 1px solid var(--tv-line); }
+.tv-pins-head { padding: .65rem .9rem; font-size: .8rem; font-weight: 700; color: #0f172a; border-bottom: 1px solid var(--tv-line); background: #f8fafc; }
+.tv-pins-head i { color: var(--tv-navy); margin-right: .35rem; }
+.tv-pins-list { max-height: 360px; overflow-y: auto; }
+.tv-pin {
+    position: relative; display: flex; gap: .6rem; width: 100%; padding: .65rem .9rem; border: 0; background: #fff;
+    text-align: left; border-bottom: 1px solid #f1f5f9; cursor: pointer;
+}
+.tv-pin:hover { background: #f5f8ff; }
+.tv-pin .tk-avatar { width: 32px; height: 32px; flex: none; }
+.tv-pin-body { min-width: 0; flex: 1; }
+.tv-pin-meta { font-size: .72rem; color: #94a3b8; }
+.tv-pin-meta b { color: #0f172a; font-size: .8rem; margin-right: .25rem; }
+.tv-pin-text {
+    margin-top: .2rem; font-size: .8125rem; color: #334155; background: #f1f5f9; border-radius: .7rem; padding: .35rem .6rem;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; word-break: break-word;
+}
+.tv-pin-files { margin-top: .25rem; font-size: .72rem; color: #64748b; }
+.tv-pin-x {
+    position: absolute; top: .5rem; right: .5rem; width: 24px; height: 24px; border: 0; border-radius: 50%;
+    background: transparent; color: #94a3b8; font-size: .7rem; opacity: 0; transition: opacity .12s;
+}
+.tv-pin:hover .tv-pin-x, .tv-pin-x:focus-visible { opacity: 1; }
+.tv-pin-x:hover { background: #fee2e2; color: #dc2626; }
+.tv-pins-empty { padding: 1.5rem 1rem; text-align: center; font-size: .8125rem; color: #94a3b8; }
+.tv-pins-empty i { display: block; font-size: 1.4rem; color: #cbd5e1; margin-bottom: .4rem; }
+
+/* Marka sa bubble na naka-pin + pin button sa hover */
+.tv-pinned-tag { display: none; font-size: .66rem; font-weight: 600; color: #b45309; margin: 0 .8rem .15rem; }
+.tv-msg.is-pinned .tv-pinned-tag { display: block; }
+.tv-msg.mine .tv-pinned-tag { text-align: right; }
+.tv-msg.is-pinned .tv-bubble { box-shadow: 0 0 0 2px #fde68a; }
+.tv-acts { display: flex; align-items: center; gap: .1rem; }
+.tv-msg.mine .tv-acts { flex-direction: row-reverse; }
+.tv-pin-btn.on { color: #d97706; opacity: 1; }
+
+/* Search box */
+.tv-searchbar {
+    display: flex; align-items: stretch; gap: .5rem; padding: 0 .4rem 0 .75rem; margin: .6rem 1rem 0; cursor: text;
+    border: 1px solid #c7d2fe; border-radius: .7rem; background: #fff; box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .06);
+}
+.tv-searchbar > i { color: #94a3b8; font-size: .8rem; align-self: center; }
+/* Buong taas ng box ang input: kahit saan i-click ay doon ang cursor */
+.tv-searchbar input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; box-shadow: none;
+    font-size: .875rem; line-height: 20px; padding: .55rem 0; margin: 0; height: auto;
+    -webkit-appearance: none; appearance: none; cursor: text;
+}
+.tv-searchbar input::-webkit-search-cancel-button { display: none; }
+.tv-searchbar input::placeholder { color: #94a3b8; }
+.tv-searchbar:focus-within { border-color: #93c5fd; box-shadow: 0 0 0 .2rem rgba(30, 58, 138, .12); }
+.tv-searchbar .tv-icon-btn { align-self: center; }
+.tv-search-count { font-size: .72rem; color: #64748b; white-space: nowrap; align-self: center; }
+
+/* Resulta ng search (pumapalit sa thread) */
+.tv-results { flex: 1; overflow-y: auto; padding: .75rem 1rem 1rem; background: #fafbfd; }
+.tv-results-head { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #64748b; margin: .25rem .25rem .5rem; }
+.tv-result {
+    display: flex; gap: .6rem; width: 100%; text-align: left; border: 1px solid var(--tv-line); background: #fff;
+    border-radius: .75rem; padding: .6rem .75rem; margin-bottom: .45rem; cursor: pointer; transition: border-color .12s, box-shadow .12s;
+}
+.tv-result:hover { border-color: #c7d2fe; box-shadow: 0 2px 8px rgba(30, 58, 138, .08); }
+.tv-result .tk-avatar { width: 32px; height: 32px; flex: none; }
+.tv-result-body { min-width: 0; flex: 1; }
+.tv-result-meta { font-size: .72rem; color: #94a3b8; display: flex; align-items: center; gap: .35rem; }
+.tv-result-meta b { color: #0f172a; font-size: .8rem; }
+.tv-result-meta .fa-thumbtack { color: #d97706; }
+.tv-result-text { margin-top: .25rem; font-size: .85rem; color: #1f2937; white-space: pre-wrap; word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tv-result-files { margin-top: .3rem; display: flex; flex-wrap: wrap; gap: .3rem; }
+.tv-result-file { font-size: .72rem; color: #334155; background: #f1f5f9; border-radius: .4rem; padding: .1rem .45rem; }
+.tv-results mark, .tv-pins mark { background: #fde68a; color: inherit; padding: 0 .1rem; border-radius: .2rem; }
+
+/*
+ * ============================================================================
+ *  PIN NOTICE SA THREAD (parang Discord)
+ * ============================================================================
+ *  ANO ITO : Linya sa gitna ng conversation: "<Name> pinned a message to this
+ *            conversation. See all pinned messages." Nakikita ng user at admin.
+ *  GAMIT   : ticket_chat.js -> noticeHtml()  (ticket_messages.kind = 'pin')
+ * ============================================================================
+ */
+.tv-sys {
+    display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap;
+    align-self: center; margin: .6rem auto; padding: .35rem .8rem; max-width: 92%; width: fit-content;
+    font-size: .76rem; color: #64748b; text-align: center;
+    background: transparent; border: 0; outline: 0;
+}
+.tv-sys-ico {
+    flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    background: #fef3c7; color: #d97706; font-size: .62rem;
+}
+.tv-sys-text b { color: #0f172a; font-weight: 600; }
+.tv-sys-link {
+    border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--tv-navy, #1E3A8A); cursor: pointer;
+}
+.tv-sys-link:hover { text-decoration: underline; }
+.tv-sys-link:focus-visible { outline: 2px solid var(--tv-navy, #1E3A8A); outline-offset: 2px; border-radius: .2rem; }
+.tv-sys-time { font-size: .68rem; color: #94a3b8; }
