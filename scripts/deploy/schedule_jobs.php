@@ -65,15 +65,19 @@ function job_schedule(array $p): array
         $pf = DeployJob::step('Check the release', static fn() => release_preflight(true));
         if ($pf['block']) throw new DeployFail(implode(' ', $pf['block']));
         if (($p['sha'] ?? '') !== $pf['sha']) throw new DeployFail('GitHub has a newer commit than the one you reviewed. Check the release again.');
+        $ver = trim((string) ($p['version'] ?? ''));
+        release_check_version($ver, $pf['sha'], tags_remote());
         if ($pf['warn'] && empty($p['ack'])) throw new DeployFail('Confirm the warnings first.');
         $s['kind']   = $mode === '' ? 'release' : 'release_switch';
         $s['mode']   = $mode;
         $s['sha']    = substr($pf['sha'], 0, 7);
-        $s['params'] = ['sha' => $pf['sha'], 'ack' => !empty($p['ack']) ? '1' : '', 'copy_content' => !empty($p['copy_content']) ? '1' : ''];
+        $s['version'] = $ver;
+        $s['params'] = ['sha' => $pf['sha'], 'version' => $ver, 'ack' => !empty($p['ack']) ? '1' : '', 'copy_content' => !empty($p['copy_content']) ? '1' : ''];
     } else {
         if ((int) slot_state()['ready'] !== $n || (int) ($p['slot'] ?? 0) !== $n) throw new DeployFail("Production $n is not ready. Release to it first.");
         $s['kind'] = 'switch'; $s['mode'] = $mode;
         $s['sha']  = substr(slot_info($n)['sha'], 0, 7);
+        $s['version'] = slot_info($n)['version'];
         $s['params'] = ['sha' => slot_info($n)['sha']];
     }
     DeployJob::step('Save the schedule', static function () use ($s) { sched_set($s); return sched_text($s['run_at']); });

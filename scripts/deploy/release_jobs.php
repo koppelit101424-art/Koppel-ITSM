@@ -84,6 +84,8 @@ function slots_status(): array
     if (!slot_ready()) return ['setup' => false, 'cmd' => 'sudo bash ' . dp_root() . '/scripts/deploy/slots_setup.sh'];
     $a = slot_active(); $st = slot_state();
     $o = ['setup' => true, 'active' => $a, 'target' => 3 - $a, 'ready' => (int) $st['ready'], 'rollback' => (int) $st['rollback'], 'switched_at' => (int) $st['switched_at'], 'slots' => []];
+    $li = slot_info($a);
+    $o['tag_missing'] = $li['sha'] !== '' && $li['version'] !== '' && ($st['tagged'] ?? '') !== $li['version'] . ':' . $li['sha'] ? $li['version'] : '';
     foreach ([1, 2] as $n) {
         $i = slot_info($n);
         $drain = $n !== $a && file_exists(slot_flag("drain$n"));
@@ -108,6 +110,92 @@ function slot_health(int $n, bool $preview): string
         }
         return implode(' and ', $seen) . ' login pages open';
     } finally { if ($preview) slot_set_flag("preview-$t", false); }
+}
+
+/* ---------------------------------------------------------------------------
+ *  VERSION TAG: bawat version ay may sariling Git tag (hal. v2.00, v2.01)
+ * ------------------------------------------------------------------------- */
+const TAG_RE = '/^v\d{1,3}\.\d{1,3}$/';
+/* [tag => commit] sa GitHub (annotated: ang commit na itinuturo) */
+function tags_remote(): array
+{
+    for ($i = 1; ; $i++) {
+        try { $t = dp_git(['ls-remote', '--tags', dp_conf('remote')], ['timeout' => 45]); break; }
+        catch (Throwable $e) { if ($i >= 3) throw new DeployFail('The version tags on GitHub could not be read. Try again.'); sleep(2); }
+    }
+    $o = [];
+    foreach (explode("\n", trim($t)) as $l) if (preg_match('~^([0-9a-f]{40})\s+refs/tags/(.+?)(\^\{\})?$~', $l, $m) && (isset($m[3]) || !isset($o[$m[2]]))) $o[$m[2]] = $m[1];
+    return $o;
+}
+/* Version sa change log ng commit na ito */
+function release_log_version(string $sha): string
+{
+    $v = '';
+    foreach (explode("\n", dp_git(['ls-tree', '--name-only', $sha, 'ITSM/shared/changelogs/'])) as $f) if (preg_match('~changelog-(v[\d.]+)\.txt$~', $f, $m) && version_compare(ltrim($m[1], 'v'), ltrim($v ?: 'v0', 'v'), '>')) $v = $m[1];
+    return $v;
+}
+/* Susunod na version kapag nagamit na: v2.00 -> v2.01 */
+function release_next_version(string $v, array $tags, string $sha): string
+{
+    if (!preg_match('/^v(\d+)\.(\d+)$/', $v, $m)) { $v = 'v1.00'; $m = [$v, '1', '00']; }
+    for ($maj = (int) $m[1], $min = (int) $m[2], $w = strlen($m[2]); isset($tags[$v]) && $tags[$v] !== $sha && $min < 999; ) $v = 'v' . $maj . '.' . str_pad((string) ++$min, max(2, $w), '0', STR_PAD_LEFT);
+    return $v;
+}
+function release_check_version(string $v, string $sha, array $tags): void
+{
+    if (!preg_match(TAG_RE, $v)) throw new DeployFail('Enter a version like v2.01.');
+    if (isset($tags[$v]) && $tags[$v] !== $sha) throw new DeployFail("$v is already used by an earlier release. Use a new version, for example " . release_next_version($v, $tags, $sha) . '.');
+    // dating anyo (v2.0 at v2.00 ay iisa)
+    foreach ($tags as $t => $c) if ($t !== $v && $c !== $sha && preg_match(TAG_RE, $t) && version_compare(ltrim($t, 'v'), ltrim($v, 'v'), '==')) throw new DeployFail("$v is the same version as $t, which is already used.");
+}
+/* Tag na nasa commit na ito ('' kung wala) */
+function release_tag_at(string $sha, array $tags): string
+{
+    $v = '';
+    foreach ($tags as $t => $c) if ($c === $sha && preg_match(TAG_RE, (string) $t) && version_compare(ltrim($t, 'v'), ltrim($v ?: 'v0', 'v'), '>')) $v = (string) $t;
+    return $v;
+}
+/* Gawin ang tag sa GitHub. Hindi inililipat o binubura ang dating tag. */
+function tag_create(string $v, string $sha, string $notes, array $tags): string
+{
+    release_check_version($v, $sha, $tags);
+    if (isset($tags[$v])) return "$v already exists";
+    $had = release_tag_at($sha, $tags);
+    if ($had !== '') throw new DeployFail("This commit is already tagged $had.");
+    if (DeployAuth::$token === '') throw new DeployFail('Not signed in to GitHub.');
+    $o = ga_repo('POST', '/git/tags', ['tag' => $v, 'message' => "Koppel ITSM $v" . ($notes !== '' ? "\n\n$notes" : ''), 'object' => $sha, 'type' => 'commit']);
+    ga_repo('POST', '/git/refs', ['ref' => "refs/tags/$v", 'sha' => $o['sha']]);
+    return $v;
+}
+function tag_notes(array $p): string
+{
+    $t = git_text($p, 'notes', 2000);
+    if (git_secret_lines('+' . str_replace("\n", "\n+", $t))) throw new DeployFail('The version notes look like they contain a password or token. Remove it.');
+    return preg_replace('/@(?=[A-Za-z0-9_-])/', "@\u{200B}", $t);
+}
+/* Pagka-live: siguraduhing may tag ang version (karaniwan, mayroon na mula sa merge) */
+function release_tag(int $n): string
+{
+    $i = slot_info($n);
+    if ($i['sha'] === '' || !preg_match(TAG_RE, (string) $i['version'])) return 'No version to tag';
+    $title = '';
+    if (preg_match('/^title:\s*(.+)$/mi', (string) @file_get_contents(slot_dir($n) . "/ITSM/shared/changelogs/changelog-{$i['version']}.txt"), $m)) $title = trim($m[1]);
+    $r = tag_create($i['version'], $i['sha'], $title, tags_remote());
+    slot_state(['tagged' => $i['version'] . ':' . $i['sha']]);
+    return $r;
+}
+/* Lagyan ng tag ang main (kapag na-merge nang walang tag, o pumalya ang tag) */
+function job_tag(array $p): array
+{
+    $v = trim((string) ($p['version'] ?? ''));
+    $r = DeployJob::step('Create the version tag', static function () use ($v, $p) {
+        $notes = tag_notes($p);
+        dp_git(['fetch', '--quiet', '--prune', dp_conf('remote')], ['timeout' => 60, 'fail' => 'GitHub could not be reached.']);
+        $sha = trim(dp_git(['rev-parse', git_ref()]));
+        if (($p['sha'] ?? '') !== $sha) throw new DeployFail('GitHub has a newer commit. Refresh and try again.');
+        return tag_create($v, $sha, $notes, tags_remote());
+    });
+    return ['message' => "Version tag: $r."];
 }
 
 function release_preflight(bool $fetch): array
@@ -140,6 +228,15 @@ function release_preflight(bool $fetch): array
     if ($s['files']) $o['warn'][] = count($s['files']) . ' changed files on staging are not committed, so they are not in this release.';
     $d = dp_schema_diff(dp_schema(dp_db('staging'), dp_db_conf('staging')['db']), dp_schema(dp_db('prod'), dp_db_conf('prod')['db']));
     foreach ($d['review'] as $r) $o['block'][] = "Database: $r";
+    $tags = tags_remote();
+    $lv = release_log_version($sha);
+    $o['log_version'] = $lv;
+    $at = release_tag_at($sha, $tags);                                                   // tag mula sa merge
+    $o['tag'] = $at;
+    $o['version'] = $at !== '' ? $at : release_next_version($lv, $tags, $sha);
+    $o['tags'] = array_keys($tags);
+    if ($lv !== '' && $o['version'] !== $lv) $o['warn'][] = "The newest change log is $lv, but this release is {$o['version']}. Add changelog-{$o['version']}.txt, so users see the right version in the app.";
+    if ($at !== '') $o['ok'][] = "Tagged $at on GitHub"; else $o['warn'][] = 'The code on main has no version tag yet. It is created when this goes live.';
     $o['content'] = array_values(array_intersect(RELEASE_CONTENT, $d['create']));
     $o['db'] = ['create' => $d['create'], 'changes' => array_column($d['sql'], 2)];
     if (!$d['review']) $o['ok'][] = 'Database changes only add (' . count($d['create']) . ' tables, ' . count($d['sql']) . ' columns and indexes)';
@@ -156,6 +253,14 @@ function job_release(array $p): array
     if (($p['sha'] ?? '') !== $pf['sha']) throw new DeployFail('GitHub has a newer commit than the one you reviewed. Check the release again.');
     if ($pf['warn'] && empty($p['ack'])) throw new DeployFail('Confirm the warnings first.');
     $n = $pf['slot']; $dir = slot_dir($n); $sha = $pf['sha'];
+    $ver = trim((string) ($p['version'] ?? ''));
+    DeployJob::step('Check the version', static function () use ($ver, $sha) {
+        $t = tags_remote();
+        release_check_version($ver, $sha, $t);
+        $at = release_tag_at($sha, $t);
+        if ($at !== '' && $at !== $ver) throw new DeployFail("This code is tagged $at on GitHub. Release it as $at.");
+        return $ver;
+    });
     if (slot_active() === $n) throw new DeployFail("Production $n is live.");
     $build = sys_get_temp_dir() . '/dpbuild' . bin2hex(random_bytes(5));
     mkdir($build, 0755);
@@ -182,7 +287,7 @@ function job_release(array $p): array
             return "$c files";
         });
         $bak = DeployJob::step('Back up the production database', static fn() => basename(dp_backup('prod')));
-        DeployJob::step("Copy the code to Production $n", static function () use ($build, $dir, $sha, $pf, $p) {
+        DeployJob::step("Copy the code to Production $n", static function () use ($build, $dir, $sha, $pf, $p, $ver) {
             $man = [];
             foreach (explode("\n", trim(dp_run(['find', '.', '-type', 'f', '(', '-name', '*.php', '-o', '-name', '*.js', '-o', '-name', '*.css', '-o', '-name', '.htaccess', ')'], ['cwd' => $build])[0])) as $f) $man[substr($f, 2)] = sha1_file("$build/$f");
             $a = ['rsync', '-rlpt', '--delete', '--chmod=D755,Fu=rwX,Fgo=rX', '--exclude=/.git', '--exclude=/release.json', '--exclude=/release.manifest'];
@@ -193,9 +298,7 @@ function job_release(array $p): array
             foreach (glob("$dir/scripts/*.sh") ?: [] as $f) chmod($f, 0755);
             if (!is_file("$dir/.realtime/config.php")) dp_run(['bash', "$dir/scripts/realtime_hub.sh", 'init', '8791'], ['cwd' => $dir, 'ok' => [0, 1]]);
             file_put_contents("$dir/release.manifest", json_encode($man));
-            $v = '';
-            foreach (glob("$dir/ITSM/shared/changelogs/changelog-v*.txt") ?: [] as $f) if (preg_match('/changelog-(v[\d.]+)\.txt$/', $f, $m) && version_compare(ltrim($m[1], 'v'), ltrim($v ?: 'v0', 'v'), '>')) $v = $m[1];
-            file_put_contents("$dir/release.json", json_encode(['sha' => $sha, 'subject' => $pf['subject'], 'version' => $v, 'at' => time(), 'by' => (string) ($p['_by_name'] ?? '')], JSON_UNESCAPED_UNICODE));
+            file_put_contents("$dir/release.json", json_encode(['sha' => $sha, 'subject' => $pf['subject'], 'version' => $ver, 'at' => time(), 'by' => (string) ($p['_by_name'] ?? '')], JSON_UNESCAPED_UNICODE));
             chmod("$dir/release.json", 0644); chmod("$dir/release.manifest", 0644);
         });
         DeployJob::step('Add the database changes', static function () use ($dir, $p) {
@@ -248,7 +351,10 @@ function job_switch(array $p): array
         DeployJob::step("Go back to Production $a", static function () use ($a, $n) { slot_set_flag('active2', $a === 2); slot_set_flag("drain$a", false); slot_state(['ready' => $n, 'rollback' => 0]); });
         throw new DeployFail($e->getMessage() . " Production $a is live again.");
     }
-    return ['message' => $gradual ? "Production $n is live for new logins. People already logged in stay on Production $a until they log in again." : "Production $n is live for everyone. They need to log in again."];
+    $note = '';
+    try { $t = DeployJob::step('Create the version tag', static fn() => release_tag($n)); $note = " Version tag: $t."; $i = slot_info($n); slot_state(['tagged' => $i['version'] . ':' . $i['sha']]); }
+    catch (Throwable $e) { $note = ' The site is live, but the version tag was not created. Use Add version tag.'; }
+    return ['message' => $gradual ? "Production $n is live for new logins. People already logged in stay on Production $a until they log in again.$note" : "Production $n is live for everyone. They need to log in again.$note"];
 }
 function job_transfer(array $p): array
 {
