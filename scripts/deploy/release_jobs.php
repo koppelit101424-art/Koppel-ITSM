@@ -27,7 +27,7 @@ const RELEASE_CONTENT = ['kb_article_tb', 'about_contributor_tb', 'purch_lmr_pre
 /* Control Panel: sa staging lang. Tinatanggal sa code bago ilagay sa production
    (naiiwan: slot.php para sa login / banner, schema_boot.php para sa migration) */
 const STAGING_ONLY = ['ITSM/admin/deploy', 'ITSM/shared/deploy/page.php', 'ITSM/shared/deploy/api.php', 'ITSM/shared/deploy/lib.php', 'ITSM/assets/js/deploy.js', 'ITSM/assets/css/deploy.css',
-    'scripts/deploy/worker.php', 'scripts/deploy/worker.sh', 'scripts/deploy/slots_setup.sh', 'scripts/deploy/lib.php', 'scripts/deploy/git_jobs.php', 'scripts/deploy/db_jobs.php', 'scripts/deploy/release_jobs.php', 'scripts/deploy/schedule_jobs.php', 'scripts/git', '.vscode'];
+    'scripts/deploy/worker.php', 'scripts/deploy/worker.sh', 'scripts/deploy/slots_setup.sh', 'scripts/deploy/lib.php', 'scripts/deploy/git_jobs.php', 'scripts/deploy/db_jobs.php', 'scripts/deploy/release_jobs.php', 'scripts/deploy/schedule_jobs.php', 'scripts/deploy/github_jobs.php', 'scripts/git', '.vscode'];
 const SLOT_DATA = ['ITSM/uploads', 'ITSM/user/uploads', 'ITSM/admin/inventory/qrcodes', '.realtime'];
 
 function slot_flag(string $f): string { return dp_conf('slots_dir') . "/$f"; }

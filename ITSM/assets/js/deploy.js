@@ -22,7 +22,7 @@
     let skew = 0;
     const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
     const NAMES = { commit: 'Commit and push', push: 'Push again', sync: 'Get latest from GitHub', merge: 'Merge pull request', db_copy: 'Copy production to staging', release: 'Release', switch: 'Switch production', transfer: 'Finish transfer', rollback: 'Roll back', schedule: 'Schedule', unschedule: 'Cancel schedule', scheduled: 'Scheduled release', refresh: 'Refresh', preflight: 'Check the release' };
-    let allHist = false, S = {}, W = {}, J = [], dirty = new Set(), alive = true;
+    let G = {}, allHist = false, S = {}, W = {}, J = [], dirty = new Set(), alive = true;
     if (window.itsmNav && itsmNav.onLeave) itsmNav.onLeave(() => { alive = false; });
 
     /* ---------- AJAX ---------- */
@@ -49,7 +49,7 @@
 
     /* ---------- ESTADO ---------- */
     async function load(silent) {
-        try { const r = await api({ do: 'state' }); S = r.status || {}; if (S.now) skew = S.now * 1000 - Date.now(); W = r.worker || {}; J = r.jobs || []; draw(); } catch (e) { if (!silent) toast(e.message, 'danger'); }
+        try { const r = await api({ do: 'state' }); S = r.status || {}; if (S.now) skew = S.now * 1000 - Date.now(); W = r.worker || {}; J = r.jobs || []; G = r.gh || {}; gate(); if (G.ok) draw(); } catch (e) { if (!silent) toast(e.message, 'danger'); }
     }
     const slot = n => (S.slots && S.slots.slots || {})[n] || {}, ready = () => W.setup && W.on, running = () => J.some(j => j.status === 'running');
     const gitOk = () => S.git && !S.git.error && S.git.files;
@@ -83,6 +83,7 @@
         /* Paalala */
         const al = [];
         if (!ready()) al.push(`<div class="dp-alert bad"><i class="bi bi-exclamation-octagon"></i><div><b>The worker is off.</b> Buttons will not work until it is on. On the server, run this once as administrator:<br><code>${esc(D.cmd)}</code></div></div>`);
+        if (G.private === false) al.push('<div class="dp-alert"><i class="bi bi-globe"></i><div><b>The repository is public.</b> Anyone can read the code and the pull requests. The owner can change it in GitHub: Settings, General, Change visibility.</div></div>');
         if (S.schedule) al.push(`<div class="dp-alert info"><i class="bi bi-calendar-check"></i><div><b>Scheduled: ${esc(schedLabel(S.schedule))}</b> <span class="dp-sha">${esc(S.schedule.sha)}</span><br>${esc(whenY(S.schedule.run_at))} Manila time, in ${left(S.schedule.run_at - now() / 1000)}. Set by ${esc(S.schedule.by_name)}.</div>${btn('unschedule', 'Cancel schedule', 'btn-outline-danger', !ready() || !D.can.release ? 'Not available now.' : '')}</div>`);
         if (g.busy) al.push(`<div class="dp-alert bad"><i class="bi bi-exclamation-octagon"></i><div>A ${esc(g.busy)} is not finished in the staging folder.</div></div>`);
         if ((g.behind || []).length) al.push(`<div class="dp-alert${(g.conflicts || []).length ? ' bad' : ''}"><i class="bi bi-cloud-arrow-down"></i><div><details><summary>GitHub has ${plural(g.behind.length, 'commit')} that staging does not have${(g.conflicts || []).length ? ', with conflicts in ' + plural(g.conflicts.length, 'file') : ''}.</summary><ul>${g.behind.map(c => `<li><span class="dp-sha">${esc(c.sha)}</span> ${esc(c.subject)} <small>(${esc(c.who)}, ${when(c.at)})</small></li>`).join('')}</ul>${(g.conflicts || []).length ? `<div class="mt-2"><b>Conflicts to fix in the editor:</b><ul>${g.conflicts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>` : ''}</details></div>${(g.conflicts || []).length ? '' : btn('sync', 'Get latest', 'btn-outline-secondary', !ready() || running() ? 'Not available now.' : '')}</div>`);
@@ -111,7 +112,7 @@
             <li><span>Repository</span><span>${esc(S.github || '')}</span></li>
             <li><span>Changed files</span><span>${(g.files || []).length}</span></li>
             <li><span>Pull request</span><span>${pr ? `<a href="${esc(/^https:\/\//.test(pr.url) ? pr.url : '#')}" target="_blank" rel="noopener">#${pr.number} ${esc(pr.title)}</a>` : S.pr && S.pr.error ? 'Not available' : 'None open'}</span></li>
-            ${pr ? `<li><span>Can be merged</span><span class="${(pr.mergeable === 'MERGEABLE' ? 'good' : pr.mergeable === 'CONFLICTING' ? 'bad' : '')}">${({ MERGEABLE: 'Yes', CONFLICTING: 'No, conflicts' }[pr.mergeable] || 'Checking')}</span></li>` : `<li><span>Commits to include</span><span>${(g.ahead || []).length}</span></li>`}
+            ${pr ? `<li><span>Can be merged</span><span class="${(pr.mergeable === 'MERGEABLE' ? 'good' : pr.mergeable === 'CONFLICTING' ? 'bad' : '')}">${({ MERGEABLE: 'Yes', CONFLICTING: 'No, conflicts', BLOCKED: 'Needs review on GitHub' }[pr.mergeable] || 'Checking')}</span></li>` : `<li><span>Commits to include</span><span>${(g.ahead || []).length}</span></li>`}
             <li><span>GitHub</span><span class="${g.error ? 'bad' : (g.behind || []).length ? 'warn' : 'good'}">${g.error ? 'Offline' : (g.behind || []).length ? plural(g.behind.length, 'commit') + ' behind' : 'Up to date'}</span></li></ul>
             <div class="dp-acts">${btn('commit', pr ? 'Commit to this PR' : 'Commit and push', 'btn-primary', nope || (!(g.files || []).length ? 'No changes to commit.' : ''), 'bi-git')}${(g.ahead || []).length && !(g.files || []).length && (!pr || pr.headRefOid !== g.head) ? btn('push', pr ? 'Push to this PR' : 'Create pull request', '', nope) : ''}${btn('merge', 'Review and merge', '', nope || (S.schedule ? 'A release is scheduled. Cancel it first.' : !pr ? 'No open pull request.' : pr.mergeable !== 'MERGEABLE' ? 'It cannot be merged yet.' : ''), 'bi-sign-merge-right')}</div>`;
 
@@ -134,7 +135,7 @@
 
         /* History */
         $('dpMore').classList.toggle('d-none', J.length <= 8); $('dpMore').textContent = allHist ? 'Show less' : `Show all (${J.length})`;
-        $('dpHist').innerHTML = J.length ? J.slice(0, allHist ? 30 : 8).map(j => `<tr data-job="${esc(j.id)}"><td><button type="button" class="dp-open">${esc(NAMES[j.action] || j.action)}</button></td><td><span class="dp-st ${esc(j.status)}">${({ done: 'Done', failed: 'Failed', running: 'Running' }[j.status] || 'Waiting')}</span></td><td>${esc(j.message)}</td><td>${esc(j.by_name)}</td><td class="text-nowrap">${when(j.at)}</td><td class="text-nowrap">${j.ended ? Math.max(1, j.ended - j.at) + ' s' : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="text-center text-muted py-4">No jobs yet.</td></tr>';
+        $('dpHist').innerHTML = J.length ? J.slice(0, allHist ? 30 : 8).map(j => `<tr data-job="${esc(j.id)}"><td><button type="button" class="dp-open">${esc(NAMES[j.action] || j.action)}</button></td><td><span class="dp-st ${esc(j.status)}">${({ done: 'Done', failed: 'Failed', running: 'Running' }[j.status] || 'Waiting')}</span></td><td>${esc(j.message)}</td><td>${esc(j.by_name)}${j.gh ? `<small class="d-block text-muted">${esc(j.gh)}</small>` : ''}</td><td class="text-nowrap">${when(j.at)}</td><td class="text-nowrap">${j.ended ? Math.max(1, j.ended - j.at) + ' s' : ''}</td></tr>`).join('') : '<tr><td colspan="6" class="text-center text-muted py-4">No jobs yet.</td></tr>';
     }
 
     /* ---------- TAKBO NG GAWAIN ---------- */
@@ -199,6 +200,61 @@
         catch (x) { if (x.field === 'password') bad('dpDoPass', x.message); else if (x.field === 'confirm') bad('dpDoType', x.message); else $('dpDoErr').textContent = x.message; b.disabled = false; }
     });
 
+    /* ---------- GITHUB ACCOUNT ---------- */
+    const avatar = u => /^https:\/\/avatars\.githubusercontent\.com\//.test(u || '') ? u : '';
+    function gate() {
+        $('dpMain').classList.toggle('d-none', !G.ok); $('dpLock').classList.toggle('d-none', !!G.ok); $('dpAcct').classList.toggle('d-none', !G.connected);
+        if (G.connected) {
+            const av = avatar(G.avatar);
+            $('dpAcctImg').classList.toggle('d-none', !av); if (av && $('dpAcctImg').src !== av) $('dpAcctImg').src = av;
+            $('dpAcctName').textContent = G.login;
+            $('dpAcctMenu').innerHTML = `<b>${esc(G.name || G.login)}</b><div class="small text-muted mb-2">${esc(G.login)} on GitHub</div><ul class="dp-rows mb-2"><li><span>Access</span><span class="${G.ok ? 'good' : 'bad'}">${({ admin: 'Owner or admin', write: 'Can write', read: 'Read only', none: 'No access' })[G.permission] || 'Unknown'}</span></li><li><span>Repository</span><span class="${G.private === false ? 'warn' : ''}">${G.private === false ? 'Public' : G.private ? 'Private' : 'Unknown'}</span></li><li><span>Checked</span><span>${when(G.checked)}</span></li></ul><div class="d-flex gap-2 flex-wrap"><button type="button" class="btn btn-sm btn-outline-secondary" data-dp="gh_check">Check again</button>${D.can.release ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-dp="gh_app">Setup</button>' : ''}<button type="button" class="btn btn-sm btn-outline-danger" data-dp="gh_logout">Sign out</button></div>`;
+        }
+        if (G.ok) return;
+        document.querySelectorAll('#dpCommit.show, #dpDo.show').forEach(m => bootstrap.Modal.getOrCreateInstance(m).hide());
+        const w = $('dpWorker'); w.className = 'dp-worker ' + (ready() ? 'on' : 'off'); w.lastElementChild.textContent = ready() ? 'Worker on' : 'Worker off';
+        const off = ready() ? '' : ' disabled title="The worker is off."';
+        let h;
+        if (!ready()) h = `<h5>The worker is off</h5><p>Run this once on the server as administrator, then reload this page.</p><p><code>${esc(D.cmd)}</code></p>`;
+        else if (!G.app) h = `<h5>Connect GitHub</h5><p>The Control Panel needs a GitHub account with write access to the ITSM repository. Set up GitHub once, then sign in.</p>${D.can.release ? `<button type="button" class="btn btn-primary" data-dp="gh_app"><i class="bi bi-gear me-1"></i> Set up GitHub</button>` : '<p class="text-danger">Ask an admin who can release to set it up.</p>'}`;
+        else if (G.connected) h = `<h5>No access to the repository</h5><p>${esc(G.error || 'This account cannot be used here.')}</p><p class="small text-muted">Signed in as ${esc(G.login)}.</p><div class="dp-lock-acts"><button type="button" class="btn btn-primary" data-dp="gh_check"${off}>Check again</button><button type="button" class="btn btn-outline-secondary" data-dp="gh_login"${off}>Use another account</button><button type="button" class="btn btn-outline-danger" data-dp="gh_logout"${off}>Sign out</button></div>`;
+        else h = `<h5>Sign in with GitHub to continue</h5><p>You will be sent to github.com to sign in. Pushes, pull requests and merges will be made as your account. It needs write access to the ITSM repository.</p>${G.error || G.pending_error ? `<p class="text-danger">${esc(G.error || G.pending_error)}</p>` : ''}<div class="dp-lock-acts"><button type="button" class="btn btn-dark" data-dp="gh_login"${off}><i class="bi bi-github me-1"></i> Sign in with GitHub</button>${D.can.release ? '<button type="button" class="btn btn-light" data-dp="gh_app">Setup</button>' : ''}</div>`;
+        h = `<div class="dp-lock"><span class="dp-lock-ico"><i class="bi bi-github"></i></span>${h}</div>`;
+        if ($('dpLockBody').dataset.h !== h) { $('dpLockBody').innerHTML = h; $('dpLockBody').dataset.h = h; }
+    }
+    let signing = false;
+    async function signIn() {
+        $('dpGhBody').innerHTML = '<div class="py-4"><span class="spinner-border text-primary"></span><p class="mt-3 mb-0">Contacting GitHub</p></div>';
+        signing = true; modal('dpGh').show();
+        let r;
+        try { r = await quiet('gh_login'); } catch (e) { signing = false; $('dpGhBody').innerHTML = `<p class="text-danger mb-0">${esc(e.message)}</p>`; return; }
+        if (!signing) return;
+        const uri = /^https:\/\/github\.com\//.test(r.uri) ? r.uri : 'https://github.com/login/device';
+        $('dpGhBody').innerHTML = `<p class="mb-2">Copy this code and enter it on GitHub.</p><div class="dp-code" id="dpCode">${esc(r.code)}</div><a class="btn btn-dark w-100" href="${esc(uri)}" target="_blank" rel="noopener noreferrer" id="dpGhOpen"><i class="bi bi-github me-1"></i> Copy code and open GitHub</a><p class="small text-muted mt-3 mb-0"><span class="spinner-border spinner-border-sm me-1"></span> Waiting for you to approve on GitHub. The code works until ${new Date(r.expires * 1000).toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })}.</p><p class="small text-muted mt-2 mb-0">To use a different account, sign out of github.com first or open the link in a private window. Never enter a code that someone else sent you.</p>`;
+        $('dpGhOpen').addEventListener('click', () => {
+            const c = r.code;
+            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(c).catch(() => {});
+            else { const s = getSelection(), g = document.createRange(); g.selectNodeContents($('dpCode')); s.removeAllRanges(); s.addRange(g); try { document.execCommand('copy'); } catch (_) {} }
+        });
+        while (signing && alive) {
+            await wait(2500);
+            try { const x = await api({ do: 'state' }); G = x.gh || {}; W = x.worker || {}; } catch (_) { continue; }
+            if (G.pending) continue;
+            signing = false; modal('dpGh').hide(); await load(true);
+            if (G.ok) { toast('Signed in as ' + G.login + '.', 'success'); run('refresh').then(finish).then(() => load(true)).catch(() => {}); }
+            else toast(G.pending_error || G.error || 'GitHub sign-in did not finish.', 'danger');
+        }
+    }
+    $('dpGh').addEventListener('hidden.bs.modal', () => { if (signing) { signing = false; run('gh_cancel').catch(() => {}); } });
+    $('dpAppForm').addEventListener('submit', async e => {
+        e.preventDefault(); const b = $('dpAppGo'); if (b.disabled) return;
+        $('dpAppErr').textContent = '';
+        if (!$('dpClient').value.trim() || !$('dpAppPass').value) { $('dpAppErr').textContent = 'Enter the Client ID and your ITSM password.'; return; }
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Checking';
+        try { const r = await quiet('gh_config', { client_id: $('dpClient').value.trim(), password: $('dpAppPass').value }); modal('dpApp').hide(); toast(r.message, 'success'); await load(true); }
+        catch (x) { $('dpAppErr').textContent = x.message; } finally { b.disabled = false; b.textContent = 'Check and save'; $('dpAppPass').value = ''; }
+    });
+
     /* ---------- MGA HANDLER ---------- */
     const list = (t, a) => a && a.length ? `<details class="dp-dbl mb-2"><summary>${t} (${a.length})</summary><ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
     const opt = (type, name, val, title, sub, on, off) => `<label class="dp-opt"><input type="${type}" class="form-check-input" name="${name}" value="${val}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
@@ -212,6 +268,10 @@
         if (t) { const x = v ? Date.parse(v + ':00+08:00') : NaN; t.textContent = isNaN(x) ? '' : x < now() + 120000 ? 'Choose a time at least 2 minutes from now.' : 'In ' + left((x - now()) / 1000) + '. Manila time now: ' + new Date(now()).toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }); }
     });
     const H = {
+        gh_login: () => signIn(),
+        gh_app: () => { $('dpClient').value = G.client_id || ''; $('dpAppErr').textContent = ''; $('dpAppPass').value = ''; modal('dpApp').show(); },
+        gh_check: async b => { b.disabled = true; try { const r = await quiet('gh_check'); toast(r.message, 'info'); } catch (e) { toast(e.message, 'danger'); } b.disabled = false; await load(true); },
+        gh_logout: () => itsmConfirm({ title: 'Sign out of GitHub?', message: 'You cannot use the Control Panel until you sign in again.', confirmText: 'Sign out', variant: 'warning' }).then(async ok => { if (!ok) return; try { await quiet('gh_logout'); await load(true); } catch (e) { toast(e.message, 'danger'); } }),
         unschedule: () => itsmConfirm({ title: 'Cancel the schedule?', message: schedLabel(S.schedule) + ' on ' + whenY(S.schedule.run_at) + ' will not run.', confirmText: 'Cancel schedule', variant: 'danger' }).then(async ok => { if (!ok) return; try { await watch(await run('unschedule')); } catch (e) { toast(e.message, 'danger'); } }),
         commit: () => openCommit(false), push: () => openCommit(true),
         sync: async () => { try { await watch(await run('sync')); } catch (e) { toast(e.message, 'danger'); } },
@@ -248,7 +308,7 @@
     document.querySelector('.content').addEventListener('click', e => { const b = e.target.closest('[data-dp]'); if (b && !b.disabled && H[b.dataset.dp]) H[b.dataset.dp](b); });
     $('dpRefresh').addEventListener('click', async e => {
         const b = e.currentTarget, i = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Refreshing';
-        try { if (ready()) await quiet('refresh'); await load(); } catch (x) { toast(x.message, 'danger'); } finally { b.disabled = false; b.innerHTML = i; }
+        try { if (ready() && G.ok) await quiet('refresh'); else if (ready() && G.connected) await quiet('gh_check'); await load(); } catch (x) { toast(x.message, 'danger'); } finally { b.disabled = false; b.innerHTML = i; }
     });
 
     /* ---------- COMMIT ---------- */
@@ -267,7 +327,7 @@
         $('dpFormBox').firstElementChild.classList.toggle('d-none', only); $('dpFormBox').children[1].classList.toggle('d-none', only);
         const n = $('dpPrNote'), conf = (S.git.conflicts || []).length;
         n.className = 'dp-note' + (conf ? ' warn' : '');
-        n.textContent = (pr ? `This will be added to pull request #${pr.number}.` : 'A new pull request will be created.') + ' The repository is public, so do not include names, emails or passwords.' + (conf ? ` ${plural(conf, 'file')} will conflict with GitHub, so it cannot be merged until they are fixed.` : '');
+        n.textContent = (pr ? `This will be added to pull request #${pr.number}.` : 'A new pull request will be created.') + (G.private === false ? ' The repository is public, so do not include names, emails or passwords.' : ' Do not include passwords.') + (conf ? ` ${plural(conf, 'file')} will conflict with GitHub, so it cannot be merged until they are fixed.` : '');
         if (pr && !F.elements.pr_summary.value) {
             F.elements.pr_title.value = pr.title;
             const sec = k => { const m = new RegExp('## ' + k + '\\n([\\s\\S]*?)(?=\\n## |$)').exec((pr.body || '').replace(/\r/g, '')); return m ? m[1].replace(/​/g, '').trim() : ''; };

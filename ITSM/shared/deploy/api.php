@@ -29,11 +29,20 @@ if (empty($_SESSION['deploy_csrf']) || !hash_equals($_SESSION['deploy_csrf'], (s
 $name = (string) ($_SESSION['fullname'] ?? '');
 $do = (string) ($_POST['do'] ?? '');
 
-if ($do === 'state') { session_write_close(); $out(['success' => true, 'worker' => dpw_worker(), 'status' => dpw_status(), 'jobs' => dpw_jobs()]); }
+$gh = dpw_gh($me);
+
+if ($do === 'state') {
+    session_write_close();
+    // Walang GitHub account na may access: walang ibang ipinapakita
+    $out(['success' => true, 'worker' => dpw_worker(), 'gh' => $gh] + ($gh['ok'] ? ['status' => dpw_status($me), 'jobs' => dpw_jobs()] : ['status' => ['now' => time()], 'jobs' => []]));
+}
 if ($do === 'job') {
     session_write_close();
     $j = dpw_job((string) ($_POST['id'] ?? ''));
     if (!$j) $fail('This job was not found.', 404);
+    $mine = (int) ($j['by'] ?? 0) === $me;
+    if (!$gh['ok'] && !$mine && $j['status'] !== 'queued') $fail('Sign in with GitHub first.', 403);
+    if (!$mine) unset($j['result']);                                       // code ng sign-in, preview: sa gumawa lang
     $out(['success' => true, 'job' => $j]);
 }
 if ($do !== 'run') $fail('Invalid request.');
@@ -41,6 +50,7 @@ $a = (string) ($_POST['action'] ?? '');
 $act = dpw_actions()[$a] ?? null;
 if (!$act) $fail('Invalid request.');
 if (!dpw_can($conn, $act[0])) $fail(perm_denied_message($act[0]), 403);
+if (strncmp($a, 'gh_', 3) !== 0 && !$gh['ok']) $fail('Sign in with a GitHub account that can write to the repository first.', 403);
 $w = dpw_worker();
 if (!$w['setup'] || !$w['on']) $fail('The worker is not running. Turn it on first.', 503);
 if ($act[2] !== '' && trim((string) ($_POST['confirm'] ?? '')) !== $act[2]) $fail('Type ' . $act[2] . ' to confirm.', 422, 'confirm');
@@ -58,9 +68,9 @@ if ($act[1]) {
     if ($h === '' || !password_verify((string) ($_POST['password'] ?? ''), $h)) { $_SESSION['deploy_try'][] = time(); log_activity('deploy_denied', 'deploy', 'entered a wrong password in the Control Panel', ['action' => $a], 'warning'); $fail('Your password is not correct.', 422, 'password'); }
 }
 // Isang gawain lang sa isang oras (maliban sa basa lang)
-if (!in_array($a, ['refresh', 'diff', 'preflight', 'preview', 'unschedule'], true)) foreach (dpw_jobs(3) as $j) if ($j['status'] === 'running') $fail('Another job is still running. Wait for it to finish.', 409);
+if (!in_array($a, array_merge(DPW_QUIET, ['unschedule']), true)) foreach (dpw_jobs(3) as $j) if ($j['status'] === 'running') $fail('Another job is still running. Wait for it to finish.', 409);
 $params = [];
-foreach (['file', 'type', 'scope', 'subject', 'body', 'pr_title', 'pr_summary', 'pr_test', 'pr_db', 'pr_risk', 'ck_tested', 'ck_additive', 'ck_changelog', 'number', 'sha', 'keep_content', 'hide_email', 'keep_creds', 'ack', 'copy_content', 'mode', 'slot', 'kind', 'run_at', 'after'] as $k)
+foreach (['file', 'type', 'scope', 'subject', 'body', 'pr_title', 'pr_summary', 'pr_test', 'pr_db', 'pr_risk', 'ck_tested', 'ck_additive', 'ck_changelog', 'number', 'sha', 'keep_content', 'hide_email', 'keep_creds', 'ack', 'copy_content', 'mode', 'slot', 'kind', 'run_at', 'after', 'client_id'] as $k)
     if (isset($_POST[$k]) && is_string($_POST[$k])) $params[$k] = mb_substr($_POST[$k], 0, 5000);
 if (isset($_POST['files'])) $params['files'] = array_values(array_filter((array) json_decode((string) $_POST['files'], true), 'is_string'));
 $id = dpw_queue($a, $params, $me, $name);

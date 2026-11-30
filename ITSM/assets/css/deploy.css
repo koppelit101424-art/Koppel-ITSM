@@ -111,3 +111,11 @@
 @media (max-width: 1199px) { .dp-grid, .dp-envs { grid-template-columns: 1fr; } .dp-grid .card-body, .dp-env { min-height: 0; } .dp-flowbar { flex-direction: column; align-items: stretch; } .dp-next { width: auto; text-align: left; } .dp-acts { padding-top: .5rem; } }
 @media (max-width: 767px) { .dp-commit { grid-template-columns: 1fr; } .dp-files { border-right: 0; border-bottom: 1px solid #e5e7eb; } .dp-list { max-height: 220px; } .ap-head { flex-wrap: wrap; } .dp-tools { margin-left: 0; justify-content: flex-start; } .dp-flow li { font-size: .7rem; } .dp-path { gap: .5rem; } }
 @media (prefers-reduced-motion: reduce) { .dp-worker i { animation: none !important; } }
+
+/* ---------- GITHUB ---------- */
+.dp-acct { display: inline-flex; align-items: center; gap: .4rem; } .dp-acct img { border-radius: 50%; } .dp-acct-menu { min-width: 280px; }
+.dp-lock { max-width: 520px; margin: 2.5rem auto; text-align: center; } .dp-lock h5 { font-weight: 700; color: #0f172a; } .dp-lock p { color: #475569; } .dp-lock code { overflow-wrap: anywhere; }
+.dp-lock-ico { display: inline-flex; width: 64px; height: 64px; border-radius: 50%; align-items: center; justify-content: center; background: #f1f5f9; color: #0f172a; font-size: 1.9rem; margin-bottom: 1rem; }
+.dp-lock-acts { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
+.dp-code { font-family: ui-monospace, monospace; font-size: 2rem; font-weight: 700; letter-spacing: .12em; color: #0f172a; background: #f1f5f9; border-radius: .7rem; padding: .7rem; margin-bottom: 1rem; user-select: all; }
+.dp-setup { font-size: .88rem; color: #334155; padding-left: 1.2rem; } .dp-setup li { margin-bottom: .45rem; }

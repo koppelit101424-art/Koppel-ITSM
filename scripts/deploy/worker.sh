@@ -5,6 +5,7 @@
 #  ANO ITO : Pag-setup at pagpapatakbo ng worker ng Control Panel (walang sudo).
 #  GAMIT   : scripts/deploy/worker.sh init      # gawin ang .deploy/ + i-ON (crontab)
 #            scripts/deploy/worker.sh off       # i-OFF (tanggal sa crontab)
+#            scripts/deploy/worker.sh github on | off   # kailangan ba ang GitHub sign-in
 #            scripts/deploy/worker.sh status
 #            scripts/deploy/worker.sh run       # isang minutong takbo (crontab)
 #  DATA    : .deploy/ (hindi naka-git): config.php, in/ (sinusulatan ng web),
@@ -25,8 +26,10 @@ case "${1:-}" in
         chcon -R -t httpd_sys_content_t "$D" 2>/dev/null || true
         chcon -R -t httpd_sys_rw_content_t "$D/in" 2>/dev/null || true
         [ "${2:-}" = --no-cron ] || { (crontab -l 2>/dev/null | grep -vF "$TAG" || true; echo "* * * * * $ME run >/dev/null 2>&1 $TAG") | crontab -; }
-        gh auth status >/dev/null 2>&1 && echo "GitHub: signed in" || echo "GitHub: NOT signed in (run: gh auth login)"
-        echo "Ready. Open the staging admin portal > Control Panel." ;;
+        echo "Ready. Open the staging admin portal > Control Panel, then sign in with GitHub." ;;
+    github) case "${2:-}" in on) V=true ;; off) V=false ;; *) echo "Use: $0 github on | off"; exit 1 ;; esac
+        php -r '$f=$argv[1]; $c=(array) include $f; $c["github_login"]=$argv[2]==="true"; file_put_contents($f, "<?php\n// Control Panel (scripts/deploy/lib.php)\nreturn ".var_export($c,true).";\n"); chmod($f,0600);' "$D/config.php" "$V"
+        echo "GitHub sign-in is ${2}. It takes effect within a minute." ;;
     off)    (crontab -l 2>/dev/null | grep -vF "$TAG" || true) | crontab -; echo "Worker is off." ;;
     run)    exec php "$ROOT/scripts/deploy/worker.php" --for=58 ;;
     status) crontab -l 2>/dev/null | grep -qF "$TAG" && echo "On" || echo "Off"; [ -f "$D/jobs/.beat" ] && echo "Last beat: $(date -r "$D/jobs/.beat")" || true ;;

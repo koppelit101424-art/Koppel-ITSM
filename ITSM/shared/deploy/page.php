@@ -41,11 +41,16 @@ $prForm = static function (string $p) { ?>
     <span class="ap-head-icon"><i class="bi bi-rocket-takeoff"></i></span>
     <div class="min-w-0"><h4 class="ap-title">Control Panel</h4><div class="ap-sub">Pull requests, staging database and production releases.</div></div>
     <div class="dp-tools">
+        <div class="dropdown d-none" id="dpAcct"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle dp-acct" data-bs-toggle="dropdown" aria-expanded="false"><img alt="" width="20" height="20" id="dpAcctImg"><span id="dpAcctName"></span></button><div class="dropdown-menu dropdown-menu-end shadow p-3 dp-acct-menu" id="dpAcctMenu"></div></div>
         <span class="dp-worker" id="dpWorker" role="status"><i></i><span>Checking</span></span>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dpGuide"><i class="bi bi-question-circle me-1"></i> How it works</button>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="dpRefresh"><i class="bi bi-arrow-clockwise me-1"></i> Refresh</button>
     </div>
 </div>
+<!-- GITHUB: kailangan bago ang lahat -->
+<section class="card ap-card mb-3 d-none" id="dpLock"><div class="card-body" id="dpLockBody"></div></section>
+
+<div id="dpMain" class="d-none">
 <div id="dpAlerts"></div>
 
 <!-- ENVIRONMENTS -->
@@ -69,6 +74,38 @@ $prForm = static function (string $p) { ?>
     <div class="dp-sec"><h6>History</h6><button type="button" class="btn btn-sm btn-light ms-auto d-none" id="dpMore">Show all</button></div>
     <div class="table-responsive"><table class="table dp-hist align-middle mb-0"><thead><tr><th>Job</th><th>Status</th><th>Result</th><th>By</th><th>Started</th><th>Time</th></tr></thead><tbody id="dpHist"></tbody></table></div>
 </div></section>
+
+</div><!-- /dpMain -->
+
+<!-- ===== SIGN IN WITH GITHUB ===== -->
+<div class="modal fade" id="dpGh" tabindex="-1" aria-labelledby="dpGhT" aria-hidden="true" data-bs-backdrop="static"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow-lg">
+    <?= $head('bi-github', 'Sign in with GitHub', 'dpGhT') ?>
+    <div class="modal-body p-4 text-center" id="dpGhBody"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal" id="dpGhClose">Cancel</button></div>
+</div></div></div>
+
+<!-- ===== GITHUB APP SETUP ===== -->
+<div class="modal fade" id="dpApp" tabindex="-1" aria-labelledby="dpAppT" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><form class="modal-content border-0 shadow-lg" id="dpAppForm" data-no-guard novalidate autocomplete="off">
+    <?= $head('bi-gear', 'GitHub setup', 'dpAppT') ?>
+    <div class="modal-body p-4">
+        <p class="small">Do this once. GitHub needs to know this system before anyone can sign in.</p>
+        <ol class="dp-setup">
+            <li>Sign in to GitHub as the repository owner and open <a href="https://github.com/settings/apps/new" target="_blank" rel="noopener">New GitHub App</a>.</li>
+            <li><b>Name:</b> any name, for example <code>Koppel ITSM Control Panel</code>. <b>Homepage URL:</b> the repository link.</li>
+            <li>Check <b>Enable Device Flow</b>. Under Webhook, uncheck <b>Active</b>.</li>
+            <li><b>Repository permissions:</b> Contents <b>Read and write</b>, Pull requests <b>Read and write</b>. Leave the rest.</li>
+            <li><b>Where can this app be installed:</b> choose <b>Any account</b> if other GitHub accounts will sign in. Then <b>Create GitHub App</b>.</li>
+            <li>Open <b>Install App</b>, install it on the owner account, and select <b>only</b> the ITSM repository.</li>
+            <li>Copy the <b>Client ID</b> (not the App ID) and paste it here. No client secret or private key is needed.</li>
+        </ol>
+        <div class="row g-3">
+            <div class="col-md-6"><label class="form-label" for="dpClient">Client ID</label><input class="form-control" id="dpClient" name="client_id" maxlength="40" autocomplete="off" spellcheck="false"></div>
+            <div class="col-md-6"><label class="form-label" for="dpAppPass">Your ITSM password</label><input type="password" class="form-control" id="dpAppPass" name="password" autocomplete="current-password"></div>
+        </div>
+        <div class="small text-danger mt-3" id="dpAppErr" role="alert"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" id="dpAppGo">Check and save</button></div>
+</form></div></div>
 
 <!-- ===== COMMIT + PULL REQUEST ===== -->
 <div class="modal fade" id="dpCommit" tabindex="-1" aria-labelledby="dpCommitT" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><form class="modal-content border-0 shadow-lg" id="dpCommitForm" data-no-guard novalidate>
@@ -124,6 +161,7 @@ $prForm = static function (string $p) { ?>
     <div class="modal-body p-4 dp-guide">
         <h6>Two productions, one link</h6><p>Production 1 and Production 2 are two copies of the code. One is live, the other is free. A release always goes to the free one, so users are not interrupted. The next release goes to the other one.</p>
         <h6>Moving users</h6><p>After the switch, new logins open the new version. People who are already logged in keep working on the old version and see a message to log in again. When nobody is left, or when you choose to, finish the transfer. The old production is then free.</p>
+        <h6>GitHub account</h6><p>When GitHub sign-in is on, everyone signs in with their own GitHub account. Pushes, pull requests and merges are made as that account. Without write access to the repository, nothing here can be used. Your GitHub password is never entered in ITSM.</p>
         <h6>One database</h6><p>Both productions use the same database, so a ticket or LMR created in one is in the other right away. Because two versions can use it at the same time, a release may only add tables, columns and indexes. Removing or renaming is blocked. Do it in a later release, when no version uses the old column.</p>
         <h6>Going back</h6><p>Roll back makes the previous production live again. The database keeps all data.</p>
         <h6>Copying production to staging</h6><p>Production is only read. The copy is prepared and checked in a separate database first. Staging is replaced only when every check passes, and a backup is made before that.</p>

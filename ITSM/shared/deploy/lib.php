@@ -12,6 +12,7 @@
  */
 require_once __DIR__ . '/../helpers/permissions.php';
 
+if (!defined('DPW_QUIET')) define('DPW_QUIET', ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check']);
 if (!function_exists('dpw_dir')) {
     function dpw_dir(): string { return (getenv('ITSM_DEPLOY_ROOT') ?: dirname(__DIR__, 3)) . '/.deploy'; }
     function dpw_staging(): bool { return basename(itsm_config_dir()) === 'staging'; }
@@ -30,7 +31,9 @@ if (!function_exists('dpw_dir')) {
                 'preview' => ['deploy.release', false, ''], 'release' => ['deploy.release', true, 'RELEASE'], 'switch' => ['deploy.release', true, 'SWITCH'],
                 'transfer' => ['deploy.release', true, 'TRANSFER'], 'rollback' => ['deploy.release', true, 'ROLL BACK'],
                 // schedule: RELEASE o SWITCH ang ita-type (api.php)
-                'schedule' => ['deploy.release', true, ''], 'unschedule' => ['deploy.release', false, '']];
+                'schedule' => ['deploy.release', true, ''], 'unschedule' => ['deploy.release', false, ''],
+                // GitHub account (puwede kahit wala pang sign-in)
+                'gh_config' => ['deploy.release', true, ''], 'gh_login' => ['deploy.view', false, ''], 'gh_cancel' => ['deploy.view', false, ''], 'gh_logout' => ['deploy.view', false, ''], 'gh_check' => ['deploy.view', false, '']];
     }
     function dpw_worker(): array
     {
@@ -40,9 +43,21 @@ if (!function_exists('dpw_dir')) {
         foreach (dpw_jobs(1) as $j) $busy = ($j['status'] ?? '') === 'running';
         return ['setup' => is_dir(dpw_dir() . '/in') && is_writable(dpw_dir() . '/in'), 'on' => $busy || time() - $b < 150, 'beat' => $b];
     }
-    function dpw_status(): array
+    /* GitHub account ng ITSM user na ito (walang token dito). ok = may write access sa repository */
+    function dpw_gh(int $uid): array
     {
-        @touch(dpw_dir() . '/in/.viewing');
+        $a = json_decode((string) @file_get_contents(dpw_dir() . '/accounts.json'), true) ?: [];
+        if (($a['login'] ?? true) === false) {                                                   // naka-OFF ang GitHub sign-in: admin + permission lang
+            $s = json_decode((string) @file_get_contents(dpw_dir() . '/status.json'), true) ?: [];
+            return ['off' => true, 'app' => true, 'ok' => true, 'connected' => false, 'private' => $s['private'] ?? null, 'client_id' => '', 'login' => '', 'error' => '', 'pending' => 0, 'pending_error' => ''];
+        }
+        $u = $a['users'][$uid] ?? [];
+        return ['app' => !empty($a['app']), 'client_id' => (string) ($a['client_id'] ?? ''), 'ok' => !empty($u['ok']) && !empty($u['connected'])] + array_intersect_key($u, array_flip(['connected', 'login', 'name', 'avatar', 'permission', 'private', 'checked', 'error', 'pending', 'pending_error', 'offline']))
+             + ['connected' => false, 'login' => '', 'error' => '', 'pending' => 0, 'pending_error' => ''];
+    }
+    function dpw_status(int $uid): array
+    {
+        @file_put_contents(dpw_dir() . '/in/.viewing', (string) $uid);
         $s = json_decode((string) @file_get_contents(dpw_dir() . '/status.json'), true) ?: [];
         $s['schedule'] = json_decode((string) @file_get_contents(dpw_dir() . '/schedule.json'), true) ?: null;
         unset($s['schedule']['params']);
@@ -56,7 +71,7 @@ if (!function_exists('dpw_dir')) {
         $o = [];
         foreach ($f as $x) {
             $j = json_decode((string) @file_get_contents($x), true);
-            if (!is_array($j) || in_array($j['action'] ?? '', ['refresh', 'diff', 'preview', 'preflight'], true)) continue;
+            if (!is_array($j) || in_array($j['action'] ?? '', DPW_QUIET, true)) continue;
             unset($j['result']);
             $o[] = $j;
             if (count($o) >= $max) break;
@@ -68,7 +83,7 @@ if (!function_exists('dpw_dir')) {
         if (!preg_match('/^\d{14}-[0-9a-f]{8}$/', $id)) return null;
         $j = json_decode((string) @file_get_contents(dpw_dir() . "/jobs/$id.json"), true);
         if (!is_array($j)) return is_file(dpw_dir() . "/in/$id.json") ? ['id' => $id, 'status' => 'queued', 'steps' => [], 'message' => '', 'log' => ''] : null;
-        $j['log'] = in_array($j['action'] ?? '', ['refresh', 'diff', 'preview', 'preflight'], true) ? '' : mb_strcut((string) @file_get_contents(dpw_dir() . "/jobs/$id.log"), max(0, $from), 200000, 'UTF-8');
+        $j['log'] = in_array($j['action'] ?? '', DPW_QUIET, true) ? '' : mb_strcut((string) @file_get_contents(dpw_dir() . "/jobs/$id.log"), max(0, $from), 200000, 'UTF-8');
         return $j;
     }
     function dpw_queue(string $action, array $params, int $by, string $name): string

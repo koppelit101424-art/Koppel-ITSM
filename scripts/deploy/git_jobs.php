@@ -7,7 +7,7 @@
  *            push sa SARILING branch ng PR sa GitHub, tapos gawa / update ng PR.
  *            Walang force push, walang kusang pag-resolve ng conflict.
  *  GAMIT   : job_commit(), job_push(), job_pr_edit(), job_merge(), job_sync(), git_status()
- *  DATA    : working tree ng staging ; gh (GitHub CLI)
+ *  DATA    : working tree ng staging ; GitHub account ng gumagawa (github_jobs.php)
  *  OUTPUT  : Nagta-throw ng DeployFail kapag hindi puwede.
  * ============================================================================
  */
@@ -45,11 +45,16 @@ function git_status(bool $fetch): array
     }
     return $o;
 }
-/* PR na bukas mula sa panel (isa lang): head na nagsisimula sa pr/ */
+/* PR na bukas mula sa panel (isa lang): head na nagsisimula sa pr/, sa repo mismo (hindi fork) */
 function git_pr(): ?array
 {
-    $j = json_decode(dp_gh(['pr', 'list', '-R', dp_conf('github'), '--state', 'open', '--base', dp_conf('base'), '--limit', '30', '--json', 'number,title,body,url,headRefName,headRefOid,mergeable,isDraft,createdAt,reviewDecision']), true) ?: [];
-    foreach ($j as $p) if (preg_match('~^pr/[a-z0-9._-]+$~', $p['headRefName'])) return $p;
+    if (DeployAuth::$token === '') return null;
+    foreach (ga_repo('GET', '/pulls?state=open&per_page=50&base=' . rawurlencode(dp_conf('base'))) as $p) {
+        if (!preg_match('~^pr/[a-z0-9._-]+$~', (string) ($p['head']['ref'] ?? '')) || strcasecmp((string) ($p['head']['repo']['full_name'] ?? ''), dp_conf('github')) !== 0) continue;
+        $d = ga_repo('GET', '/pulls/' . (int) $p['number']);                                    // may "mergeable"
+        return ['number' => (int) $d['number'], 'title' => (string) $d['title'], 'body' => (string) ($d['body'] ?? ''), 'url' => (string) $d['html_url'], 'headRefName' => $d['head']['ref'], 'headRefOid' => $d['head']['sha'],
+                'mergeable' => $d['mergeable'] === true ? (in_array($d['mergeable_state'] ?? '', ['blocked', 'draft'], true) ? 'BLOCKED' : 'MERGEABLE') : ($d['mergeable'] === false ? 'CONFLICTING' : 'UNKNOWN'), 'isDraft' => !empty($d['draft'])];
+    }
     return null;
 }
 function git_need_ready(): void
@@ -119,7 +124,7 @@ function job_commit(array $p): array
             if ($st[$f] === 'conflict') throw new DeployFail("$f still has a conflict.");
             if (preg_match('~(^|/)(\.env(\..*)?|config\.local\.php|db\.php|mail\.php|.*\.(pem|key|p12|pfx|sql|gz|zip)|id_rsa.*)$~i', $f)) throw new DeployFail("$f cannot be committed because it can contain secrets or data.");
         }
-        try { return ['pr' => git_pr()]; } catch (Throwable $e) { throw new DeployFail('GitHub is not reachable or not signed in. Nothing was committed.'); }
+        try { return ['pr' => git_pr()]; } catch (Throwable $e) { throw new DeployFail($e->getMessage() . ' Nothing was committed.'); }
     })['pr'];
     DeployJob::step('Check PHP syntax and secrets', static function () use ($files) {
         foreach ($files as $f) {
@@ -157,12 +162,8 @@ function git_publish(?array $pr, string $title, string $body): array
         return $branch;
     });
     return DeployJob::step($pr ? 'Update the pull request' : 'Create the pull request', static function () use ($pr, $branch, $title, $body) {
-        $f = tempnam(sys_get_temp_dir(), 'dpb');
-        file_put_contents($f, $body);
-        try {
-            if ($pr) { dp_gh(['pr', 'edit', (string) $pr['number'], '-R', dp_conf('github'), '--title', $title, '--body-file', $f]); $url = $pr['url']; }
-            else $url = trim(dp_gh(['pr', 'create', '-R', dp_conf('github'), '--base', dp_conf('base'), '--head', $branch, '--title', $title, '--body-file', $f]));
-        } finally { @unlink($f); }
+        if ($pr) { ga_repo('PATCH', '/pulls/' . (int) $pr['number'], ['title' => $title, 'body' => $body]); $url = $pr['url']; }
+        else $url = (string) ga_repo('POST', '/pulls', ['title' => $title, 'body' => $body, 'head' => $branch, 'base' => dp_conf('base')])['html_url'];
         return ['url' => $url, 'branch' => $branch, 'message' => $pr ? "Pushed to pull request #{$pr['number']}." : 'Pushed. The pull request was created.'];
     });
 }
@@ -194,12 +195,14 @@ function job_merge(array $p): array
         if (!$pr || (int) $pr['number'] !== (int) ($p['number'] ?? 0)) throw new DeployFail('This pull request is no longer open.');
         if ($pr['headRefOid'] !== ($p['sha'] ?? '')) throw new DeployFail('The pull request changed after you opened it. Review it again.');
         if ($pr['mergeable'] === 'CONFLICTING') throw new DeployFail('GitHub reports conflicts. Fix them on staging, then commit again.');
+        if ($pr['mergeable'] === 'BLOCKED') throw new DeployFail('GitHub requires a review or check before this can be merged.');
         if ($pr['mergeable'] !== 'MERGEABLE') throw new DeployFail('GitHub is still checking the pull request. Try again in a minute.');
         return $pr;
     });
     DeployJob::step('Merge on GitHub', static function () use ($pr) {
         // Merge commit (hindi squash) para tugma pa rin ang main ng staging
-        dp_gh(['pr', 'merge', (string) $pr['number'], '-R', dp_conf('github'), '--merge', '--match-head-commit', $pr['headRefOid'], '--delete-branch'], ['timeout' => 90]);
+        ga_repo('PUT', '/pulls/' . (int) $pr['number'] . '/merge', ['merge_method' => 'merge', 'sha' => $pr['headRefOid']]);
+        try { ga_repo('DELETE', '/git/refs/heads/' . implode('/', array_map('rawurlencode', explode('/', $pr['headRefName'])))); } catch (Throwable $e) { return 'Merged. The branch could not be deleted.'; }
     });
     DeployJob::step('Update staging', static function () {
         dp_git(['fetch', '--quiet', '--prune', dp_conf('remote')], ['timeout' => 60]);

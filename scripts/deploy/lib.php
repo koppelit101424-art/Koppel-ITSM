@@ -22,7 +22,7 @@ function dp_conf(string $k = '')
     if ($c === null) {
         $f = dp_dir() . '/config.php';
         $c = (is_file($f) ? (array) include $f : []) + [
-            'remote' => 'origin', 'base' => 'main', 'github' => 'koppelit101424-art/Koppel-ITSM', 'gh' => 'gh',
+            'remote' => 'origin', 'base' => 'main', 'github' => 'koppelit101424-art/Koppel-ITSM',
             'staging_db' => '/var/www/koppel-itsm-config/staging/db.php',
             'prod_db'    => '/var/www/koppel-itsm-config/production/db.php',
             'prod_db_v1' => '/var/www/html/Koppel-ITSM/ITSM/includes/db.php',
@@ -97,6 +97,8 @@ function dp_run(array $cmd, array $o = []): array
             'GIT_TERMINAL_PROMPT' => '0', 'GIT_EDITOR' => 'true', 'GH_PROMPT_DISABLED' => '1', 'NO_COLOR' => '1'];
     foreach (['XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'] as $k) if (getenv($k)) $env[$k] = getenv($k);
     if (empty($env['DBUS_SESSION_BUS_ADDRESS']) && is_dir($d = '/run/user/' . posix_getuid())) $env += ['XDG_RUNTIME_DIR' => $d, 'DBUS_SESSION_BUS_ADDRESS' => "unix:path=$d/bus"];
+    // git: account LANG ng gumagawa (DeployAuth). Walang account = walang bisa; hindi ginagamit ang login ng server.
+    if ($cmd[0] === 'git') $env = ['ITSM_GH_TOKEN' => DeployAuth::$token !== '' ? DeployAuth::$token : 'none'] + array_diff_key($env, ['XDG_RUNTIME_DIR' => 1, 'DBUS_SESSION_BUS_ADDRESS' => 1]);
     $env = ($o['env'] ?? []) + $env;
     $errF = tempnam(sys_get_temp_dir(), 'dpe');
     $outF = $o['out'] ?? tempnam(sys_get_temp_dir(), 'dpo');
@@ -122,10 +124,10 @@ function dp_run(array $cmd, array $o = []): array
 }
 function dp_git(array $args, array $o = []): string
 {
-    $pre = ['git', '-c', 'core.quotepath=off', '-c', 'credential.helper=', '-c', 'credential.helper=!' . dp_conf('gh') . ' auth git-credential'];
+    $pre = ['git', '-c', 'core.quotepath=off', '-c', 'core.askPass=', '-c', 'credential.helper=', '-c', 'credential.helper=!f() { test "$1" = get && echo username=x-access-token && echo "password=$ITSM_GH_TOKEN"; }; f'];
+    if (DeployAuth::$login !== '') array_push($pre, '-c', 'user.name=' . DeployAuth::$name, '-c', 'user.email=' . DeployAuth::$email);
     return dp_run(array_merge($pre, $args), $o)[0];
 }
-function dp_gh(array $args, array $o = []): string { return dp_run(array_merge([dp_conf('gh')], $args), $o + ['timeout' => 60])[0]; }
 
 /* ---------------------------------------------------------------------------
  *  DATABASE ($which: staging | prod)
