@@ -24,6 +24,16 @@ include "includes/auth.php";
 
 
 /*
+ * LUMANG FULL PAGE NG PURCHASING LMR (hal. link sa email) -> bagong view sa
+ * Purchasing LMR page. Ang POST (lumang form) ay hindi ginagalaw.
+ */
+if ($page === 'ticket/view_purch_request' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && (int) ($_GET['request_id'] ?? 0) > 0) {
+    header('Location: index.php?page=ticket/purch_lmr&request_id=' . (int) $_GET['request_id']);
+    exit;
+}
+
+
+/*
  * SUBMIT GUARD: harang sa EKSAKTONG parehong POST na pumasok ulit sa loob
  * ng 3 segundo (double-click / retry ng mabagal na internet).
  * Nasa itaas ito para walang HTML na lumabas bago ang harang.
@@ -32,6 +42,11 @@ include "includes/auth.php";
 require_once __DIR__ . '/../shared/helpers/submit_guard.php';
 itsm_submit_guard();
 
+
+/* Estado ng release (release_banner.js): may bagong version ba */
+if (($_GET['ajax'] ?? '') === 'release_state') {
+    itsm_slot_state_out();
+}
 
 /* KEEPALIVE: tinatawag ng JS habang may ginagawa ang user */
 if (($_GET['ajax'] ?? '') === 'keepalive') {
@@ -83,6 +98,8 @@ $ajax_endpoints = [
     'perm_pov_switch'       => '../shared/permissions/view_as_switch.php',
 
     'announcement_feedback' => '../shared/announcements/feedback_api.php',  // Announcements: Acknowledge + comments
+    'feedback'              => '../shared/feedback/api.php',                 // Feedback: submit, mga report ko, usapan
+    'help'                  => '../shared/help/api.php',                     // Help Center: tanong, articles, AI, insights
     'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
 
     // Logs: bawat click / input / validation (assets/js/ui_tracker.js)
@@ -107,7 +124,7 @@ $print_pages = [
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IT System Management</title>
+<title>ITSM</title>
 <link rel="icon" type="image/x-icon" href="../assets/img/Koppel_bip.ico">
 <!-- Walang "pangit muna" pagka-reload: nakatago ang laman hanggang handa -->
 <link rel="stylesheet" href="../assets/css/page_boot.css">
@@ -127,6 +144,13 @@ $print_pages = [
 
 <script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
 
+<?php if ($page !== 'login'): ?>
+<!-- PAGE NAV: lipat ng page nang walang buong reload + progress bar sa itaas.
+     Dapat pagkatapos ng jQuery/Bootstrap at bago ang lahat ng iba (form_guard.js) -->
+<link rel="stylesheet" href="../assets/css/page_nav.css">
+<script src="../assets/js/page_nav.js"></script>
+<?php endif; ?>
+
 <link rel="stylesheet" href="../assets/css/main.css">
 <!-- <link rel="stylesheet" href="../assets/css/login.css"> -->
 <link rel="stylesheet" href="../assets/css/mobile_sidebar.css">
@@ -135,6 +159,10 @@ $print_pages = [
 <link rel="stylesheet" href="../assets/css/modal.css">
 <!-- Connection bar (No internet / Reconnecting) + loading + walang dobleng submit -->
 <link rel="stylesheet" href="../assets/css/net_status.css">
+<!-- GUIDED TOURS (Help Center): driver.js 1.14 (MIT, lokal) + tours.js -->
+<link rel="stylesheet" href="../assets/vendor/driverjs/driver.css">
+<script src="../assets/vendor/driverjs/driver.js.iife.js" defer></script>
+<script src="../assets/js/tours.js" defer></script>
 <?php if ($page !== 'login'): ?>
 <!-- Toast notifications (kanang-ibaba): showToast(), ?msg= at .alert -> toast -->
 <link rel="stylesheet" href="../assets/css/toast.css">
@@ -182,6 +210,15 @@ $isPrintPage = in_array($page, $print_pages);
                 switch($page){
                         case "login":
                         include "login.php";
+                        break;
+                    case "feedback":
+                        include "feedback/feedback.php";
+                        break;
+                    case "about":
+                        include "about/about.php";
+                        break;
+                    case "help/center":
+                        include "help/center.php";
                         break;
                     case "announcement/announcements":
                         include "announcement/announcements.php";
@@ -310,6 +347,8 @@ document.addEventListener("DOMContentLoaded", function() {
     const overlay = document.querySelector(".sidebar-overlay");
     const mobileToggleButtons = document.querySelectorAll(".btn-mobile-toggle");
 
+    if (!overlay) return;   // walang drawer overlay sa page na ito
+
     // Toggle drawer
     mobileToggleButtons.forEach(btn => {
         btn.addEventListener("click", function() {
@@ -327,6 +366,10 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 </script>
 
+<?php if ($page !== 'login'): ?>
+<?php /* Bagong release: "Log in again" (Production 1 / 2) */ ?>
+<script src="../assets/js/release_banner.js" data-slot="<?= itsm_slot() ?>" defer></script>
+<?php endif; ?>
 <?php if ($page !== 'login'): ?>
 <script>
 /* HEARTBEAT: sinasabi sa server na may ginagawa pa ang user */

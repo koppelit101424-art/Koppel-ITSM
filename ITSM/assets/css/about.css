@@ -1,0 +1,39 @@
+/*
+ * ============================================================================
+ *  ABOUT ITSM - itsura
+ * ============================================================================
+ *  ANO ITO : Info ng system, cards ng contributor, at open-source components.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/about.css">  (class: "ab-")
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.ab-card { border: 1px solid #e5e7eb; border-radius: .9rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); font-family: Inter, system-ui, sans-serif; }
+.ab-info { display: flex; align-items: center; gap: 1.25rem; } .ab-info img { flex: none; height: 44px; }
+.ab-info h5 { margin: 0 0 .15rem; font-size: 1.1rem; font-weight: 700; color: #0f172a; } .ab-info p { margin: 0 0 .6rem; font-size: .9rem; color: #475569; } .ab-ver { display: flex; align-items: center; gap: .6rem; }
+.ab-sec { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .8rem; } .ab-sec h6 { margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a; } .ab-sec h6 span { margin-left: .3rem; font-weight: 600; color: #94a3b8; }
+.ab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 270px)); gap: 1.1rem; }
+/* Portrait card */
+.ab-person { position: relative; display: flex; flex-direction: column; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; overflow: hidden; transition: box-shadow .2s, transform .2s; }
+.ab-person:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15, 23, 42, .1); }
+.ab-open { position: absolute; inset: 0; z-index: 1; border: 0; background: none; border-radius: 1rem; } .ab-open:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
+.ab-face { aspect-ratio: 4 / 5; background: #e8edf8; overflow: hidden; display: flex; align-items: center; justify-content: center; } .ab-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ab-ini { font-size: 4rem; font-weight: 800; color: #1E3A8A; opacity: .45; letter-spacing: .02em; }
+.ab-txt { display: flex; flex-direction: column; flex: 1; padding: .95rem 1.1rem .85rem; } .ab-txt > b { font-size: 1.05rem; font-weight: 700; color: #0f172a; overflow-wrap: anywhere; line-height: 1.25; } .ab-txt > small { color: #1E3A8A; font-weight: 600; font-size: .82rem; }
+.ab-txt p { margin: .45rem 0 0; font-size: .85rem; line-height: 1.5; color: #64748b; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ab-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .6rem; } .ab-tags span { padding: .1rem .55rem; border-radius: 999px; background: #eef2ff; color: #1E3A8A; font-size: .74rem; font-weight: 600; }
+.ab-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: .8rem; font-size: .82rem; font-weight: 600; color: #1E3A8A; min-height: 48px; } .ab-foot a { position: relative; z-index: 2; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #334155; font-size: 1.15rem; } .ab-foot a:hover, .ab-foot a:focus-visible { background: #f1f5f9; color: #0f172a; }
+/* Profile pop-up */
+.ab-prof { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 1.75rem; align-items: start; } .ab-prof .ab-face { border-radius: .9rem; }
+.ab-pmain h4 { margin: 0; font-size: 1.5rem; font-weight: 800; color: #0f172a; overflow-wrap: anywhere; } .ab-role { color: #1E3A8A; font-weight: 600; }
+#abView section { margin-top: 1.1rem; } #abView section h6 { margin: 0 0 .25rem; font-size: .82rem; font-weight: 700; color: #64748b; } #abView section p { margin: 0; line-height: 1.65; color: #1f2937; white-space: pre-line; overflow-wrap: anywhere; } #abView .ab-tags { margin-top: .3rem; }
+.ab-ghsec { padding-top: 1.1rem; border-top: 1px solid #e5e7eb; } .ab-ghhead { display: flex; align-items: center; gap: .8rem; } .ab-ghhead > i { font-size: 1.9rem; color: #0f172a; } .ab-ghhead b, .ab-ghhead small { display: block; } .ab-ghhead small { color: #64748b; font-size: .8rem; }
+.ab-repos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .9rem; } .ab-repos a { display: flex; flex-direction: column; padding: .65rem .85rem; border: 1px solid #e5e7eb; border-radius: .65rem; text-decoration: none; min-width: 0; } .ab-repos a:hover { border-color: #93c5fd; } .ab-repos b { color: #1E3A8A; font-size: .9rem; overflow-wrap: anywhere; } .ab-repos span { font-size: .82rem; color: #475569; } .ab-repos small { margin-top: .2rem; font-size: .74rem; color: #64748b; }
+/* Add / Edit */
+.ab-pick { aspect-ratio: 4 / 5; border-radius: .75rem; background: #e8edf8; overflow: hidden; display: flex; align-items: center; justify-content: center; } .ab-pick img { width: 100%; height: 100%; object-fit: cover; }
+.ab-err { font-size: .8rem; color: #dc3545; } .ab-err:empty { display: none; } .ab-ghbox { display: flex; align-items: center; gap: .6rem; margin-top: .5rem; } .ab-ghbox:empty { display: none; } .ab-ghbox img { width: 38px; height: 38px; border-radius: 50%; } .ab-ghbox b, .ab-ghbox small { display: block; font-size: .85rem; } .ab-ghbox small { color: #64748b; font-size: .76rem; }
+.ab-tools { display: flex; flex-wrap: wrap; gap: .4rem; } .ab-tools span { padding: .2rem .7rem; border-radius: 999px; background: #f1f5f9; font-size: .8rem; color: #334155; }
+#abModal .form-label { font-size: .82rem; font-weight: 600; color: #475569; margin-bottom: .25rem; }
+@media (max-width: 575.98px) { .ab-info { flex-direction: column; align-items: flex-start; } .ab-grid, .ab-repos, .ab-prof { grid-template-columns: minmax(0, 1fr); } .ab-prof .ab-face { max-width: 220px; } .ab-ghhead { flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .ab-person { transition: none; } .ab-person:hover { transform: none; } }
+#abView .btn-outline-primary, #abModal .btn-outline-primary { --bs-btn-color: #1E3A8A; --bs-btn-border-color: #1E3A8A; --bs-btn-hover-bg: #1E3A8A; --bs-btn-hover-border-color: #1E3A8A; --bs-btn-active-bg: #1E3A8A; }

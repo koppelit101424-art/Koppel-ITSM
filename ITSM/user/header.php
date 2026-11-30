@@ -23,6 +23,11 @@ $initials = strtoupper(
 
 <div class="ms-auto d-flex align-items-center gap-2">
 
+<!-- WHAT'S NEW: mga pagbabagong para sa users (shared/changelog_modal.php) -->
+<button type="button" class="changelog-btn" data-bs-toggle="modal" data-bs-target="#changelogModal" title="What's New" aria-label="What's New">
+<i class="fas fa-clock-rotate-left"></i>
+</button>
+
 <!-- NOTIFICATION BELL (shared/notifications/bell.php) -->
 <?php include __DIR__ . '/../shared/notifications/bell.php'; ?>
 
@@ -45,6 +50,8 @@ $initials = strtoupper(
 </div>
 </div>
 
+
+<?php $clPortal = 'user'; include __DIR__ . '/../shared/changelog_modal.php'; ?>
 
 <!-- Drawer overlay -->
 <!-- <div class="sidebar-overlay"></div> -->

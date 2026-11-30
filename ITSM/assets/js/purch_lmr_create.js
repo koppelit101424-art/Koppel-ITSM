@@ -8,6 +8,9 @@
  *                 ng LMR No., mga limit
  *                 ✎ sa LMR No. -> babala (itsmConfirm) -> manual na pag-edit
  *                 (✔ gamitin / ✕ cancel; sinusuri ng server habang nagta-type)
+ *                 ✎ sa Requestor -> text input na may suggestions ng pangalan at
+ *                 department (✔ / ✕), para sa LMR na ginawa para sa iba;
+ *                 Prepared by = ang naka-login pa rin
  *              2. Items (gaya ng IT LMR): listahan sa kaliwa (numero,
  *                 pangalan, qty · petsa, ✔ / ⚠), form ng napiling item sa
  *                 kanan; Add / Duplicate / Remove; ↑ ↓ sa listahan; tulong
@@ -49,9 +52,128 @@
     let allowClose = false;
 
     const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
-    const fmtDate = v => { if (!v) return ''; const d = new Date(v + 'T00:00:00'); return isNaN(d) ? v : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); };
     const initials = n => { const p = String(n || '').replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
                             return p.length ? (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() : '?'; };
+    const fmtDate = v => { if (!v) return ''; const d = new Date(v + 'T00:00:00'); return isNaN(d) ? v : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); };
+
+    // =====================================================================
+    //  0. REQUESTOR (✎ -> suggestions -> ✔ / ✕)
+    // =====================================================================
+    //  req.own = ang naka-login; req.now = gagamitin sa LMR.
+    //  id = 0 kapag tinype lang ang pangalan (walang account).
+    // ---------------------------------------------------------------------
+    const req = { own: null, now: null, editing: false, pick: null };
+
+    function renderReq() {
+        const n = req.now, other = n !== req.own;
+        el('pcrAvatar').textContent = initials(n.name);
+        el('pcrName').textContent = n.name || '—';
+        el('pcrDept').textContent = n.department || '—';
+        el('pcrCompany').textContent = n.company || '—';      // company ng requestor
+        el('pcrReqBadge').classList.toggle('d-none', !other || n.name === req.own.name);
+        el('pcrReqReset').classList.toggle('d-none', !other);
+    }
+    function openReq() {
+        if (!req.now) return;
+        req.editing = true;
+        req.pick = req.now.id ? req.now : null;
+        el('pcrReqName').value = req.now.name;
+        el('pcrReqDept').value = req.now.department;
+        el('pcrReqErr').textContent = '';
+        el('pcrReqView').classList.add('d-none');
+        el('pcrReqEditor').classList.remove('d-none');
+        el('pcrReqName').focus();
+        el('pcrReqName').select();
+    }
+    function closeReq() {
+        req.editing = false;
+        nameBox.close(); deptBox.close();
+        el('pcrReqEditor').classList.add('d-none');
+        el('pcrReqView').classList.remove('d-none');
+    }
+    function saveReq() {
+        const name = el('pcrReqName').value.replace(/\s+/g, ' ').trim(), dept = el('pcrReqDept').value.trim();
+        const err = msg => { el('pcrReqErr').textContent = msg; };
+        if (!name) { err('Enter the requestor name.'); el('pcrReqName').focus(); return; }
+        const okDept = (data.departments || []).find(d => d.toLowerCase() === dept.toLowerCase());
+        if (!okDept) { err('Choose a department from the list.'); el('pcrReqDept').focus(); return; }
+        // Eksaktong pangalan sa suggestions: gamitin ang account niya
+        const same = u => u && u.name.toLowerCase() === name.toLowerCase();
+        const exact = nameBox.items().filter(same);
+        const who = same(req.pick) ? req.pick : same(req.own) ? req.own : exact.length === 1 ? exact[0] : null;
+        const next = { id: who ? who.id : 0, name: who ? who.name : name, department: okDept,
+                       company: who ? who.company : req.own.company };   // walang account: company ng gumawa
+        req.now = next.id === req.own.id && okDept === req.own.department ? req.own : next;
+        closeReq();
+        renderReq();
+        el('pcrReqEdit').focus();
+    }
+
+    /*
+     * combo() -> text input na may listahan ng suggestions (↑ ↓ Enter Esc, click)
+     * DATA   : input, list, find(text) -> Promise<items>, label(item) -> HTML,
+     *          pick(item), note(text) -> mensahe kapag walang tugma
+     */
+    function combo(input, list, find, label, pick, note) {
+        let items = [], at = -1, seqNo = 0, timer = 0;
+        const show = on => { list.classList.toggle('d-none', !on); input.setAttribute('aria-expanded', on ? 'true' : 'false'); if (!on) { at = -1; input.removeAttribute('aria-activedescendant'); } };
+        const close = () => { seqNo++; clearTimeout(timer); show(false); };
+        const mark = () => list.querySelectorAll('.pcr-combo-opt').forEach((o, i) => {
+            const on = i === at;
+            o.classList.toggle('active', on);
+            o.setAttribute('aria-selected', on ? 'true' : 'false');
+            if (on) { o.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', o.id); }
+        });
+        function run() {
+            const my = ++seqNo, text = input.value.trim();
+            Promise.resolve(find(text)).then(res => {
+                if (my !== seqNo || !res) { if (my === seqNo) show(false); return; }
+                items = res; at = -1;
+                list.innerHTML = items.map((x, i) => `<button type="button" class="pcr-combo-opt" role="option" tabindex="-1" id="${list.id}_${i}" data-i="${i}">${label(x)}</button>`).join('')
+                    || `<div class="pcr-combo-note">${esc(note)}</div>`;
+                show(true);
+            }).catch(() => { if (my === seqNo) show(false); });      // walang suggestions: puwede pa ring i-type
+        }
+        const choose = i => { const x = items[i]; if (!x) return; pick(x); close(); };
+        input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+        input.addEventListener('blur', () => setTimeout(close, 150));
+        input.addEventListener('keydown', e => {
+            const open = !list.classList.contains('d-none');
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                if (!open) { run(); return; }
+                if (items.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; mark(); }
+            } else if (e.key === 'Enter') {
+                e.preventDefault();                                  // huwag i-submit ang form
+                if (open && at >= 0) choose(at); else saveReq();
+            } else if (e.key === 'Escape') {
+                e.preventDefault(); e.stopPropagation();             // huwag isara ang pop-up
+                if (open) close(); else { closeReq(); el('pcrReqEdit').focus(); }
+            }
+        });
+        list.addEventListener('mousedown', e => {                    // bago ang blur
+            const o = e.target.closest('[data-i]');
+            e.preventDefault();
+            if (o) choose(+o.dataset.i);
+        });
+        return { close, run, items: () => items };
+    }
+    const nameBox = combo(el('pcrReqName'), el('pcrReqNameList'),
+        text => text.length < 2 ? null : fetch(URL_ + '?find_user=' + encodeURIComponent(text), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(r => r.json()).then(r => r.success ? r.users : null),
+        u => esc(u.name) + '<small>' + esc([u.department, u.company].filter(Boolean).join(' · ')) + '</small>',
+        u => { req.pick = u; el('pcrReqName').value = u.name; if (u.department) el('pcrReqDept').value = u.department; el('pcrReqErr').textContent = ''; },
+        'No matching account. You can still use this name.');
+    const deptBox = combo(el('pcrReqDept'), el('pcrReqDeptList'),
+        text => (data && data.departments || []).filter(d => d.toLowerCase().includes(text.toLowerCase())).slice(0, 50),
+        d => esc(d),
+        d => { el('pcrReqDept').value = d; el('pcrReqErr').textContent = ''; },
+        'No matching department.');
+    el('pcrReqDept').addEventListener('focus', () => { el('pcrReqDept').select(); });
+    el('pcrReqEdit').addEventListener('click', openReq);
+    el('pcrReqSave').addEventListener('click', saveReq);
+    el('pcrReqCancel').addEventListener('click', () => { closeReq(); el('pcrReqEdit').focus(); });
+    el('pcrReqReset').addEventListener('click', () => { req.now = req.own; renderReq(); el('pcrReqEdit').focus(); });
 
     // =====================================================================
     //  1. BUKAS: kunin ang datos
@@ -60,6 +182,8 @@
         clearFileCards();
         Object.assign(lmr, { auto: '', manual: '', editing: false, check: null });
         closeLmrEditor();
+        req.own = req.now = null;
+        closeReq();
         data = null; files = []; seq = 0; busy = false; allowClose = false; activeId = null;
         el('pcrItems').innerHTML = '';
         el('pcrLoading').innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Loading…';
@@ -67,16 +191,19 @@
         el('pcrBody').classList.add('d-none');
         el('pcrSubmit').disabled = true;
         el('pcrFootInfo').textContent = '';
+        el('pcrProject').value = ''; el('pcrProject').classList.remove('is-invalid'); el('pcrProjectErr').textContent = '';
         fetch(URL_, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(r => r.json().catch(() => ({ success: false, message: 'Your session may have expired. Please reload the page.' })))
             .then(res => {
                 if (!res.success) throw new Error(res.message || 'Could not open the form.');
                 data = res;
                 const r = res.requester || {};
-                el('pcrAvatar').textContent = initials(r.name);
-                el('pcrName').textContent = r.name || '—';
-                el('pcrDept').textContent = [r.department, r.company, r.area].filter(Boolean).join(' · ') || '—';
+                req.own = { id: r.id, name: r.name || '', department: r.department || '', company: r.company || '' };
+                req.now = req.own;
+                renderReq();
+                el('pcrPrepared').textContent = r.name || '—';
                 lmr.auto = res.lmr_preview || '';
+                lmr.series = res.lmr_series || '';
                 renderLmr();
                 el('pcrFileRules').textContent = 'Up to ' + res.limits.files + ' files · ' + fmtSize(res.limits.total_bytes) + ' total · '
                     + res.limits.types.map(t => t.toUpperCase()).slice(0, 6).join(', ') + '…';
@@ -103,14 +230,14 @@
 
     function renderLmr() {
         const manual = lmr.manual !== '';
-        el('pcrLmrNo').textContent = (manual ? lmr.manual : lmr.auto) || '—';
+        el('pcrLmrNo').textContent = (manual ? lmr.manual : lmr.auto) || 'Given when approved';
         el('pcrLmrBadge').classList.toggle('d-none', !manual);
         el('pcrLmrReset').classList.toggle('d-none', !manual);
         if (!lmr.editing) {
             el('pcrLmrHelp').className = 'pcr-lmr-help';
             el('pcrLmrHelp').innerHTML = manual
                 ? '<i class="bi bi-pencil me-1"></i>Manual number. It will be used as typed.'
-                : '<i class="bi bi-info-circle me-1"></i>Final number is assigned when you submit.';
+                : '<i class="bi bi-info-circle me-1"></i>You get a request number (REQ) first. The LMR series number is given when the request becomes LMR Approved.';
         }
     }
 
@@ -118,7 +245,7 @@
         lmr.editing = true;
         el('pcrLmrView').classList.add('d-none');
         el('pcrLmrEditor').classList.remove('d-none');
-        el('pcrLmrInput').value = lmr.manual || lmr.auto;
+        el('pcrLmrInput').value = lmr.manual || lmr.auto || (lmr.series ? lmr.series + '-' : '');
         el('pcrLmrInput').classList.remove('is-invalid');
         el('pcrLmrInput').focus();
         el('pcrLmrInput').select();
@@ -173,7 +300,7 @@
                     if (c.error) { setLmrHelp('<i class="bi bi-x-circle me-1"></i>' + esc(c.error), 'err'); return; }
                     el('pcrLmrSave').disabled = false;
                     if (c.is_auto) { setLmrHelp('<i class="bi bi-check-circle me-1"></i>Same as the automatic number.', 'ok'); return; }
-                    const autoSeries = lmr.auto.slice(0, lmr.auto.lastIndexOf('-'));
+                    const autoSeries = lmr.series || lmr.auto.slice(0, lmr.auto.lastIndexOf('-'));
                     const lines = [];
                     lines.push('Series <b>' + esc(c.series) + '</b>' + (c.next ? ' · next automatic: <b>' + esc(c.series + '-' + pad5(c.next)) + '</b>' : ''));
                     if (c.series !== autoSeries) lines.push('Different series from your automatic number (' + esc(autoSeries) + ').');
@@ -638,6 +765,11 @@
             el('pcrLmrInput').focus();
             return;
         }
+        if (req.editing) {
+            toast('Save (✔) or cancel (✕) the requestor first.', 'warning');
+            el('pcrReqName').focus();
+            return;
+        }
         if (validate()) {
             gotoFirstError();
             const n = cardsAll().filter(c => c.classList.contains('has-error')).length;
@@ -652,6 +784,13 @@
         });
         files.forEach(f => fd.append('attachments[]', f, f.name));
         if (lmr.manual) fd.append('lmr_no', lmr.manual);
+        if (req.now !== req.own) {                           // ginawa para sa iba
+            fd.append('requestor_name', req.now.name);
+            if (req.now.id) fd.append('requestor_id', req.now.id);
+            fd.append('department', req.now.department);
+        }
+        fd.append('project_customer', el('pcrProject').value.trim());
+        el('pcrProject').classList.remove('is-invalid'); el('pcrProjectErr').textContent = '';
 
         busy = true;
         el('pcrSubmit').disabled = true;
@@ -668,12 +807,15 @@
                             if (f) setErr(f, res.errors[k]);
                         }
                         if (k === 'attachments') el('pcrFileErr').textContent = res.errors[k];
+                        if (k === 'project_customer') { el('pcrProject').classList.add('is-invalid'); el('pcrProjectErr').textContent = res.errors[k]; }
                         if (k === 'lmr_no') { openLmrEditor(); }
+                        if (k === 'requestor') { openReq(); el('pcrReqErr').textContent = res.errors[k]; }
                     });
                     gotoFirstError();
                     throw new Error(res.message || 'Could not create the LMR.');
                 }
                 toast(res.message, 'success');
+                busy = false;                                // kung hindi, haharangin ng hide.bs.modal ang pagsara
                 allowClose = true;
                 modal.hide();
                 // Idagdag agad sa table (walang reload)
@@ -683,9 +825,9 @@
                             const tr = window.PURCH_TABLE.rowNode(id);
                             if (tr) { tr.classList.add('lmr-row-flash'); setTimeout(() => tr.classList.remove('lmr-row-flash'), 2200); }
                         });
-                    }).catch(() => location.reload());
+                    }).catch(() => window.itsmNav ? itsmNav.reload() : location.reload());
                 } else {
-                    location.reload();
+                    if (window.itsmNav) itsmNav.reload(); else location.reload();
                 }
             })
             .catch(err => toast(err.message, 'danger'))
@@ -701,7 +843,7 @@
     // =====================================================================
     function hasContent() {
         if (!data) return false;
-        if (files.length || lmr.manual) return true;
+        if (files.length || lmr.manual || req.now !== req.own || el('pcrProject').value.trim()) return true;
         return Array.from(el('pcrItems').children).some(c => { const v = readItem(c); return v.item || v.description || v.remarks || v.category_id; });
     }
     modalEl.addEventListener('show.bs.modal', load);

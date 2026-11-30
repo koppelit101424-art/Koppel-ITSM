@@ -6,7 +6,7 @@
  *               habang kinukuha ang bagong page.
  *            2. .itsm-nav-swap: nakatago ang laman habang inaayos ng script.
  *            3. .itsm-nav-in: malambot na fade-in pagkalabas ng bagong page.
- *  GAMIT   : Kasama ng assets/js/page_nav.js (sa <head> ng admin/index.php).
+ *  GAMIT   : Kasama ng assets/js/page_nav.js (sa <head> ng admin at user index.php).
  *  OUTPUT  : Itsura lang.
  * ============================================================================
  */

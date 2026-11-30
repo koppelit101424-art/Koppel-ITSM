@@ -59,6 +59,12 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 
     <!-- ===== FEED ===== -->
     <div class="an-feed" id="anFeed" aria-live="polite"><?= an_feed_html($anItems, $anCanManage) ?></div>
+    <!-- FRAME: 5 post bawat tingin (announcements.js) -->
+    <nav class="an-pager d-none" id="anPager" aria-label="Announcement pages">
+        <button type="button" id="anNewer"><i class="fa-solid fa-chevron-left"></i>Newer</button>
+        <span id="anPageInfo" aria-live="polite"></span>
+        <button type="button" id="anOlder">Older<i class="fa-solid fa-chevron-right"></i></button>
+    </nav>
 </div>
 
 <!-- ===== LIGHTBOX (larawan) ===== -->
@@ -194,7 +200,7 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
     const id = params.get('ann');
     if (!id) return;
     const go = () => {
-        const c = document.querySelector('.an-card[data-an-id="' + CSS.escape(id) + '"]');
+        const c = window.AN_LIVE && AN_LIVE.reveal ? AN_LIVE.reveal(id) : document.querySelector('.an-card[data-an-id="' + CSS.escape(id) + '"]');
         if (!c) { window.showToast?.('That announcement was removed or is no longer available.', 'warning'); return; }
         c.scrollIntoView({ behavior: 'smooth', block: 'center' });
         c.classList.remove('is-flash'); void c.offsetWidth; c.classList.add('is-flash');

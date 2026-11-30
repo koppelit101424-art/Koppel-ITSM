@@ -438,6 +438,31 @@ if (empty($requests)) {
     exit;
 }
 /*
+ * LMR FORM: Requestor Name at Project/Customer ng buong LMR (kapareho ng print).
+ * DATA   : purch_lmr_tb; kung walang naka-save na requestor, ang gumawa ng request
+ * OUTPUT : $formRequestor, $formProject
+ */
+$formHeader = [];
+if (purch_lmr_schema($conn) && purch_lmr_has_project($conn)) {
+    $stmt = $conn->prepare('SELECT h.requestor, h.project_customer, ' . (purch_lmr_has_prepared($conn) ? 'h.prepared_by' : 'NULL AS prepared_by') . ', c.fullname AS creator_name
+                              FROM purch_request_tb r
+                              JOIN purch_lmr_tb h ON h.lmr_id = r.lmr_id
+                              LEFT JOIN user_tb c ON c.user_id = r.created_by
+                             WHERE r.request_id = ?');
+    $firstId = (int) $requests[0]['request_id'];
+    $stmt->bind_param('i', $firstId);
+    $stmt->execute();
+    $formHeader = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+}
+$formRequestor = trim((string) ($formHeader['requestor'] ?? ''))
+    ?: trim((string) ($formHeader['creator_name'] ?? ''))
+    ?: trim((string) ($requests[0]['fullname'] ?? ''))
+    ?: trim((string) ($requests[0]['requestor'] ?? ''));
+$formPrepared = trim((string) ($formHeader['prepared_by'] ?? '')) ?: $formRequestor;
+$formProject = trim((string) ($formHeader['project_customer'] ?? ''));
+
+/*
 |--------------------------------------------------------------------------
 | GET REQUEST HISTORY / ACTIVITY
 |--------------------------------------------------------------------------
@@ -1632,15 +1657,39 @@ exit;
                         <div class="col-md-6">
 
                             <div class="request-label">
-                                Requestor
+                                Requestor Name
                             </div>
 
                             <div class="request-value">
-                                <?= htmlspecialchars(
-                                    $request['fullname']
-                                    ?: $request['requestor']
-                                    ?: ''
-                                ) ?>
+                                <?= htmlspecialchars($formRequestor) ?>
+                            </div>
+
+                        </div>
+
+
+                        <!-- PROJECT / CUSTOMER -->
+                        <div class="col-md-6">
+
+                            <div class="request-label">
+                                Project / Customer
+                            </div>
+
+                            <div class="request-value">
+                                <?= $formProject !== '' ? htmlspecialchars($formProject) : '—' ?>
+                            </div>
+
+                        </div>
+
+
+                        <!-- PREPARED BY -->
+                        <div class="col-md-6">
+
+                            <div class="request-label">
+                                Prepared By
+                            </div>
+
+                            <div class="request-value">
+                                <?= htmlspecialchars($formPrepared) ?>
                             </div>
 
                         </div>
@@ -1666,7 +1715,7 @@ exit;
                         <div class="col-md-6">
 
                             <div class="request-label">
-                                Department
+                                Requisitioning Dept
                             </div>
 
                             <div class="request-value">

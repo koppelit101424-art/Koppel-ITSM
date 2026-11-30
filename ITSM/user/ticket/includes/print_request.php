@@ -11,6 +11,9 @@ if (!perm_allowed($conn, 'itlmr.print')) {
     exit;
 }
 $fullname = $_SESSION['fullname'];
+// IT reco box (huling column): IT users lang
+require_once __DIR__ . '/../../../shared/helpers/it_user.php';
+$itBox = itsm_is_it_user($conn, (int) ($_SESSION['user_id'] ?? 0));
 // ✅ Get LMR No from URL (not request_id)
 $lmr_no = trim($_GET['lmr_no'] ?? '');
 
@@ -185,7 +188,7 @@ $recStmt->close();
           <!-- <th class="price">PRICE</th> -->
           <th class="date">DATE NEEDED</th>
           <th class="remarks">REMARKS</th>
-          <th class="" ></th>
+          <?php if ($itBox): ?><th class="" ></th><?php endif; ?>
         </tr>
       </thead>
       <tbody>

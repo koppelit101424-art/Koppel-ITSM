@@ -4,7 +4,9 @@
  * ============================================================================
  *  ANO ITO : Galaw ng shared/announcements/page.php:
  *              - search at category chips (sa browser lang)
- *              - "Read more" kapag mahaba ang text
+ *              - 5 post bawat frame; ang mga luma ay nakatago (Newer / Older sa ibaba)
+ *              - "Read more" kapag mahaba ang text (may sariling scroll kapag napakahaba)
+ *              - comments: 2 pinakabago; "View previous" = 10 pa, sa sariling scroll frame
  *              - lightbox ng mga larawan (‹ ›, ← →, Esc)
  *              - LAHAT: Acknowledge (parang Like) at Comments (parang Facebook):
  *                Enter = send, Shift+Enter = bagong linya, Delete ng sariling comment
@@ -34,24 +36,119 @@
     const cardData = card => { try { return JSON.parse(card.dataset.an); } catch (_) { return null; } };
 
     /* ---------- SEARCH + CATEGORY ---------- */
+    /*
+     * FRAME: 5 post lang ang kita (naka-pin muna, tapos pinakabago). Ang iba ay
+     * nakatago; Newer / Older ang lilipat at ang listahan lang ang gumagalaw.
+     */
+    const PER = 5;
+    let pageNo = 0, matches = [];
+    const pager = $('anPager');
+    function showPage() {
+        const pages = Math.max(1, Math.ceil(matches.length / PER));
+        pageNo = Math.min(Math.max(0, pageNo), pages - 1);
+        const from = pageNo * PER, vis = new Set(matches.slice(from, from + PER));
+        feed.querySelectorAll('.an-card').forEach(c => c.classList.toggle('d-none', !vis.has(c)));
+        vis.forEach(c => setupReadMore(c, true));
+        watchNew();
+        pager.classList.toggle('d-none', pages < 2);
+        $('anPageInfo').textContent = (from + 1) + '–' + Math.min(from + PER, matches.length) + ' of ' + matches.length;
+        $('anNewer').disabled = pageNo === 0;
+        $('anOlder').disabled = pageNo === pages - 1;
+        markPager();
+    }
+    /*
+     * "NEW": nawawala kapag NAKITA na ng user ang post (2 segundo sa screen habang
+     * nakabukas ang tab, o may pinindot sa post). Naka-save sa server, kaya wala na
+     * rin sa ibang device. Hindi nito binabasa ang notification.
+     */
+    const NEW_MS = 2000;
+    const seenWait = new Map(), seenSent = new Set();
+    let seenQ = [], seenT = 0;
+    function markSeen(card) {
+        const id = card.dataset.anId;
+        if (seenSent.has(id) || !card.querySelector('.an-new')) return;
+        seenSent.add(id);
+        seenQ.push(id);
+        clearTimeout(seenT);
+        seenT = setTimeout(() => {
+            const ids = seenQ; seenQ = [];
+            feedback('seen', { ids }).then(() => ids.forEach(hideNew))
+                .catch(() => ids.forEach(x => seenSent.delete(x)));        // susubok ulit sa susunod na makita
+        }, 300);
+    }
+    function hideNew(id) {
+        const b = feed.querySelector('.an-card[data-an-id="' + id + '"] .an-new');
+        if (b) { b.classList.add('is-off'); setTimeout(() => b.remove(), 400); }
+    }
+    const seenIO = !window.IntersectionObserver ? null : new IntersectionObserver(list => list.forEach(x => {
+        const c = x.target;
+        clearTimeout(seenWait.get(c));
+        seenWait.delete(c);
+        // Kalahati ng post, o kalahati ng screen kapag mahaba ang post
+        if (x.isIntersecting && (x.intersectionRatio >= .5 || x.intersectionRect.height >= innerHeight * .5))
+            seenWait.set(c, setTimeout(() => { seenWait.delete(c); if (!document.hidden && c.isConnected) markSeen(c); }, NEW_MS));
+    }), { threshold: [0, .1, .25, .5, .75, 1] });
+    function watchNew() {
+        if (!seenIO) return;
+        seenIO.disconnect();
+        seenWait.forEach(clearTimeout);
+        seenWait.clear();
+        matches.forEach(c => {
+            if (c.classList.contains('d-none')) return;
+            if (seenSent.has(c.dataset.anId)) hideNew(c.dataset.anId);      // nakita na, pero pinalitan ang feed
+            else if (c.querySelector('.an-new')) seenIO.observe(c);
+        });
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) watchNew(); });
+    feed.addEventListener('click', e => { const c = e.target.closest('.an-card'); if (c) markSeen(c); });
+
+    /* Pulang tuldok kapag may hindi pa nababasa sa ibang frame (notif_bell.js) */
+    function markPager() {
+        const from = pageNo * PER, un = list => list.some(c => c.classList.contains('nb-new'));
+        $('anNewer').classList.toggle('has-new', un(matches.slice(0, from)));
+        $('anOlder').classList.toggle('has-new', un(matches.slice(from + PER)));
+    }
+    document.addEventListener('itsm:nbmarked', markPager);
+    function goPage(n) {
+        pageNo = n;
+        showPage();
+        window.scrollTo({ top: Math.max(0, feed.getBoundingClientRect().top + window.scrollY - 90), behavior: 'instant' });
+    }
+    $('anNewer').addEventListener('click', () => goPage(pageNo - 1));
+    $('anOlder').addEventListener('click', () => goPage(pageNo + 1));
+    /* Ipakita ang frame ng isang post (notification, bagong save); null kapag wala */
+    function reveal(id) {
+        const c = feed.querySelector('.an-card[data-an-id="' + CSS.escape(String(id)) + '"]');
+        if (!c) return null;
+        if (!matches.includes(c)) {                              // natatago ng search / category: alisin
+            search.value = ''; cat = '';
+            page.querySelectorAll('[data-an-cat]').forEach(x => x.classList.toggle('active', x.dataset.anCat === ''));
+            applyFilter();
+        }
+        pageNo = Math.floor(matches.indexOf(c) / PER);
+        showPage();
+        return c;
+    }
+
     let cat = '';
     const search = $('anSearch');
     function applyFilter() {
         const q = (search.value || '').trim().toLowerCase();
         const words = q.split(/\s+/).filter(Boolean);
-        let shown = 0;
+        matches = [];
         feed.querySelectorAll('.an-card').forEach(c => {
             const ok = (!cat || c.dataset.cat === cat) && words.every(w => c.dataset.search.includes(w));
-            c.classList.toggle('d-none', !ok);
-            if (ok) shown++;
+            if (ok) matches.push(c);
         });
         const none = feed.querySelector('.an-nomatch');
-        if (none) none.classList.toggle('d-none', shown > 0);
+        if (none) none.classList.toggle('d-none', matches.length > 0);
+        showPage();
     }
-    search.addEventListener('input', applyFilter);
+    search.addEventListener('input', () => { pageNo = 0; applyFilter(); });
     page.querySelectorAll('[data-an-cat]').forEach(b => b.addEventListener('click', () => {
         cat = cat === b.dataset.anCat ? '' : b.dataset.anCat;
         page.querySelectorAll('[data-an-cat]').forEach(x => x.classList.toggle('active', x.dataset.anCat === cat));
+        pageNo = 0;
         applyFilter();
     }));
     function recountChips() {
@@ -65,14 +162,18 @@
     }
 
     /* ---------- READ MORE ---------- */
-    function setupReadMore(root) {
+    function setupReadMore(root, once) {
         root.querySelectorAll('[data-an-body]').forEach(body => {
+            if (!body.offsetParent || (once && body.dataset.rm)) return;         // nakatago (ibang frame): susukatin pag lumabas
+            body.dataset.rm = '1';
+            body.classList.remove('is-open');
             const btn = body.nextElementSibling;
             if (!btn || !btn.matches('[data-an-readmore]')) return;
             body.classList.add('is-clamped');
             const long = body.scrollHeight > body.clientHeight + 8;
             if (!long) { body.classList.remove('is-clamped'); btn.classList.add('d-none'); return; }
             btn.classList.remove('d-none');
+            btn.innerHTML = 'Read more <i class="fa-solid fa-chevron-down"></i>';
         });
     }
     feed.addEventListener('click', e => {
@@ -80,10 +181,12 @@
         if (!b) return;
         const body = b.previousElementSibling;
         const open = body.classList.toggle('is-clamped') === false;
+        body.classList.toggle('is-open', open);
+        body.scrollTop = 0;
         b.innerHTML = open ? 'Show less <i class="fa-solid fa-chevron-up"></i>' : 'Read more <i class="fa-solid fa-chevron-down"></i>';
     });
-    setupReadMore(feed);
-    window.addEventListener('resize', () => { clearTimeout(window._anRm); window._anRm = setTimeout(() => setupReadMore(feed), 200); });
+    applyFilter();
+    window.addEventListener('resize', () => { clearTimeout(window._anRm); window._anRm = setTimeout(() => { feed.querySelectorAll('[data-rm]').forEach(b => { delete b.dataset.rm; }); showPage(); }, 200); });
 
     /* ---------- LIGHTBOX ---------- */
     const lbEl = $('anLightbox');
@@ -140,14 +243,19 @@
         const tmp = document.createElement('div');
         tmp.innerHTML = html;
         const fresh = tmp.firstElementChild;
-        if (card.dataset.comOpen === '1') showAllComments(fresh);
+        const list = old.querySelector('.an-com-list'), top = list ? list.scrollTop : 0;
+        if (card.dataset.comOpen) showComments(fresh, +card.dataset.comOpen);
         old.replaceWith(fresh);
+        const nu = fresh.querySelector('.an-com-list');
+        if (nu) nu.scrollTop = focusBox ? nu.scrollHeight : top;      // bagong comment: sa dulo; iba: manatili
         if (focusBox) fresh.querySelector('.an-com-form textarea').focus();
     }
-    function showAllComments(social) {
-        social.querySelectorAll('.an-com.d-none').forEach(c => c.classList.remove('d-none'));
-        const more = social.querySelector('.an-com-more');
-        if (more) more.remove();
+    /* Ipakita ang $n pinakabagong comment (nasa sariling scroll frame) */
+    function showComments(social, n) {
+        const all = [...social.querySelectorAll('.an-com')], more = social.querySelector('.an-com-more');
+        all.forEach((c, i) => c.classList.toggle('d-none', i < all.length - n));
+        const left = Math.max(0, all.length - n);
+        if (more) { more.classList.toggle('d-none', !left); more.textContent = 'View previous comments (' + left + ')'; }
     }
     function growBox(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; }
 
@@ -165,8 +273,11 @@
             t.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
         if (act === 'more') {
-            card.dataset.comOpen = '1';
-            showAllComments(card.querySelector('[data-an-social]'));
+            const social = card.querySelector('[data-an-social]'), list = social.querySelector('.an-com-list'), h = list.scrollHeight;
+            const n = social.querySelectorAll('.an-com:not(.d-none)').length + 10;
+            card.dataset.comOpen = n;
+            showComments(social, n);
+            list.scrollTop += list.scrollHeight - h;             // manatili sa binabasang comment
         }
         if (act === 'ack') {
             if (b.disabled) return;
@@ -189,11 +300,14 @@
         }
         if (act === 'delete') {
             const row = b.closest('[data-com-id]');
-            if (!row || !confirm('Delete this comment?')) return;
-            row.classList.add('is-busy');
-            feedback('delete_comment', { comment_id: row.dataset.comId })
-                .then(d => { setSocial(card, d.html); toast(d.message, 'success'); })
-                .catch(err => { row.classList.remove('is-busy'); toast(err.message, 'danger'); });
+            if (!row) return;
+            itsmConfirm({ title: 'Delete this comment?', message: 'This cannot be undone.', confirmText: 'Delete', variant: 'danger' }).then(ok => {
+                if (!ok) return;
+                row.classList.add('is-busy');
+                feedback('delete_comment', { comment_id: row.dataset.comId })
+                    .then(d => { setSocial(card, d.html); toast(d.message, 'success'); })
+                    .catch(err => { row.classList.remove('is-busy'); toast(err.message, 'danger'); });
+            });
         }
     });
 
@@ -223,7 +337,7 @@
         form.dataset.busy = '1';
         t.readOnly = true; send.disabled = true;
         feedback('comment', { id: card.dataset.anId, body: text })
-            .then(d => { card.dataset.comOpen = '1'; setSocial(card, d.html, true); })
+            .then(d => { card.dataset.comOpen = Math.max(+card.dataset.comOpen || 0, 2) + 1; setSocial(card, d.html, true); })
             .catch(err => { t.readOnly = false; send.disabled = false; delete form.dataset.busy; toast(err.message, 'danger'); });
     });
 
@@ -387,7 +501,10 @@
             act.textContent = r ? 'Back to vote' : 'Show results';
             return;
         }
-        if (a === 'end' && !confirm('End this poll now? No one can vote after this.')) return;
+        if (a === 'end' && !act.dataset.sure) {
+            itsmConfirm({ title: 'End this poll now?', message: 'No one can vote after this.', confirmText: 'End poll', variant: 'warning' }).then(ok => { if (ok) { act.dataset.sure = '1'; act.click(); delete act.dataset.sure; } });
+            return;
+        }
         const fields = { poll_id: poll.dataset.pollId, _t: Date.now() };
         if (a === 'vote') fields.options = [...poll.querySelectorAll('.an-poll-opt.is-picked')].map(o => o.dataset.optId);
         act.disabled = true;
@@ -395,6 +512,9 @@
             .then(d => { setPoll(poll, d.html); if (a !== 'vote') toast(d.message, 'success'); })
             .catch(err => { act.disabled = false; toast(err.message, 'danger'); });
     });
+
+    // Bagong feed galing sa iba (live_tables.js)
+    window.AN_LIVE = { set(html) { feed.innerHTML = html; recountChips(); applyFilter(); }, reveal };
 
     if (!cfg.canManage) return;
 
@@ -409,11 +529,10 @@
     }
     function setFeed(html, focusId) {
         feed.innerHTML = html;
-        setupReadMore(feed);
         recountChips();
         applyFilter();
         if (focusId) {
-            const c = feed.querySelector(`.an-card[data-an-id="${focusId}"]`);
+            const c = reveal(focusId);
             if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('is-flash'); setTimeout(() => c.classList.remove('is-flash'), 1800); }
         }
     }
@@ -771,8 +890,9 @@
     }
     pollAdd.addEventListener('click', () => { if (!pollAns.children.length) fillPoll(undefined); pollState.locked = false; setPollUi(true); $('anPollQ').focus(); });
     $('anPollDel').addEventListener('click', () => {
-        if (pollState.locked && !confirm('Remove this poll? Its votes will be deleted when you save.')) return;
-        fillPoll(undefined); clearErr('poll');      // undefined: tandaan na may dating poll (para matanggal pag-save)
+        const go = () => { fillPoll(undefined); clearErr('poll'); };      // undefined: tandaan na may dating poll (para matanggal pag-save)
+        if (!pollState.locked) { go(); return; }
+        itsmConfirm({ title: 'Remove this poll?', message: 'Its votes will be deleted when you save.', confirmText: 'Remove', variant: 'danger' }).then(ok => { if (ok) go(); });
     });
     $('anPollMore').addEventListener('click', () => { if (pollAns.children.length < 10) { pollAns.appendChild(answerRow()); refreshAnswers(); pollAns.lastElementChild.querySelector('input').focus(); } });
     pollAns.addEventListener('click', e => {
@@ -905,9 +1025,11 @@
             api('pin', fd).then(r => { setFeed(r.html, d.id); toast(r.message, 'success'); }).catch(err => toast(err.message, 'danger'));
         }
         if (act === 'delete') {
-            if (!confirm(`Delete "${d.title}"?\n\nThis also removes its images and files. This cannot be undone.`)) return;
-            const fd = new FormData(); fd.append('id', d.id);
-            api('delete', fd).then(r => { setFeed(r.html); toast(r.message, 'success'); }).catch(err => toast(err.message, 'danger'));
+            itsmConfirm({ title: 'Delete this announcement?', message: d.title, note: 'Its images and files are also removed. This cannot be undone.', confirmText: 'Delete', variant: 'danger' }).then(ok => {
+                if (!ok) return;
+                const fd = new FormData(); fd.append('id', d.id);
+                api('delete', fd).then(r => { setFeed(r.html); toast(r.message, 'success'); }).catch(err => toast(err.message, 'danger'));
+            });
         }
     });
 })();

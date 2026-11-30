@@ -145,7 +145,7 @@ foreach ($rows as $r) {
 //  Activity ng mga item na iyon (pinakabago muna)
 // ---------------------------------------------------------------------------
 $FIELD = [
-    'status' => 'Status', 'purchaser' => 'Assigned Purchaser', 'category' => 'Category', 'priority' => 'Urgency',
+    'lmr_no' => 'LMR No.', 'status' => 'Status', 'purchaser' => 'Assigned Purchaser', 'category' => 'Category', 'priority' => 'Urgency',
     'po_no' => 'PO Number', 'order_status' => 'Order Status', 'goods_received' => 'Goods Received',
 ];
 $LABELLED = ['status', 'priority', 'order_status', 'goods_received'];    // lowercase na value -> "Final PO Approved"

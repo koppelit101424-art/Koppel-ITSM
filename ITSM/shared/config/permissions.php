@@ -29,7 +29,7 @@ if (!function_exists('perm_catalog')) {
 
     function perm_catalog(): array
     {
-        return [
+        $catalog = [
             // =================================================================
             //  USER PORTAL (ITSM/user)
             // =================================================================
@@ -54,9 +54,11 @@ if (!function_exists('perm_catalog')) {
                         'purch.view_own'     => ['View own', 'view', 'See the requests they filed'],                       // shared/purchasing/purch_table.php (purch_viewer)
                         'purch.view_dept'    => ["See department's requests", 'view', 'See all requests of their department'],
                         'purch.view_group'   => ["See company group's requests", 'view', 'See requests of the whole company group (Purchasing view)'],
+                        'purch.view_all'     => ['See all companies', 'view', 'See requests of every company: Koppel, HEEC, HIMC and HI-AIRE'], // purch_table.php (purch_viewer)
                         'purch.create'       => ['Create', 'create', 'File a new purchase request (LMR)'],                 // shared/purchasing/create_request.php
                         'purch.edit_lmr_no'  => ['Change LMR number', 'edit', 'Type a custom LMR No. when creating'],      // create_request.php (lmr_no)
                         'purch.edit_own'     => ['Edit own', 'edit', 'Change their own request'],                          // user ?page=ticket/includes/edit_request
+                        'purch.cancel_own'   => ['Cancel own', 'status', 'Cancel their own request while it is still Pending (kept in history)'], // cancel_lmr.php
                         'purch.update'       => ['Update request', 'status', 'Change status, purchaser, PO no. and order status'], // update_purch_request.php
                         'purch.assign_self'  => ['Assign to me', 'status', 'Take a request as the purchaser'],             // assign_request.php
                         'purch.bulk_update'  => ['Bulk update', 'status', 'Update many requests at once'],                 // bulk_update_requests.php
@@ -150,6 +152,11 @@ if (!function_exists('perm_catalog')) {
                         'aannounce.view'     => ['View', 'view', 'See posted announcements in the admin portal'],          // admin ?page=announcement/announcements
                         'announce.manage'    => ['Post / delete', 'manage', 'Create and remove announcements'],            // admin ?page=announcement/announcements (?ajax=announcement_api)
                     ]],
+                    'a_feedback' => ['label' => 'Issues (Feedback)', 'icon' => 'bi-bug', 'actions' => [
+                        'afeedback.view'     => ['View', 'view', 'See the reports sent by users'],                         // admin ?page=feedback
+                        'afeedback.manage'   => ['Triage and reply', 'status', 'Change status, assign, reply and add notes'],  // ajax=feedback (update, message)
+                        'afeedback.repo'     => ['GitHub issues', 'manage', 'Create, link and close GitHub issues'],        // ajax=feedback (gh_*)
+                    ]],
                     'organization' => ['label' => 'Organization', 'icon' => 'bi-diagram-3', 'actions' => [
                         'org.company'        => ['Manage companies', 'manage', 'Add or edit companies'],                   // ?page=organization/company
                         'org.departments'    => ['Manage departments', 'manage', 'Add or edit departments'],               // ?page=organization/departments
@@ -160,6 +167,12 @@ if (!function_exists('perm_catalog')) {
                         'users.delete'       => ['Delete users', 'delete', 'Remove user accounts'],                        // organization/crud/delete_user
                         'users.export'       => ['Export / print users', 'export', 'Download or print the user list'],     // users page: Export CSV / Print
                     ]],
+                    'deploy' => ['label' => 'Control Panel', 'icon' => 'bi-rocket-takeoff', 'actions' => [
+                        'deploy.view'        => ['View', 'view', 'See the control panel (staging only)'],               // admin ?page=deploy
+                        'deploy.commit'      => ['Commit and pull request', 'manage', 'Commit, push and merge pull requests'],
+                        'deploy.db'          => ['Copy database', 'manage', 'Replace the staging database with a copy of production'],
+                        'deploy.release'     => ['Release', 'manage', 'Release, transfer users and roll back production'],
+                    ]],
                     'system' => ['label' => 'System', 'icon' => 'bi-gear', 'actions' => [
                         'logs.view'          => ['View logs', 'view', 'See user and system logs'],                         // ?page=logs, ajax=fetch_logs
                         'settings.manage'    => ['Manage settings', 'manage', 'System settings, backup, clear logs'],      // ?page=settings
@@ -168,6 +181,9 @@ if (!function_exists('perm_catalog')) {
                 ],
             ],
         ];
+        // Control Panel: sa staging lang makikita (kasama ang permissions nito)
+        if (strpos(__DIR__, 'staging') === false) unset($catalog['admin']['modules']['deploy']);
+        return $catalog;
     }
 
     /* Lahat ng key => label (pang-validate at para sa logs) */
@@ -199,7 +215,7 @@ if (!function_exists('perm_catalog')) {
     {
         $requester = ['tickets.view_own', 'tickets.create', 'tickets.ai_create', 'tickets.chat', 'tickets.close_own',
                       'itlmr.view_own', 'itlmr.create', 'itlmr.edit_own', 'itlmr.print',
-                      'purch.view_own', 'purch.create', 'purch.edit_own', 'purch.attach', 'purch.comment', 'purch.goods', 'purch.print',
+                      'purch.view_own', 'purch.create', 'purch.edit_own', 'purch.cancel_own', 'purch.attach', 'purch.comment', 'purch.goods', 'purch.print',
                       'announce.view', 'mytx.view'];
         return [
             'requester' => ['Basic requester', 'Tickets, IT LMR and Purchasing LMR for their own requests', $requester],
@@ -210,7 +226,7 @@ if (!function_exists('perm_catalog')) {
                                                      'purch.bulk_update', 'purch.attach_po', 'purch.export'])],
             'purch_admin' => ['Purchasing admin', 'Purchasing staff + LMR settings and custom LMR numbers',
                             array_merge($requester, ['purch.view_dept', 'purch.view_group', 'purch.update', 'purch.assign_self',
-                                                     'purch.bulk_update', 'purch.attach_po', 'purch.export', 'purch.edit_lmr_no', 'purch.settings'])],
+                                                     'purch.bulk_update', 'purch.attach_po', 'purch.export', 'purch.edit_lmr_no', 'purch.settings', 'purch.view_all'])],
             'it_staff' => ['IT staff', 'Admin portal: tickets, IT LMR, inventory, desktops (no delete, no settings)',
                             array_merge($requester, ['dashboard.view', 'atickets.view_all', 'atickets.view_assigned', 'atickets.create',
                                 'atickets.reply', 'atickets.update', 'aitlmr.view', 'aitlmr.create', 'aitlmr.edit', 'aitlmr.status',
@@ -220,7 +236,8 @@ if (!function_exists('perm_catalog')) {
                                 'desktops.export', 'creds.view', 'users.view', 'aannounce.view'])],
             'viewer' => ['View only', 'Can see lists but cannot change anything', array_values(array_filter(array_keys(perm_keys()),
                             static fn($k) => in_array(perm_type($k), ['view'], true) && $k !== 'creds.reveal'))],
-            'everything' => ['Full access', 'Every action in both portals (like an admin)', array_keys(perm_keys())],
+            'everything' => ['Full access', 'Every action in both portals (like an admin)',
+                            array_values(array_filter(array_keys(perm_keys()), static fn($k) => strncmp($k, 'deploy.', 7) !== 0))],
         ];
     }
 

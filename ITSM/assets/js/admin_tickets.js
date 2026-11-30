@@ -249,14 +249,19 @@ jQuery(function ($) {
         else window.location.href = '?page=ticket/view_ticket&ticket_id=' + id;
     }
     // Binuksan ang ticket (pati sa ‹ › ng View Ticket): wala nang NEW / UPDATED
-    document.addEventListener('ticket:opened', e => {
-        const tr = tableEl.querySelector(`tbody tr[data-ticket-id="${+(e.detail || {}).id}"]`);
+    let viewingId = 0;                                       // ticket na bukas ngayon sa pop-up
+    function clearUnread(tr) {
         if (!tr || !tr.dataset.read) return;
         tr.classList.remove('tk-unread', 'tk-unread-new', 'tk-unread-updated');
         delete tr.dataset.read;
         tr.querySelector('.tk-new-badge')?.remove();
-        recount?.();
+    }
+    document.addEventListener('ticket:opened', e => {
+        viewingId = +(e.detail || {}).id || 0;
+        // Lahat ng page ng table (hindi lang ang nakikita)
+        clearUnread(table.rows().nodes().toArray().find(tr => +tr.dataset.ticketId === viewingId));
     });
+    document.addEventListener('ticket:closed', () => { viewingId = 0; });
     $(tableEl).on('click', 'tbody tr', function (e) {
         if (e.target.closest('button, a, .dropdown, input, select')) return;
         const id = +this.dataset.ticketId;
@@ -550,6 +555,7 @@ jQuery(function ($) {
         tmp.innerHTML = html.trim();
         const tr = tmp.querySelector('tr');
         if (!tr) return;
+        if (+id === viewingId && !document.hidden) clearUnread(tr);   // bukas ngayon: hindi na "UPDATED"
         if (old) {
             // Sa parehong puwesto: palitan ang laman at data, saka basahin ulit ng DataTables
             old.dataset.at = tr.dataset.at;

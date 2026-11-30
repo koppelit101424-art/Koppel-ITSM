@@ -9,7 +9,7 @@
  *              Assets          -> Inventory ▾ (Assets, Desktops, Issuance), Credentials
  *              Administration  -> Organization ▾ (Company, Departments, Users),
  *                                 Permissions, Logs, Settings
- *              Account         -> My signatures
+ *              Account         -> Help Center, My signatures
  *            Open (may text) o collapsed (icon lang + tooltip); naaalala
  *            (page_boot.js). Tinatago ng perm_gate.js ang bawal na link at ang
  *            grupong wala nang laman.
@@ -57,24 +57,26 @@ $navGroup = function (string $icon, string $label, bool $open, string $inner) {
         <!-- OVERVIEW -->
         <div class="menu-group-title">Overview</div>
         <?= $navLink('?page=dashboard', 'bi bi-grid-1x2', 'Dashboard', $page == 'dashboard', 'dashboard.view') ?>
-        <?= $navLink('?page=announcement/announcements', 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', 'aannounce.view') ?>
+        <?= $navLink('?page=announcement/announcements', 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', 'aannounce.view', ' data-nb="announce"') ?>
 
         <!-- SERVICE DESK -->
         <div class="menu-group-title">Service desk</div>
         <?= $navGroup('bi bi-ticket-perforated', 'Tickets', in_array($page, $tickets_pages),
-                $navLink('?page=ticket/all_tickets', 'bi bi-inbox', 'All Tickets', $page == 'ticket/all_tickets', 'atickets.view_all')
+                $navLink('?page=ticket/all_tickets', 'bi bi-inbox', 'All Tickets', $page == 'ticket/all_tickets', 'atickets.view_all', ' data-nb="ticket"')
               . $navLink('?page=ticket/assigned_tickets', 'bi bi-person-check', 'Assigned Tickets', $page == 'ticket/assigned_tickets', 'atickets.view_assigned')
               . $navLink('?page=ticket/sla', 'bi bi-stopwatch', 'SLA', $page == 'ticket/sla', 'sla.view')) ?>
-        <?= $navLink('?page=ticket/requests', 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', 'aitlmr.view') ?>
-        <?= $navLink('?page=ticket/purch_lmr', 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', 'apurch.view') ?>
+        <?= $navLink('?page=ticket/requests', 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', 'aitlmr.view', ' data-nb="it_lmr"') ?>
+        <?= $navLink('?page=ticket/purch_lmr', 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', 'apurch.view', ' data-nb="purch"') ?>
+
+        <?= $navLink('?page=feedback', 'bi bi-bug', 'Issues', $page == 'feedback', 'afeedback.view', ' data-nb="feedback"') ?>
 
         <!-- ASSETS -->
         <div class="menu-group-title">Assets</div>
         <?= $navGroup('bi bi-box-seam', 'Inventory', in_array($page, $inventory_pages),
                 // Assets: naka-highlight din sa lumang ?page=inventory/asset_listing
-                $navLink('?page=inventory/all_assets', 'bi bi-hdd-stack', 'Assets', $page == 'inventory/all_assets' || $page == 'inventory/asset_listing', 'assets.view')
+                $navLink('?page=inventory/all_assets', 'bi bi-hdd-stack', 'Assets', $page == 'inventory/all_assets' || $page == 'inventory/asset_listing', 'assets.view', ' data-nb="asset"')
               . $navLink('?page=inventory/desktops', 'bi bi-pc-display', 'Desktops', $page == 'inventory/desktops', 'desktops.view')
-              . $navLink('?page=inventory/transactions', 'bi bi-receipt', 'Issuance', $page == 'inventory/transactions', 'tx.view')) ?>
+              . $navLink('?page=inventory/transactions', 'bi bi-receipt', 'Issuance', $page == 'inventory/transactions', 'tx.view', ' data-nb="issued"')) ?>
         <?= $navLink('?page=inventory/credentials', 'bi bi-key', 'Credentials', $page == 'inventory/credentials', 'creds.view') ?>
 
         <!-- ADMINISTRATION -->
@@ -89,11 +91,15 @@ $navGroup = function (string $icon, string $label, bool $open, string $inner) {
             <?php /* Logs: User Logs + System Logs (activity_logs) */ ?>
             <?= $navLink('?page=logs', 'bi bi-journal-text', 'Logs', $page == 'logs', 'logs.view') ?>
             <?= $navLink('?page=settings', 'bi bi-gear', 'Settings', $page == 'settings', 'settings.manage') ?>
+            <?php /* Control Panel: PR, kopya ng database, release (sa staging lang) */ ?>
+            <?= strpos(__DIR__, 'staging') !== false ? $navLink('?page=deploy', 'bi bi-rocket-takeoff', 'Control Panel', $page == 'deploy', 'deploy.view') : '' ?>
         <?php endif; ?>
 
         <!-- ACCOUNT -->
         <div class="menu-group-title">Account</div>
+        <?= $navLink('?page=help/center', 'bi bi-question-circle', 'Help Center', $page == 'help/center') ?>
         <?= $navLink('?page=signature', 'bi bi-pen', 'My Signatures', $page == 'signature') ?>
+        <?= $navLink('?page=about', 'bi bi-info-circle', 'About ITSM', $page == 'about') ?>
     </div>
 
     <!-- FOOTER -->

@@ -67,6 +67,7 @@
         onState: setLive,
         onDelta: d => {
             if (!d.ticket || d.ticket.id !== tid) return;
+            document.dispatchEvent(new CustomEvent('ticket:opened', { detail: { id: tid } }));     // nakikita ngayon: basa na
             chat.addLive(d.messages || [], false);
             if (d.pins) chat.setPins(d.pins);
             if (d.logs && d.logs.length) appendLogs(d.logs);
@@ -327,7 +328,7 @@
         chat.autoGrow();
         chat.toBottom();
     });
-    modalEl.addEventListener('hidden.bs.modal', () => { live.stop(); clearInterval(slaTimer); tid = 0; });
+    modalEl.addEventListener('hidden.bs.modal', () => { document.dispatchEvent(new CustomEvent('ticket:closed')); live.stop(); clearInterval(slaTimer); tid = 0; });
 
     function setTab(name) {
         const wasChat = !!modalEl.querySelector('[data-tv-pane="chat"].active');

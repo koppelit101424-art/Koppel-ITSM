@@ -822,6 +822,11 @@ if (!function_exists('log_activity')) {
             $merged[$i] = true;
         }
 
+        // Hilaw na listahan para sa realtime + notifications (shared/helpers/live.php)
+        foreach ($rows as $i => $r) {
+            if (!isset($merged[$i])) $out['raw'][] = ['tbl' => $r['tbl'], 'pk' => $r['pk'], 'op' => $r['op'], 'data' => $r['data']];
+        }
+
         $perTable = [];
         foreach ($rows as $i => $r) {
             if (isset($merged[$i])) continue;
@@ -1194,6 +1199,10 @@ if (!function_exists('log_activity')) {
                 $state['changes'] = $readOnly ? null : itsm_log_changes();
             } finally {
                 $state['busy'] = false;
+            }
+            if (!empty($state['changes']['raw']) && ($liveDb = itsm_log_db())) {      // realtime na table + notifications
+                require_once __DIR__ . '/live.php';
+                live_dispatch($liveDb, $state['changes']['raw'], (int) (itsm_log_user()['id'] ?? 0));
             }
             itsm_log_request();
             // May sariling log_activity() ang page: idagdag doon ang mga binago

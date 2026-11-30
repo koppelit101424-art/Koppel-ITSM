@@ -157,7 +157,7 @@ if (isset($_GET['copy_item'])) {
     </div>
 </div>
 
-<script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<?php /* jQuery, DataTables, Bootstrap: nasa <head> na ng index.php. HUWAG i-load ulit dito: nadodoble ang click (hal. dropdown ng bell: bukas-sara) */ ?>
 <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {

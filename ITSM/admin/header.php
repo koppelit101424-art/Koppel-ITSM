@@ -29,7 +29,7 @@ $initials = strtoupper(
   ============================================================================
    ANO ITO : Icon (walang text) sa kaliwa ng notification bell. Binubuksan ang
              Change Logs pop-up (#changelogModal).
-   DATA    : admin/changelog_modal.php  <-  shared/changelogs/changelog-vX.XX.txt
+   DATA    : shared/changelog_modal.php  <-  shared/changelogs/changelog-vX.XX.txt
   ============================================================================
 -->
 <button type="button" class="changelog-btn" data-bs-toggle="modal" data-bs-target="#changelogModal"
@@ -82,7 +82,7 @@ $initials = strtoupper(
 </div>
 </div>
 
-<?php include __DIR__ . '/changelog_modal.php'; ?>
+<?php include __DIR__ . '/../shared/changelog_modal.php'; ?>
 
 
 <!-- Drawer overlay -->

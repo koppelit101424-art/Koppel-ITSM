@@ -123,7 +123,7 @@ include 'add_item_sql.php';
     </div>
 </div>
 
-<script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<?php /* jQuery, DataTables, Bootstrap: nasa <head> na ng index.php. HUWAG i-load ulit dito: nadodoble ang click (hal. dropdown ng bell: bukas-sara) */ ?>
 
 <script>
 document.addEventListener("DOMContentLoaded", function() {

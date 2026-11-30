@@ -8,7 +8,7 @@
  *                                  (All Tickets, o siya ang assigned)
  *               ticket_msg      -> bagong message sa conversation:
  *                                  galing sa requester -> assigned staff
- *                                  (wala pang assigned -> staff na may access);
+ *                                  (Triage / wala pang assigned -> staff na may access);
  *                                  galing sa staff -> requester (+ assigned)
  *               ticket_activity -> status / priority / reassign / rating:
  *                                  requester + assigned (hindi ang gumawa)
@@ -37,6 +37,9 @@
 if (!function_exists('tn_event')) {
     require_once __DIR__ . '/notifications.php';
     require_once __DIR__ . '/permissions.php';
+
+    // Default na assignee ng bagong ticket (save_ticket.php): ibig sabihin ay wala pang humahawak
+    if (!defined('TN_TRIAGE_ID')) define('TN_TRIAGE_ID', 1);
 
     function tn_ready(mysqli $conn): bool
     {
@@ -109,6 +112,7 @@ if (!function_exists('tn_event')) {
             $actorId   = $actorId ?? (int) ($_SESSION['user_id'] ?? 0);
             $requester = (int) $t['user_id'];
             $assigned  = (int) $t['assigned_to'];
+            if ($assigned === TN_TRIAGE_ID) $assigned = 0;            // Triage = wala pang humahawak
             $who       = tn_name($conn, $actorId);
             $label     = tn_label($t);
 
@@ -139,25 +143,36 @@ if (!function_exists('tn_event')) {
                 return;
             }
 
-            // ticket / log: pinakabagong pampublikong pagbabago
-            $s = $conn->prepare("SELECT changed_by, action_type, field_name, new_value FROM ticket_logs
-                                  WHERE ticket_id = ? AND action_type <> 'comment' ORDER BY log_id DESC LIMIT 1");
-            $s->bind_param('i', $ticketId);
+            // ticket / log: ang pagbabagong KAKAGAWA lang ng actor (hindi lumang log)
+            $handlers = $assigned ? [$assigned] : tn_staff($conn, $t);
+            $s = $conn->prepare("SELECT action_type, field_name, new_value, is_public FROM ticket_logs
+                                  WHERE ticket_id = ? AND changed_by = ? AND created_at >= NOW() - INTERVAL 10 SECOND
+                                  ORDER BY log_id DESC LIMIT 1");
+            $s->bind_param('ii', $ticketId, $actorId);
             $s->execute();
             $l = $s->get_result()->fetch_assoc();
             $s->close();
-            $field = (string) ($l['field_name'] ?? '');
-            $val   = trim((string) ($l['new_value'] ?? ''));
-            $by    = (int) ($l['changed_by'] ?? 0) ?: $actorId;
+            if (!$l) {                                                // walang log: rating ng requester
+                if ($kind === 'ticket' && $actorId === $requester) {
+                    notif_push($conn, $handlers, 'ticket_activity', $ticketId, $actorId, $label, $who . ' rated the ticket');
+                }
+                return;
+            }
+            $field = (string) $l['field_name'];
+            $val   = trim((string) $l['new_value']);
+            if ($l['action_type'] === 'comment' || $field === 'comment') {
+                $private = (int) $l['is_public'] !== 1;               // internal note: HINDI sa requester
+                notif_push($conn, $private ? $handlers : [$requester, $assigned], 'ticket_activity', $ticketId, $actorId, $label,
+                    $who . ($private ? ' added an internal note' : ' added a note'));
+                return;
+            }
             switch ($field) {
                 case 'status':      $what = 'changed the status to ' . ucwords($val); break;
                 case 'assigned_to': $what = 'assigned the ticket to ' . ($val !== '' ? $val : 'someone'); break;
                 case 'priority':    $what = 'changed the priority to ' . ucfirst($val); break;
-                case '':            $what = 'updated the ticket'; break;
-                default:            $what = 'updated ' . str_replace('_', ' ', $field);
+                default:            $what = 'updated the ' . str_replace(['ticket_', '_'], ['', ' '], $field);
             }
-            if ($kind === 'ticket' && $actorId === $requester && $field !== 'status') $what = 'updated the ticket';   // hal. rating ng user
-            notif_push($conn, [$requester, $assigned], 'ticket_activity', $ticketId, $by ?: $actorId, $label, tn_name($conn, $by ?: $actorId) . ' ' . $what);
+            notif_push($conn, $actorId === $requester ? $handlers : [$requester, $assigned], 'ticket_activity', $ticketId, $actorId, $label, $who . ' ' . $what);
         } catch (Throwable $e) {
             if (function_exists('log_system')) log_system('error', 'notify_failed', 'Ticket notification failed: ' . $e->getMessage(), ['ticket_id' => $ticketId, 'kind' => $kind], 'tickets');
         }
@@ -208,7 +223,7 @@ if (!function_exists('tn_event')) {
         $s->execute();
         foreach ($s->get_result()->fetch_all() as [$tid, $at]) $act[(int) $tid] = $at;
         $s->close();
-        $s = $conn->prepare("SELECT ticket_id, MAX(created_at) FROM ticket_logs WHERE changed_by <> ? AND action_type <> 'comment' GROUP BY ticket_id");
+        $s = $conn->prepare("SELECT ticket_id, MAX(created_at) FROM ticket_logs WHERE changed_by <> ? GROUP BY ticket_id");
         $s->bind_param('i', $userId);
         $s->execute();
         foreach ($s->get_result()->fetch_all() as [$tid, $at]) $act[(int) $tid] = max($act[(int) $tid] ?? '', $at);

@@ -15,7 +15,7 @@
  *            Teknik: "PJAX" / fetch-and-swap (kagaya ng Turbo Drive at
  *            htmx hx-boost), pero ginawa rito para sa mga script ng ITSM.
  *
- *  GAMIT   : Sa <head> ng admin/index.php, PAGKATAPOS ng jQuery + Bootstrap
+ *  GAMIT   : Sa <head> ng admin/index.php at user/index.php, PAGKATAPOS ng jQuery + Bootstrap
  *            at BAGO ang form_guard.js:
  *              <link rel="stylesheet" href="../assets/css/page_nav.css">
  *              <script src="../assets/js/page_nav.js"></script>
@@ -23,10 +23,11 @@
  *            Huwag i-AJAX ang isang link / form:  data-no-nav
  *            Lumipat gamit ang JS:                itsmNav.go('?page=dashboard')
  *            I-refresh ang page nang walang reload: itsmNav.reload()
+ *            Sariling Back/Forward ng page:       itsmNav.ownHistory()
  *            Linisin ang sariling bagay pag-alis: itsmNav.onLeave(fn)
  *            Pagkatapos mapalitan ang page:       document 'itsm:navload'
  *
- *  DATA    : Mga link na ?page= sa parehong portal (admin/index.php).
+ *  DATA    : Mga link na ?page= sa parehong portal (admin o user).
  *            Hindi sakop: ?ajax=, print, login, crud/ (lumang form page),
  *            target="_blank", download, POST form, Ctrl/Shift + click.
  *
@@ -41,7 +42,7 @@
 
     var NS = '.itsmpage';                       // namespace ng jQuery event ng page
     var SKIP_PAGE = /^(login$|\.\.\/)|(^|\/)(print|crud)\/|preview_|export|generate_/;
-    var HARD_KEY = 'itsmNavHard';               // mga page na laging buong reload
+    var HARD_KEY = 'itsmNavHard3' + (/\/user\//.test(location.pathname) ? 'U' : '');              // mga page na laging buong reload (2: naayos na ang Dashboard, kalimutan ang lumang listahan)
     var _setTimeout = window.setTimeout.bind(window);
     var _setInterval = window.setInterval.bind(window);
     var _clearTimeout = window.clearTimeout.bind(window);
@@ -270,6 +271,7 @@
     //  2. PAGLILINIS NG LUMANG PAGE
     // =====================================================================
     function teardown(content) {
+        ownHistory = false;
         var r = reg;
         reg = newReg();
 
@@ -366,7 +368,18 @@
         try { return new URL(href, location.href).searchParams.get('page') || ''; } catch (e) { return ''; }
     }
     function hardPages() {
-        try { return JSON.parse(sessionStorage.getItem(HARD_KEY) || '[]'); } catch (e) { return []; }
+        // { page: oras }: 10 minuto lang, para hindi habang-buhay na nagre-reload dahil sa isang error
+        try {
+            var o = JSON.parse(sessionStorage.getItem(HARD_KEY) || '{}');
+            return Object.keys(o).filter(function (k) { return Date.now() - o[k] < 600000; });
+        } catch (e) { return []; }
+    }
+    function addHard(p) {
+        try {
+            var o = JSON.parse(sessionStorage.getItem(HARD_KEY) || '{}');
+            o[p] = Date.now();
+            sessionStorage.setItem(HARD_KEY, JSON.stringify(o));
+        } catch (e) {}
     }
 
     /* URL na puwedeng i-swap, o null kung buong reload dapat */
@@ -456,6 +469,8 @@
         if (!swapping || !e || e.target !== window) return;
         lastErr = e;
         if (/already been declared|redeclar/i.test(e.message || '')) { e.preventDefault(); return; }
+        // Hindi sira ng page: abiso ng browser (Chrome), extension, ibang site
+        if (/ResizeObserver loop/i.test(e.message || '') || String(e.filename || '').indexOf(location.origin) !== 0) return;
         runErrors++;
     }, true);
 
@@ -512,6 +527,7 @@
      *  OUTPUT : Promise (tapos kapag napalitan na ang page)
      * ---------------------------------------------------------------------
      */
+    var ownHistory = false; // sariling Back / Forward ng page (hal. Purchasing LMR): walang reload
     var pending = null;     // lipat na pinindot habang tumatakbo pa ang script ng page
 
     function go(url, opt) {
@@ -593,8 +609,8 @@
                 if (runErrors) {
                     // May sira sa page kapag walang reload: buksan nang normal,
                     // at tandaan para diretso nang normal sa susunod.
-                    var p = current || 'dashboard', list = hardPages();
-                    if (list.indexOf(p) < 0) { list.push(p); try { sessionStorage.setItem(HARD_KEY, JSON.stringify(list)); } catch (e) {} }
+                    var p = current || 'dashboard';
+                    addHard(p);
                     console.warn('[page_nav] Script error sa "' + p + '" pagkatapos ng swap; normal na reload na lang.');
                     location.reload();
                     throw 'hard';
@@ -682,7 +698,7 @@
     _add.call(window, 'popstate', function (e) {
         var st = e.state || {};
         if (stripHash(location.href) === currentKey) return;                  // #hash lang ang nagbago
-        if (pageOf(location.href) === current && !st.itsmNav) return;
+        if (pageOf(location.href) === current && (ownHistory || !st.itsmNav)) { currentKey = stripHash(location.href); return; }   // page ang bahala
         if (!navigable(location.href)) { location.reload(); return; }
         go(location.href, { push: false, scroll: st.scroll || 0 });
     });
@@ -690,6 +706,7 @@
     window.itsmNav = {
         go: function (url) { var u = navigable(url); return u ? go(u, { push: true }) : (hard(url), Promise.resolve()); },
         reload: function () { return go(location.href, { push: false, scroll: window.scrollY }); },
+        ownHistory: function () { ownHistory = true; },                       // hanggang umalis sa page
         onLeave: function (fn) { if (typeof fn === 'function') reg.leave.push(fn); }
     };
 })();

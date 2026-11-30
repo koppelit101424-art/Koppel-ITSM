@@ -20,11 +20,11 @@ session_write_close();
 
 $t = atv_ticket($conn, $ticket_id, $me);
 if (!$t) {
-    // Nakita na ng staff ang ticket: basa na (NEW / UPDATED sa listahan at sa bell)
+    tv_json(['success' => false, 'message' => 'Ticket not found or you do not have access to it.'], 404);
+}
+
+// May access at nakita na ng staff ang ticket: basa na (listahan at bell)
 require_once __DIR__ . '/../../../shared/helpers/ticket_notify.php';
 tn_mark_seen($conn, $me, $ticket_id);
-
-tv_json(['success' => false, 'message' => 'Ticket not found or you do not have access to it.'], 404);
-}
 $delta = tv_delta($conn, $ticket_id, $me, (int) ($_GET['msg'] ?? 0), (int) ($_GET['log'] ?? 0), true);
 tv_json(['success' => true, 'ticket' => atv_summary($conn, $t, $me), 'realtime' => tv_realtime($ticket_id, $me)] + $delta);

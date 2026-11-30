@@ -354,6 +354,58 @@
         list: function () { return Object.keys(grpTr); }
     };
 
+    /*
+     * invLive.apply(doc) - bagong HTML ng page (live_tables.js): row lang na bago,
+     * nagbago o nabura ang ginagalaw; hindi lumilipat ng page at hindi nagbubukas ng group
+     */
+    function liveSig(tr) {
+        var o = {};
+        Array.prototype.forEach.call(tr.attributes, function (a) { if (a.name.indexOf('data-') === 0) o[a.name] = a.value; });
+        delete o['data-dt-row'];
+        return JSON.stringify(o);
+    }
+    window.invLive = {
+        apply: function (doc) {
+            if (!api) return;
+            var src = doc.getElementById('inventoryTable');
+            if (!src) return;
+            var now = {}, fresh = {}, grpSrc = {}, flash = [], dirty = {};
+            window.invUnits({}).forEach(function (tr) { now[tr.dataset.itemId] = tr; });
+            Array.prototype.forEach.call(src.querySelectorAll('tbody tr'), function (tr) {
+                if (tr.classList.contains('inv-grp-row')) grpSrc[tr.dataset.groupId] = tr;
+                else if (tr.dataset.itemId) fresh[tr.dataset.itemId] = tr;
+            });
+            Array.prototype.forEach.call(doc.querySelectorAll('template.inv-grp-units'), function (tpl) {
+                Array.prototype.forEach.call(tpl.content.children, function (tr) { if (tr.dataset && tr.dataset.itemId) { tr.dataset.groupId = tpl.dataset.groupId; fresh[tr.dataset.itemId] = tr; } });
+            });
+            var gone = Object.keys(now).filter(function (id) { return !fresh[id]; });
+            if (gone.length) window.invRemoveUnits(gone);
+            Object.keys(fresh).forEach(function (id) {
+                var f = fresh[id], old = now[id];
+                if (old) {
+                    if (liveSig(old) !== liveSig(f)) document.dispatchEvent(new CustomEvent('inventory:item-updated', { detail: { itemId: id, rowHtml: f.outerHTML } }));
+                    return;
+                }
+                var gid = f.dataset.groupId, tr = document.importNode(f, true);
+                if (gid && (grpTr[gid] || grpSrc[gid])) {
+                    adopt(tr, gid);
+                    if (!grpTr[gid]) {                                  // bagong group
+                        grpTr[gid] = document.importNode(grpSrc[gid], true);
+                        units[gid] = [];
+                        api.row.add(grpTr[gid]);
+                    }
+                    units[gid] = [tr].concat(units[gid]);
+                    dirty[gid] = true;
+                    flash.push(grpTr[gid]);
+                } else api.row.add(tr);
+                flash.push(tr);
+            });
+            Object.keys(dirty).forEach(refreshGroup);
+            if (flash.length) api.draw(false);
+            flash.forEach(function (tr) { tr.classList.remove('inv-row-new'); void tr.offsetWidth; tr.classList.add('inv-row-new'); });
+        }
+    };
+
     // =====================================================================
     //  PAGKA-INIT NG DATATABLE (inv_js.php)
     // =====================================================================

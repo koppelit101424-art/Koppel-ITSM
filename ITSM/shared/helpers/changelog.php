@@ -9,7 +9,8 @@
  *            "Change Logs" pop-up (walang code na babaguhin).
  *
  *  GAMIT   : require_once __DIR__ . '/<path>/shared/helpers/changelog.php';
- *            $versions = changelog_load();      // pinakabago muna
+ *            $versions = changelog_load();          // admin: lahat; pinakabago muna
+ *            $versions = changelog_load('user');    // user portal: para sa users lang
  *
  *  DATA    : Mga file na ang pangalan ay EKSAKTONG  changelog-vX.XX.txt
  *            (hal. changelog-v1.11.txt). Ang ibang file sa folder ay hindi
@@ -24,7 +25,10 @@
  *              - change 1                         <- "- " = bullet
  *
  *              any text here:
- *              - list here
+ *              - list here                        <- admin lang
+ *              - [all] list here                  <- admin at users
+ *              - [user] list here                 <- users lang (simpleng salita)
+ *              users title: text here             <- title sa user portal (optional)
  *
  *            Kapag wala o blangko ang "date & time", ang oras kung kailan
  *            na-save ang file ang ginagamit.
@@ -62,7 +66,7 @@ if (!function_exists('changelog_load')) {
      *           Walang folder o walang tamang file -> [].
      * ------------------------------------------------------------------------
      */
-    function changelog_load(): array
+    function changelog_load(string $portal = 'admin'): array
     {
         $versions = [];
         foreach ((array) @scandir(changelog_dir()) as $file) {
@@ -74,12 +78,36 @@ if (!function_exists('changelog_load')) {
             if (!is_file($path) || !is_readable($path)) {
                 continue;
             }
-            $versions[$m[1]] = changelog_parse($path, 'v' . $m[1]);
+            $entry = changelog_for(changelog_parse($path, 'v' . $m[1]), $portal);
+            if ($entry) $versions[$m[1]] = $entry;
         }
 
         // Pinakamataas na version muna (1.10 > 1.9)
         uksort($versions, static fn($a, $b) => version_compare($b, $a));
         return array_values($versions);
+    }
+
+    /*
+     * changelog_for() -> mga linya lang na para sa portal (walang [all] / [user] sa unahan)
+     * OUTPUT : version, o null kapag walang para sa users
+     */
+    function changelog_for(array $entry, string $portal): ?array
+    {
+        foreach ($entry['sections'] as &$s) {
+            $keep = [];
+            foreach ($s['items'] as $item) {
+                $for = preg_match('/^\[(all|user)\]\s*(.+)$/iu', $item, $m) ? strtolower($m[1]) : 'admin';
+                if ($for === 'all' || $for === $portal) $keep[] = $for === 'admin' ? $item : $m[2];
+            }
+            $s['items'] = $keep;
+        }
+        unset($s);
+        $entry['sections'] = array_values(array_filter($entry['sections'], static fn($s) => $s['items']));
+        if ($portal === 'user') {
+            if (!$entry['sections']) return null;
+            if ($entry['user_title'] !== '') $entry['title'] = $entry['user_title'];
+        }
+        return $entry;
     }
 
     /*
@@ -96,6 +124,7 @@ if (!function_exists('changelog_load')) {
         $entry = [
             'version'   => $version,
             'title'     => 'Version ' . ltrim($version, 'v'),
+            'user_title' => '',
             'timestamp' => (int) filemtime($path),     // default: kailan na-save ang file
             'has_time'  => true,
             'update'    => '',                         // Major / Minor
@@ -133,6 +162,8 @@ if (!function_exists('changelog_load')) {
                 if ($value !== '') {
                     $entry['title'] = $value;
                 }
+            } elseif ($current === null && in_array($key, ['users title', 'user title'], true)) {
+                $entry['user_title'] = $value;
             } elseif ($current === null && $key === 'version') {
                 // ang pangalan ng file ang sinusunod
             } elseif ($current === null && in_array($key, ['update', 'update type', 'type'], true)) {

@@ -28,13 +28,16 @@ if (!defined('ITSM_PORTAL')) {
  */
 require_once __DIR__ . '/../../shared/helpers/logger.php';
 
+// Production 1 / 2 (shared/deploy/slot.php): hiwalay ang session ng bawat isa,
+// kaya kailangang mag-login ulit para makapasok sa bagong release.
+require_once __DIR__ . '/../../shared/deploy/slot.php';
 if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.gc_maxlifetime', 28800); // 8 hours, dapat mas mahaba sa $timeout
     $env = (strpos(__DIR__, 'staging') !== false) ? 'STG' : 'PRD';
     if ($env === 'STG') {
         session_save_path('/var/lib/php/session/staging');
     }
-    session_name("ITSM_{$env}_USER");         // cookie name: ITSM_STG_USER
+    session_name("ITSM_{$env}" . itsm_slot_suffix() . "_USER");         // cookie name: ITSM_STG_USER
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
@@ -52,6 +55,8 @@ require_once __DIR__ . '/../../shared/helpers/impersonate.php';
 itsm_imp_boot();
 
 $timeout = 3600; // 15 minutes
+
+itsm_slot_boot();
 
 $currentPage = $_GET['page'] ?? '';
 

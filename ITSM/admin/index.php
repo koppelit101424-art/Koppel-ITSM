@@ -24,6 +24,16 @@ include "../includes/auth.php";
 
 
 /*
+ * LUMANG FULL PAGE NG PURCHASING LMR (hal. link sa email) -> bagong view sa
+ * Purchasing LMR page. Ang POST (lumang form) ay hindi ginagalaw.
+ */
+if ($page === 'ticket/view_purch_request' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && (int) ($_GET['request_id'] ?? 0) > 0) {
+    header('Location: index.php?page=ticket/purch_lmr&request_id=' . (int) $_GET['request_id']);
+    exit;
+}
+
+
+/*
  * SUBMIT GUARD: harang sa EKSAKTONG parehong POST na pumasok ulit sa loob
  * ng 3 segundo (double-click / retry ng mabagal na internet).
  * Nasa itaas ito para walang HTML na lumabas bago ang harang.
@@ -32,6 +42,11 @@ include "../includes/auth.php";
 require_once __DIR__ . '/../shared/helpers/submit_guard.php';
 itsm_submit_guard();
 
+
+/* Estado ng release (release_banner.js): may bagong version ba */
+if (($_GET['ajax'] ?? '') === 'release_state') {
+    itsm_slot_state_out();
+}
 
 /* KEEPALIVE: tinatawag ng JS habang may ginagawa ang user */
 if (($_GET['ajax'] ?? '') === 'keepalive') {
@@ -71,6 +86,9 @@ $ajax_endpoints = [
     'signature_api'         => 'signature/signature_api.php',               // My Signatures (list, save, preset, QR, image)
     'announcement_api'      => 'announcement/announcement_api.php',         // Announcements: save, pin, delete, feed
     'announcement_feedback' => '../shared/announcements/feedback_api.php',  // Announcements: Acknowledge + comments
+    'about'                 => '../shared/about/api.php',                    // About ITSM: contributors
+    'feedback'              => '../shared/feedback/api.php',                 // Issues (feedback ng users) + GitHub
+    'help'                  => '../shared/help/api.php',                     // Help Center: tanong, articles, AI, insights
     'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
     'fetch_subject_details' => 'ticket/includes/fetch_subject_details.php', // options ng napiling subject
     'update_status_lmr'     => 'ticket/includes/update_status_lmr.php',     // status ng IT LMR (isa o marami)
@@ -149,6 +167,9 @@ $ajax_endpoints = [
     'fetch_logs'            => 'activity_logs/fetch_logs.php',                        // rows ng Logs page (admin lang)
 ];
 
+// Control Panel: sa staging lang (wala ang files nito sa production)
+if (strpos(__DIR__, 'staging') !== false) { $ajax_endpoints['deploy'] = '../shared/deploy/api.php'; }
+
 $ajax = $_GET['ajax'] ?? '';
 
 if (isset($ajax_endpoints[$ajax])) {
@@ -205,7 +226,7 @@ if (in_array($page, $print_pages)) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IT System Management</title>
+<title>ITSM</title>
 <link rel="icon" type="image/x-icon" href="../assets/img/Koppel_bip.ico">
 <!-- Walang "pangit muna" pagka-reload: nakatago ang laman hanggang handa -->
 <link rel="stylesheet" href="../assets/css/page_boot.css">
@@ -239,6 +260,10 @@ if (in_array($page, $print_pages)) {
 <link rel="stylesheet" href="../assets/css/modal.css">
 <!-- Connection bar (No internet / Reconnecting) + loading + walang dobleng submit -->
 <link rel="stylesheet" href="../assets/css/net_status.css">
+<!-- GUIDED TOURS (Help Center): driver.js 1.14 (MIT, lokal) + tours.js -->
+<link rel="stylesheet" href="../assets/vendor/driverjs/driver.css">
+<script src="../assets/vendor/driverjs/driver.js.iife.js" defer></script>
+<script src="../assets/js/tours.js" defer></script>
 <?php if ($page !== 'login'): ?>
 <!-- Toast notifications (kanang-ibaba): showToast(), ?msg= at .alert -> toast -->
 <link rel="stylesheet" href="../assets/css/toast.css">
@@ -296,6 +321,18 @@ if (perm_allowed($conn, 'logs.view', (($_SESSION['user_type'] ?? '') === 'admin'
                 switch($page){
                         case "login":
                         include "login.php";
+                        break;
+                    case "feedback":
+                        include "feedback/feedback.php";
+                        break;
+                    case "deploy":   // Control Panel: sa staging lang; sa iba, Dashboard
+                        include strpos(__DIR__, 'staging') !== false ? "deploy/control_panel.php" : "dashboard.php";
+                        break;
+                    case "about":
+                        include "about/about.php";
+                        break;
+                    case "help/center":
+                        include "help/center.php";
                         break;
                     case "announcement/announcements":
                         include "announcement/announcements.php";
@@ -683,6 +720,10 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 </script>
 
+<?php if ($page !== 'login'): ?>
+<?php /* Bagong release: "Log in again" (Production 1 / 2) */ ?>
+<script src="../assets/js/release_banner.js" data-slot="<?= itsm_slot() ?>" defer></script>
+<?php endif; ?>
 <?php if ($page !== 'login'): ?>
 <script>
 /* HEARTBEAT: sinasabi sa server na may ginagawa pa ang user */

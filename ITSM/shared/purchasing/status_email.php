@@ -112,6 +112,7 @@ function sendPurchRequestStatusEmail(
 
     $allowedEmailStatuses = [
         'pending',
+        'lmr approved',
         'rejected',
         'goods received',
         'final po approved',
@@ -768,6 +769,10 @@ if ($newStatus === 'goods received') {
 
         case 'pending':
             $statusColor = '#f39c12';
+            break;
+
+        case 'lmr approved':
+            $statusColor = '#198754';
             break;
 
         case 'rejected':

@@ -5,10 +5,10 @@
  * ============================================================================
  *  ANO ITO : Listahan ng notifications ng naka-login na user, at "basa na".
  *  GAMIT   : GET  index.php?ajax=notifications            -> listahan + unread
- *            POST index.php?ajax=notifications  action=read  ids[]=5 | all=1
+ *            POST index.php?ajax=notifications  action=read  ids[]=5 | all=1 | group=it_lmr [refs[]=12]
  *            (dumadaan sa admin/index.php o user/index.php: naka-login na)
  *  DATA    : shared/helpers/notifications.php
- *  OUTPUT  : JSON { success, unread, items: [ {id, type, title, body, read, ts, link} ] }
+ *  OUTPUT  : JSON { success, unread, counts: {it_lmr: 2, ...}, items: [ {id, type, title, body, read, ts, link} ] }
  * ============================================================================
  */
 if (!isset($conn)) {                                   // pareho ng feedback_api.php
@@ -27,7 +27,9 @@ if ($uid <= 0) {
     exit;
 }
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'read') {
-    notif_mark_read($conn, $uid, !empty($_POST['all']) ? 'all' : (array) ($_POST['ids'] ?? []));
+    // group + refs[] = binuksan ang record ; group lang = "Mark all as read" ng kategorya
+    if (!empty($_POST['group'])) notif_mark_group_read($conn, $uid, (string) $_POST['group'], isset($_POST['refs']) ? array_slice((array) $_POST['refs'], 0, 300) : null);
+    else notif_mark_read($conn, $uid, !empty($_POST['all']) ? 'all' : (array) ($_POST['ids'] ?? []));
 }
 echo json_encode(['success' => true] + notif_list($conn, $uid, 20, $portal), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 exit;

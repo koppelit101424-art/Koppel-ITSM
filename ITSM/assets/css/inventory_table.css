@@ -319,6 +319,11 @@ table.dataTable.inv-table thead > tr > th.inv-check-cell:after { display: none !
 }
 .inv-grp-status { display: inline-flex; flex-wrap: wrap; gap: .25rem; justify-content: center; }
 .inv-grp-status .inv-pill { white-space: nowrap; }
+/* Status ng Assets: nasa kaliwa (katapat ng header) at pare-pareho ang lapad, kaya hanay-hanay ang mga pill */
+.inv-table td.inv-st { text-align: left; white-space: nowrap; }
+.inv-table td.inv-st .inv-grp-status { flex-wrap: nowrap; justify-content: flex-start; gap: .4rem; vertical-align: middle; }
+.inv-table td.inv-st .inv-pill { min-width: 7rem; font-variant-numeric: tabular-nums; }
+.inv-table:not([data-view="compact"]) td.inv-st .inv-grp-status { flex-direction: column; gap: .2rem; }   /* Expand: makitid ang column, patong ang mga pill */
 
 /* Mga unit sa ilalim ng group */
 .inv-table tbody tr.inv-unit-row > td { background: #fff; border-bottom-color: #f1f5f9; }

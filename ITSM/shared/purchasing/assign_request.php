@@ -29,6 +29,7 @@ if (!defined('ITSM_PORTAL') || !isset($conn)) {
 }
 
 require_once __DIR__ . '/../config/purchasing.php';
+require_once __DIR__ . '/lmr_number.php';      // LMR series number pagka-approve
 require_once __DIR__ . '/status_email.php';
 require_once __DIR__ . '/purch_table.php';     // purch_can() (Permissions)
 
@@ -163,7 +164,7 @@ try {
     // =====================================================
 
     // Listahan mula sa shared/config/purchasing.php (iisang source)
-    $allowed_statuses = purch_statuses();
+    $allowed_statuses = array_values(array_diff(purch_statuses(), ['cancelled']));   // requestor lang ang nagka-cancel
 
 
     if (!in_array(
@@ -381,6 +382,11 @@ try {
                 $currentRequest['status'] ?? ''
             )
         );
+
+
+    if ($oldStatus === 'cancelled') {
+        throw new Exception('This request was cancelled by the requestor. It can no longer be updated.');
+    }
 
 
     // =====================================================
@@ -808,6 +814,9 @@ try {
     // TRANSACTION
     // =====================================================
 
+    if (!purch_number_lock($conn)) {
+        throw new Exception('The system is busy assigning another LMR number. Please try again.');
+    }
     $conn->begin_transaction();
 
 
@@ -930,11 +939,14 @@ try {
         // COMMIT
         // -------------------------------------------------
 
+        $newNo = purch_assign_numbers($conn, [$request_id], (int) $current_user_id);      // REQ-… -> opisyal na LMR No.
         $conn->commit();
+        purch_number_unlock($conn);
 
     } catch (Throwable $e) {
 
         $conn->rollback();
+        purch_number_unlock($conn);
 
         throw $e;
     }
@@ -1005,6 +1017,7 @@ $newOrderStatus =
 
             $statusNotificationStatuses = [
                 'pending',
+                'lmr approved',
                 'final po approved',
                 'rejected'
             ];

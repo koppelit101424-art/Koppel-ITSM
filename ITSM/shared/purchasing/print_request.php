@@ -3,16 +3,22 @@
  * ============================================================================
  *  PURCHASING LMR - PRINT FORM (shared: user + admin)
  * ============================================================================
- *  ANO ITO : Printable na LMR form ng lahat ng item sa iisang LMR number.
+ *  ANO ITO : "Local Materials Requisition" ng lahat ng item sa iisang LMR No.
+ *            OPISYAL NA FORM NG KUMPANYA: kapareho ng print form ng production.
+ *            Huwag baguhin ang layout / itsura. Ang nadagdag lang:
+ *              IT reco box (bakanteng huling column): IT users lang;
+ *              Requestor Name, Project/Customer (linya kapag blangko), at
+ *              pangalan sa PREPARED BY.
  *
  *  GAMIT   : Hindi direktang binubuksan. Tinatawag ng placeholder:
  *              user/ticket/includes/print_purch_request.php?lmr_no=<LMR#>
  *              admin/ticket/includes/print_purch_request.php?lmr_no=<LMR#>
+ *              ...?ids=12,34,56  (maraming LMR sa iisang print)
  *
- *  DATA    : $_GET['lmr_no'] -> purch_request_tb, user_tb (requestor, approver).
- *            Pangalan ng nagpi-print: $_SESSION['fullname']
+ *  DATA    : $_GET['lmr_no'] o $_GET['ids'] -> purch_fetch_rows() (mga item na nakikita lang
+ *            ng user), purch_lmr_tb (requestor, project_customer, prepared_by)
  *
- *  OUTPUT  : HTML na naka-format para i-print (walang sidebar / header).
+ *  OUTPUT  : HTML na kusang nagpi-print (walang sidebar / header).
  * ============================================================================
  */
 
@@ -23,93 +29,71 @@ if (!defined('ITSM_PORTAL') || !isset($conn)) {
     exit('Forbidden.');
 }
 require_once __DIR__ . '/purch_table.php';
+
+// Papunta sa ITSM/assets: iba ang lalim kapag index.php o ticket/includes/*.php ang URL
+$assets = basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'index.php' ? '../assets/' : '../../../assets/';
+
 // PERMISSIONS: Print (kapag naka-ON ang Purchasing LMR)
 if (!purch_can($conn, 'purch.print')) {
     http_response_code(403);
-    echo '<link rel="stylesheet" href="../assets/vendor/bootstrap-icons/bootstrap-icons.min.css"><link rel="stylesheet" href="../assets/css/perm_gate.css">'
+    echo '<link rel="stylesheet" href="' . $assets . 'vendor/bootstrap-icons/bootstrap-icons.min.css"><link rel="stylesheet" href="' . $assets . 'css/perm_gate.css">'
        . perm_page_lock(purch_pkey('purch.print') ?: 'purch.print', 'this print-out');
     exit;
 }
-$fullname = $_SESSION['fullname'];
-// ✅ Get LMR No from URL (not request_id)
-$lmr_no = trim($_GET['lmr_no'] ?? '');
 
-if (empty($lmr_no)) {
-    die('LMR No is required.');
-}
-
-// ✅ Fetch ALL rows with this LMR No
-$sql = "SELECT * FROM purch_request_tb WHERE lmr_no = ? ORDER BY request_id ASC";
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("s", $lmr_no);
-$stmt->execute();
-$result = $stmt->get_result();
-
-$items = [];
-$shared = null;
-
-while ($row = $result->fetch_assoc()) {
-    if ($shared === null) {
-        // Capture shared info from first row
-        $shared = [
-            'lmr_no' => htmlspecialchars($row['lmr_no']),
-            'requestor' => htmlspecialchars($row['requestor']),
-            'department' => htmlspecialchars($row['department']),
-            'date_created' => !empty($row['date_created']) && $row['date_created'] !== '0000-00-00'
-                ? date('F j, Y', strtotime($row['date_created']))
-                : ''
-        ];
+/*
+ * ALIN ANG IPI-PRINT (iisang file, bawat LMR sa sariling page):
+ *   ?lmr_no=<LMR#>       isang LMR
+ *   ?ids=12,34,56        maraming LMR (isang request_id bawat LMR; max 50 LMR)
+ * Buong LMR ang naka-print; ang mga hindi nakikita ng user ay hindi kasama.
+ */
+const PURCH_PRINT_MAX = 50;
+$viewer = purch_viewer($conn);
+// IT reco box (huling column): IT users lang
+require_once __DIR__ . '/../helpers/it_user.php';
+$itBox = itsm_is_it_user($conn, (int) $viewer['user_id']);
+$lmrNo  = trim((string) ($_GET['lmr_no'] ?? ''));
+$nos    = $lmrNo !== '' ? [$lmrNo] : [];
+if (!$nos) {
+    $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? ''))), static fn($n) => $n > 0)));
+    if (!$ids) {
+        die('LMR No is required.');
     }
-    $items[] = $row;
+    $noOf = array_column(purch_fetch_rows($conn, $viewer, $ids), 'lmr_no', 'request_id');
+    foreach ($ids as $n) {                                     // ayos: gaya ng pagkakasunod sa listahan
+        if (isset($noOf[$n])) $nos[] = trim((string) $noOf[$n]);
+    }
+    $nos = array_values(array_unique($nos));
+}
+if (count($nos) > PURCH_PRINT_MAX) {
+    http_response_code(422);
+    die('You can print up to ' . PURCH_PRINT_MAX . ' LMRs at a time.');
+}
+$groups = $nos ? purch_group_rows(purch_utf8(purch_fetch_rows($conn, $viewer, [], $nos))) : [];
+$forms  = [];
+foreach ($nos as $no) {
+    if (!empty($groups[$no])) $forms[$no] = $groups[$no];
+}
+if (!$forms) {
+    http_response_code(404);
+    die('This LMR was not found, or you do not have access to it.');
 }
 
-if (empty($items)) {
-    die('No items found for LMR No: ' . htmlspecialchars($lmr_no));
-}
-
-$stmt->close();
-// Fetch all recommendations for this LMR
-$recStmt = $conn->prepare("
-    SELECT
-        rr.recommendation,
-        u.fullname,
-        rr.created_at
-    FROM request_recommendations rr
-    INNER JOIN request_tb r
-        ON rr.request_id = r.request_id
-    LEFT JOIN user_tb u
-        ON rr.recommended_by = u.user_id
-    WHERE r.lmr_no = ?
-    ORDER BY rr.created_at ASC
-");
-
-$recStmt->bind_param("s", $lmr_no);
-$recStmt->execute();
-$recommendations = $recStmt->get_result();
-
-$recommendationText = "";
-
-while ($rec = $recommendations->fetch_assoc()) {
-    $recommendationText .=
-        $rec['recommendation'] .
-        "\n";
-}
-
-$recStmt->close();
+$e           = static fn($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+$isCancelled = static fn($it) => strtolower(trim((string) $it['status'])) === 'cancelled';
+$title       = count($forms) === 1 ? (string) array_key_first($forms) : count($forms) . ' LMRs';
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-      <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/vendor/fontawesome/css/all.min.css">
-    <link rel="stylesheet" href="../assets/vendor/datatables/css/dataTables.bootstrap5.min.css">
-  <title>Print Request</title>
+      <link href="<?= $assets ?>vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+  <title><?= $e($title) ?> - Local Materials Requisition</title>
   <style>
     body { 
         font-family: 'Times New Roman', Times, serif; 
-        font-size: 8px; /* smaller font */
+        font-size: 10px; /* smaller font */
   
     }
     .container{
@@ -149,7 +133,7 @@ $recStmt->close();
       margin-left:23px;
     }
 
-    td.prepared_by{width: 11.2%; height: 65px;}
+    td.prepared_by{width: 11.2%; height: 65px; vertical-align: bottom;}
     td.checked_by, td.recom_by, td.noted_by, td.approved_by{width: 9.5%;}
     td.distribution{border-right: none; width: 12%;}
     td.distributions{border-right: none; width: 15.5%;}
@@ -167,14 +151,29 @@ $recStmt->close();
     table td {
     white-space: pre-wrap;
 }
+    /* Maraming LMR sa iisang print: bawat isa sa bagong page */
+    .lmr-form + .lmr-form { break-before: page; }
+    /* Landscape; ang laki ng papel ay nasa print dialog pa rin (A4, Letter o Legal) */
+    @page { size: landscape; margin: 10mm; }
+    .lmr-form { padding: 0 1px; }
+    .lmr-form .row { margin-right: 0; }              /* huwag lumampas sa kanan (napuputol ang guhit) */
+    tr, .lmr-sign { break-inside: avoid; }
   </style>
 </head>
 <body>
-  <div class="">
+<?php foreach ($forms as $lmrNo => $items):
+$first     = $items[0];
+$requestor = trim((string) ($first['lmr_requestor'] ?? '')) ?: trim((string) ($first['requestor_name'] ?? ''));
+$prepared  = trim((string) ($first['prepared_by'] ?? '')) ?: $requestor;      // gumawa ng LMR (kapag iba sa requestor)
+$project   = trim((string) ($first['project_customer'] ?? ''));
+$created   = !empty($first['date_created']) && strpos((string) $first['date_created'], '0000') !== 0
+    ? date('F j, Y', strtotime((string) $first['date_created'])) : '';
+$allCancelled = !array_filter($items, static fn($it) => !$isCancelled($it));      // buong LMR ay cancelled
+?>
+  <div class="lmr-form">
     <div class="container"></div>
     <div class="row">
         <div class="col-4">
-          <!-- <img src="../../asset/img/Koppel.jpg" width="100"> -->
           <p>Koppel, Inc</p>
         </div>
         <div class="col-4">
@@ -183,14 +182,14 @@ $recStmt->close();
     </div>
     <div class="row">
       <div class="col-8">
-        <p class="caps">REQUISITIONING DEPT: &emsp;&emsp; <u><?= $shared['department'] ?></u></p>
-        <!--<p class="caps">PROJECT/CUSTOMER: &emsp;&emsp; &emsp;<u><?= $shared['requestor'] ?></u></p>-->
-      <p class="caps">REQUESTOR: &emsp;&emsp; &emsp;<u><?= $shared['requestor'] ?></u></p>
+        <p class="caps">REQUISITIONING DEPT: &emsp;&emsp; <u><?= $e($first['department']) ?></u></p>
+        <p class="caps">REQUESTOR NAME: &emsp;&emsp; &emsp;<u><?= $e($requestor) ?></u></p>
+        <p class="caps">PROJECT/CUSTOMER: &emsp;&emsp; &emsp;<?= $project !== '' ? '<u>' . $e($project) . '</u>' : '____________________________' ?></p>
       </div>
       <div class="col-4">
-        <p class="caps">LMR NO: &emsp;&emsp;<u><?= $shared['lmr_no'] ?></u></p>
-        <p class="caps">DATE: &emsp;&emsp;&emsp;<u><?= $shared['date_created'] ?></u></p>
-        <p>P.0. NO: &emsp;&emsp;   ____________________________</p>
+        <p class="caps">LMR NO: &emsp;&emsp;<u><?= $e($lmrNo) ?></u><?= $allCancelled ? ' (CANCELLED)' : '' ?></p>
+        <p class="caps">DATE: &emsp;&emsp;&emsp;<u><?= $e($created) ?></u></p>
+        <p>P.O. NO: &emsp;&emsp;   ____________________________</p>
       </div>
     </div>
  
@@ -202,38 +201,29 @@ $recStmt->close();
           <th class="desc">DESCRIPTION</th>
           <th class="qty">QTY</th>
           <th class="oum">UoM</th>
-          <!-- <th class="price">PRICE</th> -->
           <th class="date">DATE NEEDED</th>
           <th class="remarks">REMARKS</th>
-          <th class="" ></th>
+          <?php if ($itBox): ?><th class="" ></th><?php endif; ?>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="lmr-rows">
       <?php foreach ($items as $index => $item): ?>
         <tr>
           <td><?= $index + 1 ?></td>
-        <td style="white-space: pre-wrap; "><?= htmlspecialchars($item['item']) ?></td>
-        <td style="white-space: pre-wrap; text-align: left; padding-left: 5px;"><?= htmlspecialchars($item['description']) ?></td>
-        <td style="white-space: pre-wrap;"><?= htmlspecialchars($item['quantity']) ?></td>
-        <td style="white-space: pre-wrap;"><?= htmlspecialchars($item['UoM']) ?></td>
-        <!-- <td style="white-space: pre-wrap;"></td> -->
-        <td style="white-space: pre-wrap;"><?= htmlspecialchars($item['date_needed']) ?></td>
-        <td style="white-space: pre-wrap; text-align: left; padding-left: 5px;"><?= htmlspecialchars($item['remarks']) ?></td>
+        <td style="white-space: pre-wrap; "><?= $e($item['item']) ?><?= !$allCancelled && $isCancelled($item) ? ' (CANCELLED)' : '' ?></td>
+        <td style="white-space: pre-wrap; text-align: left; padding-left: 5px;"><?= $e($item['description']) ?></td>
+        <td style="white-space: pre-wrap;"><?= $e($item['quantity']) ?></td>
+        <td style="white-space: pre-wrap;"><?= $e($item['UoM']) ?></td>
+        <td style="white-space: pre-wrap;"><?= $e($item['date_needed']) ?></td>
+        <td style="white-space: pre-wrap; text-align: left; padding-left: 5px;"><?= $e($item['remarks']) ?></td>
 
         </tr>
         <?php endforeach; ?>
-        <!-- First row: populated with real data -->
-         <!-- 19 blank rows for printing -->
-        <?php for ($i = 2; $i <= 17; $i++): ?>
-        <tr>
-          <td></td>
-          <td></td><td></td><td></td><td></td><td></td><td></td>
-        </tr>
-        <?php endfor; ?>
+        <!-- Mga bakanteng row: idinadagdag ng script sa ibaba (sakto sa isang page) -->
       </tbody>
         
     </table>
-    <table style="border-top: none;">
+    <table class="lmr-sign" style="border-top: none;">
       <tr class="f">
             <td colspan="2">PREPARED BY: </td>
             <td >CHECKED BY: </td>
@@ -245,51 +235,18 @@ $recStmt->close();
             <td class="distribution"> DISTRIBUTION</td>
         </tr>
         <tr>
-          <td colspan="2" class="prepared_by"></td>
+          <td colspan="2" class="prepared_by"><?= $e($prepared) ?></td>
           
-          <?php
-          $sql = "SELECT fullname FROM user_tb WHERE position = 'IT Assistant' LIMIT 1";
-          $result = $conn->query($sql);
-
-          $assistantName = '';
-
-          if ($result && $result->num_rows > 0) {
-              $row = $result->fetch_assoc();
-              $assistantName = $row['fullname'];
-          }
-          ?>
           <td class="checked_by"></td>
-          <?php
-          $sql = "SELECT fullname FROM user_tb WHERE position = 'IT Supervisor' LIMIT 1";
-          $result = $conn->query($sql);
-
-          $supervisorName = '';
-
-          if ($result && $result->num_rows > 0) {
-              $row = $result->fetch_assoc();
-              $supervisorName = $row['fullname'];
-          }
-          ?>
           <td class="recom_by"></td>
-          <?php
-          $sql = "SELECT fullname FROM user_tb WHERE position = 'IT Manager' LIMIT 1";
-          $result = $conn->query($sql);
-
-          $managerName = '';
-
-          if ($result && $result->num_rows > 0) {
-              $row = $result->fetch_assoc();
-              $managerName = $row['fullname'];
-          }
-          ?>
             <td class="noted_by"></td>
             <td class="approved_by"></td>
             <td class="distribution"></td>
             <td class="distribution"></td>
-            <td class="distributions">Original Copy (Purchasing Dept.) <br> Duplicate Copy (Requititioning Dept) </td>
+            <td class="distributions">Original Copy (Purchasing Dept.) <br> Duplicate Copy (Requisitioning Dept) </td>
         </tr>      
         <tr class="l">
-            <td colspan="2"> Date:<?= $shared['date_created'] ?></td>
+            <td colspan="2"> Date:<?= $e($created) ?></td>
             <td>  Date</td>
             <td>  Date</td>
             <td>  Date</td>
@@ -300,8 +257,34 @@ $recStmt->close();
     </table>
 
   </div>
+<?php endforeach; ?>
 
 <script>
+  /*
+   * BAKANTENG ROW: sakto sa isang page.
+   * Sinusukat ang form sa pinakamaliit na bahaging magkapareho ng A4 at Letter
+   * (landscape, 10mm margin): 259mm x 190mm, kaya kasya sa alinman sa dalawa.
+   * Kapag lampas na ang mga item: walang bakanteng row; tuloy sa susunod na
+   * page at umuulit ang header (kapareho ng production).
+   */
+  (function () {
+    var PAGE_W = 259, PAGE_H = 190, SAFE = 3;                 // mm (SAFE: palugit sa pagkakaiba ng browser)
+    var mm = 96 / 25.4;
+    function blankRow() {
+      var tr = document.createElement('tr');
+      for (var i = 0; i < 7; i++) tr.appendChild(document.createElement('td'));
+      return tr;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.lmr-form'), function (form) {
+      var body = form.querySelector('.lmr-rows');
+      var room = (PAGE_H - SAFE) * mm;
+      form.style.width = PAGE_W + 'mm';
+      while (form.offsetHeight <= room) body.appendChild(blankRow());
+      if (body.lastElementChild && !body.lastElementChild.textContent.trim()) body.lastElementChild.remove();   // ang lumampas
+      form.style.width = '';
+    });
+  })();
+
   // Auto print on page load
   window.onload = function() {
     window.print();
@@ -310,5 +293,3 @@ $recStmt->close();
 </body>
 </html>
 <?php $conn->close(); ?>
-       
-

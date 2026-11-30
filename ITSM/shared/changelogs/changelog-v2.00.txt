@@ -1,8 +1,37 @@
-title: Sessions, Security, Inventory, IT LMR & Connection Status
+title: Tickets, Purchasing LMR, Inventory, Help Center, Feedback & Realtime Updates
+users title: New look, live updates, Help Center, Feedback and easier requests
 version: v2.00
 update: Major
-date & time: 2026-11-20 14:00
+date & time: 2026-12-02
 new:
+- [all] Feedback: send problems, ideas and questions about this system, add screenshots, and follow the status and replies.
+- Issues (admin): triage the feedback of users with type, severity, priority, component, assignee, duplicate, replies and internal notes, and create or link a GitHub issue. Nothing is sent to GitHub automatically; names, contacts and internal addresses are removed first.
+- [all] About ITSM: what the system is, its version, and the portfolio of the people who built it (portrait, about, skills and GitHub).
+- About ITSM (admin): add, edit and remove contributors.
+- [all] Help Center: search in English or Tagalog, articles by category, and guided tours that show where to click.
+- Help Center (admin): manage articles, Insights about tickets, LMRs and assets, and AI settings. The AI assistant is OFF; it is ready to be turned on when the server has enough memory.
+- AI settings: choose the CPU or an available GPU, threads, memory limit and model; shows when a restart is needed and restarts the AI from the page.
+- Realtime updates: IT LMR, Purchasing LMR, Assets and Announcements update by themselves when someone else makes a change. Other pages show a "New data" button.
+- [user] Your IT LMR, Purchasing LMR and Announcements lists update by themselves. No need to refresh.
+- [all] Red numbers in the menu show what is unread in each page, and the browser tab shows the total.
+- [user] What's New: see the latest changes in the system from the clock icon at the upper right.
+- Change Logs are now also in the user portal (What's New), with user-friendly entries only.
+- Purchasing LMR: new status "LMR Approved" after Pending, in the tracker, filters, bulk update, emails and reports.
+- [user] Purchasing LMR has a new status, LMR Approved, after Pending.
+- [all] Purchasing LMR: a new request gets a request number (REQ) first. The LMR series number is given when it becomes LMR Approved, so two requests can no longer have the same number.
+- Purchasing LMR: "Open" card for LMR Approved to Draft PO Approved.
+- Purchasing LMR: Activity report of all LMRs in one view (status changes, all activity, or dates per status) with preview, filters and CSV, including company, urgency, date needed and remarks.
+- Purchasing LMR: Request View per purchaser, and Unassigned.
+- [all] Purchasing LMR: Expand all and Collapse all LMRs.
+- Purchasing LMR: full-page view of an LMR with Back, Previous and Next, and update of the whole LMR or one item.
+- [user] Purchasing LMR now opens in a full page with Back, Previous and Next.
+- [all] Purchasing LMR: Project / Customer, and Requestor and department can be changed when filing for someone else; the person who filed it is shown as Prepared by.
+- [all] Purchasing LMR: the requestor can cancel a request while it is still Pending. It stays in the history.
+- Purchasing LMR: admins can delete an LMR with a reason; a copy is kept. Deleted numbers are not used again.
+- Purchasing LMR: right-click menu, bulk print and print of all LMRs shown.
+- Purchasing LMR: permission "See all companies".
+- Purchasing LMR Settings: codes for departments that had none, such as Plant Engineering (PE), Operations (OPS), VRF and Traffic (TRAF).
+- [all] Announcements: 5 posts at a time with Newer and Older, and long comments and messages scroll inside their own frame.
 - Inventory: Add Item, Edit, Borrow and Issue are pop-up forms that save without reloading the page; the row updates in place. The forms always load the latest item details and stock.
 - Inventory: checkboxes to select items, with a bulk action bar and bulk delete.
 - Item Details pop-up has Previous / Next arrows (and Left / Right arrow keys) that follow the table's current sort, search and filters, with a counter such as "12 / 299".
@@ -30,9 +59,47 @@ new:
 - Assets > Issue: the issuance is linked automatically to the open IT LMR of the chosen user for the same item, and any stock the LMR reserved is used for it, so the stock is only deducted once (even when all of it was reserved). The Issue pop-up has a required "IT LMR" dropdown (only Pending LMRs of the chosen user, not consumables such as ink) and a "Request Status" field for that LMR (default: Proceed Request); the change is saved in the LMR history. "Issue To" lists only users with a Pending IT LMR.
 - IT LMR: new Source column (Expand view) and Source in Details: Issued from Assets, Reserved from Assets, For purchase, or Not set. Older LMRs without a record show "Not set" instead of "For purchase".
 - Issuance > Transaction Details: the Item is now a link; clicking it opens the Assets page with the Details of that asset.
+- Pages open without reloading the whole browser page in both portals, with a thin loading bar at the top.
+- Notification bell in both portals: announcements, tickets and messages, with a red number for what is unread.
+- Tickets: View Ticket is now a pop-up with live conversation, replies, attachments by paste or drag, search, pinned messages, activity, rating and SLA. Status and assignee changes use pop-ups and update the row without reloading.
+- Tickets: Create Ticket is a pop-up in both portals; admins can create one for a user. All and Assigned Tickets have status filters with counts, filters, Print, Export CSV and live updates.
+- Announcements: categories, search, pinned posts, formatted text, image gallery, files, polls, @mentions, Acknowledge and comments.
+- [user] When a new version is released, a message asks you to log in again. You can finish what you are doing first.
+- Permissions page: what each department, position or user can do, with presets, position hierarchy, Check access, and an Enforce switch per module. View as lets an admin see the system as another user (read only). Every department and IT position starts with the same access it had in v1.
+- Purchasing LMR: Create LMR is a pop-up with several items, default purchaser per category, and attachments.
+- Purchasing LMR: one row per LMR with its items under it, Details with Items, Attachments and Activity, PO attachments and Goods Received confirmation.
+- Purchasing LMR Settings: number format, prefixes per company, department and branch, request categories, and moving users to another department.
+- Inventory: items of the same kind can be grouped in one row; several units can be added at once with a scanner or a list of serial numbers.
+- Issuance: one issuance can have several items (ISS number), with edit, return, printed slip and bulk print or export.
+- Desktops: details, Add, Edit and Assign pop-ups, bulk assign and QR codes.
+- Credentials: category filters, password freshness, show or copy passwords, import and export.
+- Users: new list with filters, profile pop-up, bulk enable, disable, print and export.
+- My Signatures: up to 3 signatures, drawn or signed on a phone with a QR code.
+- Settings: one page with sections, search and save per section, including business hours, holidays and SLA targets. SLA page changes dates without reloading.
+- Logs: live logs in a floating box, exact database changes, and every click and input.
+- [user] New notification bell that tells you about announcements, ticket replies and updates.
+- [user] Tickets now open in a pop-up where you can chat with IT, add files, search messages and rate the service.
+- [user] Create a ticket without leaving the page.
+- [user] Announcements now have categories, search, pictures, polls, Acknowledge and comments.
+- [user] Create and edit an IT LMR in a pop-up, with your items on the left and the details on the right.
+- [user] Purchasing LMR now shows one row per request. Click it to see the items, files and activity.
+- [all] Issued Assets shows the items you have, the ones you returned, and your desktop.
+- [user] A bar at the top tells you when the internet connection is lost or slow, so nothing is saved halfway.
 
 improve:
-- Purchasing LMR: the list now looks and works like IT LMR: search, filter (Request View, Company, Department, Urgency, Order Status, Category, Created dates), status buttons with counts (including "Not Final PO"), Compact / Expand, and colored Status / Urgency / Order Status pills. Clicking a row opens a Details pop-up with ‹ › (and arrow keys); Purchasing can update the request there (purchaser, category, urgency, status, order status, PO, comment) and the row updates without reloading. Purchasing can select requests with the checkboxes and use the bar at the bottom for Bulk Update or Export of the selected requests. The ⋮ menu has View, Open full page, Edit and Print LMR. The page also loads faster (no extra database query per row).
+- [user] Pages now open faster, without reloading the whole page.
+- [all] Notifications are marked as read only when you open the item, click the notification, or choose Mark all as read. Unread items show NEW.
+- [all] Announcements: the New badge disappears once you have seen the post.
+- [all] Announcements: lighter color for pinned posts and a more compact layout.
+- [all] Purchasing LMR print follows the official company form, with blank rows that fit one page.
+- LMR print: the IT recommendation box is shown to IT users only.
+- [user] LMR print: the IT recommendation box is removed.
+- [all] Purchasing LMR: Days Elapsed stops at Final PO Approved (green), Rejected or Cancelled.
+- Purchasing LMR: the list is not filtered to your own company when you can see all companies.
+- Purchasing LMR: the activity export of one LMR now has company, urgency, date needed, remarks and LMR Approved.
+- [all] Pop-ups and confirmations of Feedback, Help Center and Announcements follow the standard look of the system.
+- Assets: cleaner Status column with aligned labels.
+- Purchasing LMR: the list now looks and works like IT LMR: search, filter (Request View, Company, Department, Urgency, Order Status, Category, Created dates), status buttons with counts (including "Not Final PO"), Compact / Expand, and colored Status / Urgency / Order Status pills. Clicking a row opens the LMR in a full page with Back, Previous and Next; Purchasing can update the request there (purchaser, category, urgency, status, order status, PO, comment) and the row updates without reloading. Purchasing can select requests with the checkboxes and use the bar at the bottom for Bulk Update or Export of the selected requests. The ⋮ menu has View, Edit and Print LMR. The page also loads faster (no extra database query per row).
 - IT LMR Details (admin and end user): Status History is now a panel on the left and Recommendations a panel on the right of the Details pop-up. Recommendations look like Facebook comments (avatar, name, message bubble, time), newest at the bottom. Admins can post a recommendation right there (Enter to post, Shift+Enter for a new line) without leaving the pop-up. On smaller screens the panels are shown below the details. Status History and Recommendations are only as tall as their content (no empty space), are hidden when empty, and can each be shown or hidden with the icon buttons at the upper right of the Details pop-up (remembered in the browser); the ‹ › buttons move to stay beside the visible panels. For admins, an LMR with no recommendations shows an "Add recommendation" button there, so one can still be posted. The Details footer has Close on the left and the actions on the right.
 - IT LMR (end user): the list now looks and works like the admin IT LMR page: search, filter (Reference Ticket, Created and Needed dates), status buttons with counts and Compact / Expand. Clicking a row opens a Details pop-up (‹ › and arrow keys for the previous / next request) with the item, request, remarks, items issued to you, status history and recommendations. Edit (your own Pending requests) and Print LMR (Proceed Request) are in the ⋮ menu and in Details.
 - Inventory table: new look with one header format (sort icon, column name, dropdown at the far right) and a slightly grayer header.
@@ -57,18 +124,27 @@ improve:
 - IT LMR status changes are recorded in the request's status history, with optional remarks.
 - IT LMR (user portal): Create LMR and Edit are now pop-ups instead of separate pages, with the list of items on the left and the selected item on the right. The requestor is the logged-in user. Stock numbers are not shown to end users; the Item field suggests item names only. Only Pending items can be edited; items already processed are shown locked. The notification email is still sent after creating an LMR.
 - Assets > Issue: "Issue To" now lists only users who have an IT LMR (Borrow still lists all active users). Issuing to a user without an IT LMR is also blocked by the server.
+- New dashboard and sidebar for both portals, with one look for tables, pop-ups, filters and messages.
+- [user] New, simpler look for the menu, tables and messages.
+- [user] Save and Submit buttons can no longer be clicked twice by accident.
 
 fix:
+- [all] Purchasing LMR: the page no longer reloads when you go back to the list or click a notification.
+- Purchasing LMR: the export of one LMR now follows what the user is allowed to see.
+- [all] Create Purchasing LMR now closes after it is submitted.
+- [all] Creating an IT LMR no longer reloads the page after you submit a request.
+- User portal: error on every page load because of the missing menu overlay.
 - Admin and user portals (and staging and production) use separate session cookies, so logging in to one no longer logs you out of the other.
 - Session stays alive while you are working (keepalive), with an 8-hour session lifetime.
 - Add Item showed "Server error" even when the item was saved.
 - IT LMR Delete did nothing for requests created by another user. It now uses a confirmation pop-up and deletes without reloading. Admins can delete any request; agents and managers can delete their own.
 - IT LMR status change from the right-click menu did not save.
 - Creating an LMR with errors could still save some items, and refreshing the page afterwards created duplicates.
-- Purchasing LMR: "Create LMR" in the admin portal opened the dashboard instead of the form. It now opens the Add Purchasing LMR form in both portals.
+- Purchasing LMR: "Create LMR" in the admin portal opened the dashboard instead of the form. It now opens the Create LMR pop-up in both portals.
 - Issuance > Return: returning only part of an issued item (e.g. 1 of 3) used to mark the whole record as returned, so the items still with the user were lost. The record is now split: the part still with the user stays "Issued", the returned part becomes a new "Returned" record, and only the returned quantity goes back to stock.
 - Issuance > Edit: changing the Action or Quantity did not change the stock. Now the stock always follows: Issued → Returned adds the stock back, Returned → Issued or a higher quantity deducts it (not allowed if there is not enough stock).
 - IT LMR: items returned to Assets are no longer counted as issued; they show "Returned to Assets" (or "Issued … , N returned" when only part was returned) and can be issued again.
+- [user] Logging in to one portal no longer logs you out of the other.
 
 security:
 - Session cookies are HttpOnly and SameSite=Lax; the admin portal strictly checks that the account is admin, agent or manager.

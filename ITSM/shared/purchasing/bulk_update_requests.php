@@ -32,6 +32,7 @@ if (!defined('ITSM_PORTAL') || !isset($conn)) {
 // kaya malinis na JSON lang ang lalabas (tingnan ang returnJson sa ibaba).
 
 require_once __DIR__ . '/../config/purchasing.php';
+require_once __DIR__ . '/lmr_number.php';      // LMR series number pagka-approve
 require_once __DIR__ . '/status_email.php';
 require_once __DIR__ . '/purch_table.php';     // purch_can() (Permissions)
 
@@ -292,7 +293,7 @@ try {
     // =====================================================
 
     // Listahan mula sa shared/config/purchasing.php (iisang source)
-    $allowedStatuses = purch_statuses();
+    $allowedStatuses = array_values(array_diff(purch_statuses(), ['cancelled']));   // requestor lang ang nagka-cancel
 
 
     if (
@@ -666,6 +667,13 @@ try {
         );
     }
 
+    // Kinansela ng requestor: hindi na nababago
+    foreach ($currentRequests as $cr) {
+        if (strtolower(trim((string) $cr['status'])) === 'cancelled') {
+            throw new Exception('Request #' . (int) $cr['request_id'] . ' was cancelled by the requestor. Unselect it and try again.');
+        }
+    }
+
 
     // =====================================================
     // PURCHASER NAMES
@@ -733,6 +741,9 @@ try {
     // TRANSACTION
     // =====================================================
 
+    if (!purch_number_lock($conn)) {
+        throw new Exception('The system is busy assigning another LMR number. Please try again.');
+    }
     $conn->begin_transaction();
 
 
@@ -1269,11 +1280,14 @@ try {
         // COMMIT
         // =================================================
 
+        $newNo = purch_assign_numbers($conn, array_map('intval', $requestIds), (int) ($_SESSION['user_id'] ?? 0));   // REQ-… -> opisyal na LMR No.
         $conn->commit();
+        purch_number_unlock($conn);
 
     } catch (Throwable $e) {
 
         $conn->rollback();
+        purch_number_unlock($conn);
 
         throw $e;
     }
@@ -1304,6 +1318,7 @@ $emailFailedCount =
 
 $statusNotificationStatuses = [
     'pending',
+    'lmr approved',
      'final po approved',
     'rejected'
 ];

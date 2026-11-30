@@ -9,7 +9,7 @@
  *              kanan  - laman ng napiling version
  *            Tuwing bubuksan, ang PINAKABAGONG version ang nakabukas.
  *
- *  GAMIT   : <?php include __DIR__ . '/changelog_modal.php'; ?>   (admin/header.php)
+ *  GAMIT   : <?php $clPortal = 'user'; include __DIR__ . '/../shared/changelog_modal.php'; ?>   (admin/header.php, user/header.php)
  *            Binubuksan ng icon button sa header:
  *              data-bs-toggle="modal" data-bs-target="#changelogModal"
  *
@@ -21,8 +21,10 @@
  *            ay dumadaan sa htmlspecialchars.
  * ============================================================================
  */
-require_once __DIR__ . '/../shared/helpers/changelog.php';
-$changelog = changelog_load();          // pinakabago muna
+require_once __DIR__ . '/helpers/changelog.php';
+$clPortal  = ($clPortal ?? 'admin') === 'user' ? 'user' : 'admin';
+$clName    = $clPortal === 'user' ? "What's New" : 'Change Logs';
+$changelog = changelog_load($clPortal);     // pinakabago muna; users: para sa kanila lang
 
 $clE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 // Petsa: may oras kapag may oras sa file (o galing sa oras ng pag-save)
@@ -37,7 +39,8 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
 .changelog-btn:hover i, .changelog-btn:focus-visible i { color: #1E3A8A; }
 .changelog-btn:focus-visible { outline: 2px solid #1E3A8A; outline-offset: 1px; }
 
-#changelogModal .modal-content { border-radius: .75rem; overflow: hidden; }
+#changelogModal .cl-head { background: #1E3A8A; color: #fff; padding: .9rem 1.25rem; } #changelogModal .cl-head .modal-title { font-weight: 600; font-size: 1.05rem; }
+#changelogModal .modal-content { overflow: hidden; }
 #changelogModal .modal-body    { padding: 0; }
 .cl-layout { display: flex; height: min(65vh, 560px); }
 
@@ -88,8 +91,8 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
 <div class="modal fade" id="changelogModal" tabindex="-1" aria-labelledby="changelogTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg">
-      <div class="modal-header bg-gradient-primary text-white py-3 px-4">
-        <h5 class="modal-title fw-bold" id="changelogTitle"><i class="fas fa-clock-rotate-left me-2"></i>Change Logs</h5>
+      <div class="modal-header cl-head">
+        <h5 class="modal-title" id="changelogTitle"><i class="fas fa-clock-rotate-left me-2"></i><?= $clE($clName) ?></h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
@@ -111,7 +114,7 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
           <!-- KANAN: laman ng napiling version -->
           <div class="cl-main">
             <?php if (!$changelog): ?>
-              <div class="cl-empty">No change logs yet. Add a changelog-vX.XX.txt file in shared/changelogs/.</div>
+              <div class="cl-empty"><?= $clPortal === 'user' ? 'Nothing new yet.' : 'No change logs yet. Add a changelog-vX.XX.txt file in shared/changelogs/.' ?></div>
             <?php endif; ?>
             <?php foreach ($changelog as $i => $entry): ?>
               <div class="cl-pane<?= $i === 0 ? ' active' : '' ?>" role="tabpanel" data-cl="<?= $i ?>">
@@ -133,7 +136,7 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
         </div>
       </div>
 
-      <div class="modal-footer bg-light">
+      <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
     </div>

@@ -79,6 +79,23 @@ if (!function_exists('purch_lmr_schema')) {
             $conn->query("ALTER TABLE `purch_request_tb` ADD COLUMN `lmr_id` INT UNSIGNED NULL DEFAULT NULL AFTER `lmr_no`, ADD INDEX `idx_lmr_id` (`lmr_id`)");
         }
 
+        // Project / Customer ng buong LMR (optional; naka-print sa form). Dagdag na column lang.
+        if ($has("SHOW TABLES LIKE 'purch_lmr_tb'") && !purch_lmr_has_project($conn)) {
+            $conn->query("ALTER TABLE `purch_lmr_tb` ADD COLUMN `project_customer` VARCHAR(150) NULL DEFAULT NULL AFTER `area`");
+            purch_lmr_has_project($conn, true);
+        }
+        // Prepared by: may laman LANG kapag iba ang requestor sa gumawa ng LMR
+        if ($has("SHOW TABLES LIKE 'purch_lmr_tb'") && !purch_lmr_has_prepared($conn)) {
+            $conn->query("ALTER TABLE `purch_lmr_tb` ADD COLUMN `prepared_by` VARCHAR(150) NULL DEFAULT NULL AFTER `project_customer`");
+            purch_lmr_has_prepared($conn, true);
+        }
+
+        // Reference habang hindi pa approved (REQ-000203). lmr_no = ref_no -> wala pang opisyal na LMR No.
+        if ($has("SHOW TABLES LIKE 'purch_lmr_tb'") && !purch_lmr_has_ref($conn)) {
+            $conn->query("ALTER TABLE `purch_lmr_tb` ADD COLUMN `ref_no` VARCHAR(20) NULL DEFAULT NULL AFTER `lmr_no`, ADD UNIQUE KEY `uq_ref_no` (`ref_no`)");
+            purch_lmr_has_ref($conn, true);
+        }
+
         $ok = $has("SHOW TABLES LIKE 'purch_lmr_tb'") && $has("SHOW COLUMNS FROM `purch_request_tb` LIKE 'lmr_id'");
         if (!$ok) {
             if (function_exists('log_system')) {
@@ -92,6 +109,43 @@ if (!function_exists('purch_lmr_schema')) {
             purch_lmr_backfill($conn);
         }
         return $ok;
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_lmr_has_project()  -> may column na project_customer na ba
+     * ------------------------------------------------------------------------
+     */
+    function purch_lmr_has_project(mysqli $conn, bool $fresh = false): bool
+    {
+        static $has = null;
+        if ($has === null || $fresh) {
+            $r   = $conn->query("SHOW COLUMNS FROM `purch_lmr_tb` LIKE 'project_customer'");
+            $has = $r && $r->num_rows > 0;
+        }
+        return $has;
+    }
+
+    /* May column na ref_no na ba (reference bago ma-approve) */
+    function purch_lmr_has_ref(mysqli $conn, bool $fresh = false): bool
+    {
+        static $has = null;
+        if ($has === null || $fresh) {
+            $r   = $conn->query("SHOW COLUMNS FROM `purch_lmr_tb` LIKE 'ref_no'");
+            $has = $r && $r->num_rows > 0;
+        }
+        return $has;
+    }
+
+    /* May column na prepared_by na ba (pangalan ng gumawa kapag iba ang requestor) */
+    function purch_lmr_has_prepared(mysqli $conn, bool $fresh = false): bool
+    {
+        static $has = null;
+        if ($has === null || $fresh) {
+            $r   = $conn->query("SHOW COLUMNS FROM `purch_lmr_tb` LIKE 'prepared_by'");
+            $has = $r && $r->num_rows > 0;
+        }
+        return $has;
     }
 
     /*
@@ -137,7 +191,7 @@ if (!function_exists('purch_lmr_schema')) {
      * ------------------------------------------------------------------------
      *  purch_lmr_header()  -> gumawa ng LMR row para sa bagong LMR
      * ------------------------------------------------------------------------
-     *  DATA   : $h = [created_by, requestor, company, department, area]
+     *  DATA   : $h = [created_by, requestor, company, department, area, project_customer, prepared_by]
      *  OUTPUT : lmr_id; 0 kapag hindi nagawa (hal. ginagamit na ang lmr_no)
      * ------------------------------------------------------------------------
      */
@@ -157,6 +211,23 @@ if (!function_exists('purch_lmr_schema')) {
         $ok = $st->execute();
         $id = $ok ? (int) $st->insert_id : 0;
         $st->close();
+
+        $project = trim((string) ($h['project_customer'] ?? ''));
+        if ($id && $project !== '' && purch_lmr_has_project($conn)) {
+            $st = $conn->prepare('UPDATE purch_lmr_tb SET project_customer = ? WHERE lmr_id = ?');
+            if (!$st || !$st->bind_param('si', $project, $id) || !$st->execute()) {
+                throw new RuntimeException('project_customer: ' . $conn->error);      // buong LMR ay ibabalik (rollback)
+            }
+            $st->close();
+        }
+        $prepared = trim((string) ($h['prepared_by'] ?? ''));
+        if ($id && $prepared !== '') {
+            $st = $conn->prepare('UPDATE purch_lmr_tb SET prepared_by = ? WHERE lmr_id = ?');
+            if (!$st || !$st->bind_param('si', $prepared, $id) || !$st->execute()) {
+                throw new RuntimeException('prepared_by: ' . $conn->error);
+            }
+            $st->close();
+        }
         return $id;
     }
 }

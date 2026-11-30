@@ -7,13 +7,17 @@
  *              1. DataTable + status chips (may bilang) + filter ▾
  *                 + Compact / Expand
  *                 [search] [filter ▾] [⤢] ............ [CSV] [+ Create LMR]
- *              2. Click sa row -> Details pop-up na may ‹ › (at ← →)
- *                 Purchasing: diretsong i-edit sa form -> Save Changes
- *                   (ticket/includes/assign_request.php)
- *              3. ⋮ ng bawat row: View, Open full page, Edit, Print LMR
+ *              2. Click sa row -> Details (BUONG PAGE, walang reload) na may
+ *                 Back at Previous / Next (susunod na LMR row; at ← →).
+ *                 URL: &lmr=<LMR No.>[&item=<id>], kaya gumagana ang Back
+ *                 ng browser, refresh at pag-share ng link.
+ *                 Purchasing: Update panel sa kanan ->
+ *                   All items      -> ticket/includes/update_lmr.php
+ *                   This item only -> ticket/includes/assign_request.php
+ *              3. ⋮ o right-click ng bawat row / item: View, Update, Select, Edit, Cancel LMR (sariling Pending), Print LMR
  *              4. Purchasing: checkbox -> bulk bar sa ibaba ->
  *                 Bulk Update pop-up (ticket/includes/bulk_update_requests.php)
- *              5. Export CSV (lahat ng nakikita, o ang mga napili)
+ *              5. Export CSV at Print LMR (lahat ng nakikita, o ang mga napili)
  *            Pagka-save: kinukuha ang bagong row sa server
  *            (ticket/includes/purch_rows.php) at pinapalitan, walang reload.
  *
@@ -131,7 +135,10 @@ jQuery(function ($) {
         else if (activeStatus && st !== activeStatus) return false;
         if (!Object.keys(extra).length) return true;
         const low = v => String(v || '').toLowerCase().trim();
+        // Request View: sa akin | walang purchaser | isang purchaser (user_id)
         if (extra.view === 'assigned' && d.purchaser_id !== cfg.me) return false;
+        if (extra.view === 'unassigned' && d.purchaser_id > 1) return false;
+        if (/^\d+$/.test(extra.view || '') && d.purchaser_id !== +extra.view) return false;
         if (extra.company && low(d.company) !== extra.company) return false;
         if (extra.department && low(d.department) !== extra.department) return false;
         if (extra.priority && d.priority !== extra.priority) return false;
@@ -192,6 +199,8 @@ jQuery(function ($) {
     // ---------------------------------------------------------------------
     const rowNode = id => (itemIndex.get(String(id)) || {}).tr || null;     // LMR row ng isang item
     const lmrNode = key => table.rows().nodes().toArray().find(tr => tr.dataset.lmr === key) || null;
+    // Link na may lumang reference (REQ-…) kahit may LMR No. na
+    const refNode = key => /^REQ-/.test(key || '') ? table.rows().nodes().toArray().find(tr => (rowItems(tr)[0] || {}).ref === key) || null : null;
     function reindex() {
         itemIndex = new Map();
         table.rows().nodes().each(tr => rowItems(tr).forEach(d => itemIndex.set(String(d.id), { d, tr })));
@@ -231,16 +240,39 @@ jQuery(function ($) {
      * ---------------------------------------------------------------------
      */
     // Para sa ibang script (hal. Create LMR pop-up): kunin / idagdag ang rows
-    window.PURCH_TABLE = { refreshRows: ids => refreshRows(ids), rowNode: id => rowNode(id) };
+    window.PURCH_TABLE = { refreshRows: ids => refreshRows(ids), rowNode: id => rowNode(id), live: (ids, full) => liveUpdate(ids, full),
+                           shownIds: () => filteredItems().map(d => d.id) };
 
-    function refreshRows(ids) {
+    /*
+     * liveUpdate() -> bagong data galing sa iba (live_tables.js)
+     * DATA : ids - mga nabagong item; full - habulin lahat mula sa huling sync
+     * Hindi ginagalaw ang Update form na may hindi pa naka-save.
+     */
+    let since = (cfg.now || 0) - 2;
+    function liveUpdate(ids, full) {
+        if (saving) return Promise.resolve();
+        const openId = viewOpen ? currentId : null, dirty = viewOpen && isDirty();
+        const before = new Map(table.rows().nodes().toArray().map(tr => [tr.dataset.lmr, tr.dataset.items]));
+        return refreshRows(ids, full ? since : 0).then(() => {
+            table.rows().nodes().each(tr => {
+                if (before.get(tr.dataset.lmr) === tr.dataset.items) return;
+                tr.classList.add('lmr-row-flash');
+                setTimeout(() => tr.classList.remove('lmr-row-flash'), 2200);
+            });
+            if (viewOpen && openId && currentRow && !dirty && before.get(currentRow.dataset.lmr) !== currentRow.dataset.items) { fillDetails(openId); setUrl(false); }
+            else if (viewOpen) updateNav();
+        });
+    }
+
+    function refreshRows(ids, from) {
         extraCache.clear(); extraFor = '';                 // Items / Activity: kunin ulit (tumatakbo lang pagkatapos ng page load)
         filesCache.clear(); filesFor = '';
-        return fetch('ticket/includes/purch_rows.php?ids=' + encodeURIComponent(ids.join(',')),
+        return fetch('ticket/includes/purch_rows.php?ids=' + encodeURIComponent(ids.join(',')) + (from > 0 ? '&since=' + from : ''),
                      { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(r => r.json())
             .then(res => {
                 if (!res.success) throw new Error(res.message || 'Could not refresh the table.');
+                if (from > 0 && res.now) since = res.now - 2;
                 const rows = res.rows || {};
                 const tpl  = document.createElement('tbody');
                 // Nabura / hindi na makita: alisin ang LMR row kapag hindi na ibinalik
@@ -253,12 +285,22 @@ jQuery(function ($) {
                     tpl.innerHTML = rows[key];
                     const fresh = tpl.firstElementChild;
                     const old = lmrNode(key);
+                    // Nabigyan ng LMR No. (REQ-… -> KOP-…): alisin ang row na may lumang susi
+                    rowItems(fresh).forEach(d => {
+                        const was = rowNode(d.id);
+                        if (was && was !== old && was.dataset.lmr !== key && table.row(was).any()) {
+                            if (expanded.delete(was.dataset.lmr)) expanded.add(key);
+                            table.row(was).child.remove();
+                            table.row(was).remove();
+                        }
+                    });
                     if (old) { table.row(old).child.remove(); table.row(old).remove(); }   // nananatili sa "expanded" 
                     table.row.add(fresh);
                 });
                 reindex();
                 if (currentId) currentRow = rowNode(currentId);
                 table.draw(false);
+                if (viewOpen && !currentRow) { toast('This LMR is no longer in your list.', 'warning'); hideView(true); }
                 reopenChildren();
                 refreshCounts();
                 refreshSelection();
@@ -269,6 +311,7 @@ jQuery(function ($) {
     //  2. PAGPILI (CHECKBOX) + BULK BAR  (Purchasing lang)
     // =====================================================================
     const selected = new Set();
+    let viewOpen = false;                                    // bukas ba ang Details (buong page)
     const checkAll = document.getElementById('purchCheckAll');
     const bar = document.createElement('div');
     if (cfg.isPurchasing) {
@@ -283,6 +326,7 @@ jQuery(function ($) {
             <button type="button" class="inv-bulk-btn" data-bulk="unselect-all" title="Unselect all"     aria-label="Unselect all"><i class="bi bi-square"></i></button>
             <span class="inv-bulk-sep"></span>
             <button type="button" class="inv-bulk-btn" data-bulk="update"${permAttr('bulk')} title="Update selected" aria-label="Update selected"><i class="bi bi-pencil-square"></i></button>
+            <button type="button" class="inv-bulk-btn" data-bulk="print"${permAttr('print')} title="Print selected LMRs" aria-label="Print selected LMRs"><i class="bi bi-printer"></i></button>
             <button type="button" class="inv-bulk-btn" data-bulk="export"${permAttr('export')} title="Export selected (CSV)" aria-label="Export selected as CSV"><i class="bi bi-filetype-csv"></i></button>
             <span class="inv-bulk-sep"></span>
             <button type="button" class="inv-bulk-btn" data-bulk="cancel" title="Cancel (Esc)" aria-label="Cancel selection"><i class="bi bi-x-lg"></i></button>`;
@@ -319,7 +363,7 @@ jQuery(function ($) {
             checkAll.indeterminate = picked > 0 && picked < visible.length;
         }
         document.getElementById('purchSelCount').textContent = selected.size + ' item' + (selected.size === 1 ? '' : 's');
-        bar.classList.toggle('show', selected.size > 0);
+        bar.classList.toggle('show', selected.size > 0 && !viewOpen);
     }
     function selectFiltered(on) {
         filteredItems().forEach(d => on ? selected.add(String(d.id)) : selected.delete(String(d.id)));
@@ -353,7 +397,7 @@ jQuery(function ($) {
         });
         table.on('draw', refreshSelection);
         document.addEventListener('keydown', e => {
-            if (e.key === 'Escape' && selected.size && !document.querySelector('.modal.show')) clearSelection();
+            if (e.key === 'Escape' && selected.size && !viewOpen && !document.querySelector('.modal.show')) clearSelection();
         });
         bar.addEventListener('click', e => {
             const btn = e.target.closest('[data-bulk]');
@@ -363,6 +407,7 @@ jQuery(function ($) {
                 case 'unselect-all':
                 case 'cancel':       clearSelection(); break;
                 case 'update':       openBulk(); break;
+                case 'print':        printMany(selectedItems(), false); break;
                 case 'export':       exportCSV(selectedItems(), 'purchasing_requests_selected'); break;
             }
         });
@@ -414,7 +459,7 @@ jQuery(function ($) {
         const b = tr.querySelector('.purch-expand');
         if (b) { b.setAttribute('aria-expanded', 'false'); b.title = 'Show items'; }
     }
-    function toggleChild(tr) { table.row(tr).child.isShown() ? closeChild(tr) : openChild(tr); }
+    function toggleChild(tr) { table.row(tr).child.isShown() ? closeChild(tr) : openChild(tr); allButtons(); }
     /* Pagkatapos ng filter / palit ng row: i-render ulit ang mga nakabukas */
     function reopenChildren() {
         table.rows().nodes().each(tr => { if (expanded.has(tr.dataset.lmr) && !table.row(tr).child.isShown()) openChild(tr); });
@@ -426,11 +471,50 @@ jQuery(function ($) {
         });
     });
 
+    /*
+     * EXPAND ALL / COLLAPSE ALL: mga LMR na may maraming item.
+     * Expand: mga tugma sa search / filter ngayon (lahat ng page). Collapse: lahat.
+     */
+    const multi = sel => table.rows(sel || {}).nodes().toArray().filter(tr => rowItems(tr).length > 1);
+    function allButtons() {
+        const list = multi({ search: 'applied' }), open = list.filter(tr => table.row(tr).child.isShown()).length;
+        document.getElementById('purchAllBtns').classList.toggle('d-none', !list.length);
+        document.getElementById('purchExpandAll').disabled = open === list.length;
+        document.getElementById('purchCollapseAll').disabled = !open;
+    }
+    document.getElementById('purchExpandAll').addEventListener('click', () => {
+        multi({ search: 'applied' }).forEach(tr => { if (!table.row(tr).child.isShown()) openChild(tr); });
+        allButtons();
+    });
+    document.getElementById('purchCollapseAll').addEventListener('click', () => { multi().forEach(closeChild); allButtons(); });
+    table.on('draw', allButtons);
+
     // =====================================================================
     //  3. ROW CLICK + ⋮ MENU
     // =====================================================================
     function printLmr(d) {
         window.open('ticket/includes/print_purch_request.php?lmr_no=' + encodeURIComponent(d.lmr_no), '_blank');
+    }
+    /*
+     * ---------------------------------------------------------------------
+     *  printMany()  -> maraming LMR sa iisang print (bawat LMR: sariling page)
+     * ---------------------------------------------------------------------
+     *  DATA   : items - mga item; buong LMR ng bawat isa ang ipi-print
+     *           ask   - kumpirmahin muna kapag marami (button ng page)
+     * ---------------------------------------------------------------------
+     */
+    const PRINT_MAX = 50;                                    // kapareho ng PURCH_PRINT_MAX sa print_request.php
+    function printMany(items, ask) {
+        if (window.itsmPermGuard && !window.itsmPermGuard(cfg.perm && cfg.perm.print)) return;   // Permissions: Print
+        const byLmr = new Map();                             // isang request_id bawat LMR
+        (items || []).forEach(d => { if (!byLmr.has(d.lmr_no)) byLmr.set(d.lmr_no, d.id); });
+        const n = byLmr.size;
+        if (!n) { toast('There are no LMRs to print.', 'warning'); return; }
+        if (n > PRINT_MAX) { toast('You can print up to ' + PRINT_MAX + ' LMRs at a time (' + n + ' now). Use the search or filter, or select the LMRs to print.', 'warning'); return; }
+        const open = () => window.open('ticket/includes/print_purch_request.php?ids=' + [...byLmr.values()].join(','), '_blank');
+        if (!ask || n === 1 || !window.itsmConfirm) { open(); return; }
+        itsmConfirm({ title: 'Print ' + n + ' LMRs?', message: 'All LMRs shown in the table will open in one print file, one LMR per form.',
+                      confirmText: 'Print', variant: 'primary' }).then(ok => { if (ok) open(); });
     }
     const firstItem = tr => (passItems(tr)[0] || rowItems(tr)[0] || {}).id;
 
@@ -439,41 +523,148 @@ jQuery(function ($) {
         const ci = e.target.closest('.purch-ci');
         if (ci) {
             if (e.target.closest('input, label')) return;
-            openDetails(+ci.dataset.item);
+            openDetails(+ci.dataset.item, 'item');
             return;
         }
         const a = e.target.closest('[data-purch-action]');
         if (a) {
             e.preventDefault();
             const d = rowData(this);
-            if (a.dataset.purchAction === 'view')   openDetails(firstItem(this));
+            if (a.dataset.purchAction === 'view')   openDetails(firstItem(this), 'lmr');
             if (a.dataset.purchAction === 'expand') openChild(this);
+            if (a.dataset.purchAction === 'cancel') openCancel(rowItems(this), null);
+            if (a.dataset.purchAction === 'delete') openDelete(rowItems(this), null);
             if (a.dataset.purchAction === 'print' && d) printLmr(d);
             return;
         }
         if (e.target.closest('.purch-expand')) { toggleChild(this); return; }
         if (e.target.closest('a, button, .dropdown, input, .inv-check-cell')) return;
         if (!this.dataset.items) return;                   // "No entries" row
-        openDetails(firstItem(this));
+        openDetails(firstItem(this), 'lmr');
     });
     // Keyboard: Enter sa item ng ▸
     tableEl.addEventListener('keydown', e => {
         const ci = e.target.closest && e.target.closest('.purch-ci');
-        if (ci && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('input')) { e.preventDefault(); openDetails(+ci.dataset.item); }
+        if (ci && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('input')) { e.preventDefault(); openDetails(+ci.dataset.item, 'item'); }
     });
 
     // =====================================================================
-    //  4. DETAILS POP-UP na may ‹ › at ← →
+    //  3b. RIGHT-CLICK MENU (LMR row, o item sa loob ng ▸)
     // =====================================================================
-    const detailsEl    = document.getElementById('purchDetailsModal');
-    const detailsModal = bootstrap.Modal.getOrCreateInstance(detailsEl);
+    //  Laging nakalista ang Cancel: kapag hindi puwede, naka-disable at may
+    //  dahilan (cancel_why galing sa server).
+    // ---------------------------------------------------------------------
+    const cm = document.createElement('div');
+    cm.id = 'purchContextMenu';
+    cm.className = 'lmr-context-menu';
+    cm.setAttribute('role', 'menu');
+    document.body.appendChild(cm);
+    let cmFor = null;                                        // { tr, one (item o null) }
+    function hideMenu() {
+        if (!cmFor) return;
+        cm.classList.remove('show');
+        tableEl.querySelectorAll('.purch-cm-on').forEach(x => x.classList.remove('purch-cm-on'));
+        cmFor = null;
+    }
+    // Bakit hindi puwedeng kanselahin ang buong LMR ('' = puwede)
+    function cancelWhy(items) {
+        const live = items.filter(x => x.status !== 'cancelled');
+        if (!live.length) return 'Already cancelled';
+        const bad = live.find(x => x.cancel_why);
+        return bad ? bad.cancel_why : '';
+    }
+    function cmLink(act, icon, label, opt) {
+        opt = opt || {};
+        return `<a href="#" role="menuitem" data-cm="${act}"${opt.why ? ' class="is-off" aria-disabled="true"' : opt.danger ? ' class="text-danger"' : ''}${opt.perm && !opt.why ? permAttr(opt.perm) : ''}>
+            <i class="fas ${icon}${opt.danger || opt.why ? '' : ' text-secondary'}"></i><span class="lmr-cm-txt">${escH(label)}${opt.why ? '<small>' + escH(opt.why) + '</small>' : ''}</span></a>`;
+    }
+    tableEl.addEventListener('contextmenu', e => {
+        if (e.target.closest('input, .dropdown-menu')) return;
+        const ci = e.target.closest('.purch-ci');
+        const one = ci ? itemData(+ci.dataset.item) : null;
+        const tr = one ? rowNode(one.id) : e.target.closest('tbody tr[data-lmr]');
+        if (!tr) return;
+        const items = rowItems(tr);
+        if (!items.length) return;
+        e.preventDefault();
+        hideMenu();
+        cmFor = { tr, one };
+        const many = items.length > 1, target = one || items[0], list = one ? [one] : items;
+        const picked = list.every(x => selected.has(String(x.id)));
+        const item = one && many;                            // isang item ng maraming-item na LMR
+        cm.innerHTML = `<div class="lmr-cm-title">${escH(target.lmr_no)}${one ? ' · ' + escH(one.item) : many ? ' · ' + items.length + ' items' : ' · ' + escH(target.item)}</div>`
+            + cmLink('view', 'fa-eye', item ? 'View item' : 'View details')
+            + (!one && many ? cmLink('expand', 'fa-list', table.row(tr).child.isShown() ? 'Hide items' : 'Show the ' + items.length + ' items') : '')
+            + (cfg.isPurchasing && list.some(x => x.can_update) ? cmLink('update', 'fa-arrows-rotate', item ? 'Update item' : 'Update status', { perm: 'update' }) : '')
+            + ((one || !many) && target.can_edit ? cmLink('edit', 'fa-pen', 'Edit', { perm: 'edit' }) : '')
+            + (target.can_print ? cmLink('print', 'fa-print', 'Print LMR', { perm: 'print' }) : '')
+            + (cfg.isPurchasing ? cmLink('select', picked ? 'fa-square' : 'fa-square-check', picked ? 'Unselect' : 'Select') : '')
+            + '<hr>' + cmLink('cancel', 'fa-ban', item ? 'Cancel item' : 'Cancel LMR', { danger: true, perm: 'cancel', why: item ? one.cancel_why : cancelWhy(items) })
+            + (cfg.canDelete ? cmLink('delete', 'fa-trash', item ? 'Delete item' : 'Delete LMR', { danger: true }) : '');
+        tr.classList.add('purch-cm-on');
+        cm.classList.add('show');
+        // Keyboard (Menu key): walang posisyon ng mouse -> sa row
+        const r = tr.getBoundingClientRect();
+        const cx = e.clientX || r.left + 60, cy = e.clientY || r.top + 20;
+        const w = cm.offsetWidth, h = cm.offsetHeight;
+        const left = cx + w > innerWidth - 8 ? cx - w : cx, top = cy + h > innerHeight - 8 ? cy - h : cy;
+        cm.style.left = Math.max(8, left) + scrollX + 'px';
+        cm.style.top  = Math.max(8, top) + scrollY + 'px';
+        cm.querySelector('a').focus({ preventScroll: true });
+    });
+    cm.addEventListener('click', e => {
+        const a = e.target.closest('[data-cm]');
+        if (!a || !cmFor) return;
+        e.preventDefault();
+        if (a.classList.contains('is-off') || a.closest('.perm-locked')) return;
+        const { tr, one } = cmFor, items = rowItems(tr), act = a.dataset.cm;
+        hideMenu();
+        const want = one ? 'item' : 'lmr', id = one ? one.id : firstItem(tr);
+        if (act === 'view') openDetails(id, want);
+        if (act === 'expand') toggleChild(tr);
+        if (act === 'update') { openDetails(id, want); if (upd && !upd.status.disabled) upd.status.focus(); }
+        if (act === 'edit') { const u = '?page=ticket/includes/edit_request&request_id=' + encodeURIComponent((one || items[0]).id); if (window.itsmNav) itsmNav.go(u); else location.href = u; }
+        if (act === 'print') printLmr(items[0]);
+        if (act === 'delete') openDelete(items, one && items.length > 1 ? one : null);
+        if (act === 'cancel') openCancel(items, one && items.length > 1 ? one : null);
+        if (act === 'select') {
+            const list = one ? [one] : items, on = !list.every(x => selected.has(String(x.id)));
+            list.forEach(x => on ? selected.add(String(x.id)) : selected.delete(String(x.id)));
+            refreshSelection();
+        }
+    });
+    cm.addEventListener('keydown', e => {
+        const links = Array.from(cm.querySelectorAll('a')), at = links.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideMenu(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            links[(at + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length].focus({ preventScroll: true });
+        }
+    });
+    document.addEventListener('click', e => { if (!cm.contains(e.target)) hideMenu(); });
+    document.addEventListener('contextmenu', e => { if (!tableEl.contains(e.target) && !cm.contains(e.target)) hideMenu(); });
+    window.addEventListener('scroll', hideMenu, { passive: true });
+    table.on('draw', hideMenu);
+
+    // =====================================================================
+    //  4. DETAILS (buong page) na may Back, Previous / Next at ← →
+    // =====================================================================
+    const detailsEl = document.getElementById('purchView');
+    const listEl    = document.getElementById('purchListView');
     let currentRow = null;                               // LMR row ng nakabukas na item
     let currentId  = null;                               // item na nakabukas
+    let scope      = 'item';                             // 'lmr' = buong LMR (lahat ng item) | 'item' = isang item
     let original   = {};                                 // halaga pagbukas (para sa Save)
     let saving     = false;
+    let listScroll = 0;                                  // posisyon ng listahan bago buksan
 
-    // ‹ ›: lahat ng item (na pumasa sa filter) ayon sa ayos ng table
-    const navItems = () => filteredItems().map(d => d.id);
+    // Previous / Next: mga LMR row na pumasa sa filter (ayos ng table). Kapag
+    // ang nakabukas ay wala sa filter (hal. galing sa link): lahat ng LMR.
+    function navRows() {
+        const rows = filteredRows();
+        return rows.includes(currentRow) ? rows : table.rows({ order: 'applied' }).nodes().toArray();
+    }
+    const lmrItems = () => rowItems(currentRow);
     const cur = () => currentId ? itemData(currentId) : null;
     const el = id => document.getElementById(id);
 
@@ -503,45 +694,88 @@ jQuery(function ($) {
             li.classList.toggle('is-current', i === at);
         });
     }
+    /* Buong LMR: ilang item ang nasa bawat hakbang (kapag magkakaiba ang status) */
+    function stepCounts(items) {
+        detailsEl.querySelectorAll('#purchSteps .pd-step').forEach(li => {
+            const old = li.querySelector('.pd-step-n');
+            if (old) old.remove();
+            const n = items ? items.filter(x => x.status === li.dataset.step).length : 0;
+            if (n) li.insertAdjacentHTML('beforeend', '<span class="pd-step-n" title="' + n + ' item' + (n === 1 ? '' : 's') + '">' + n + '</span>');
+        });
+    }
     function fillSteps(d) {
         const steps = el('purchSteps'), order = el('purchOrderSteps'), flag = el('purchFlag');
-        const rejected = d.status === 'rejected', closed = d.status === 'closed';
-        steps.classList.toggle('is-stopped', rejected);
+        const rejected = d.status === 'rejected', closed = d.status === 'closed', cancelled = d.status === 'cancelled';
+        steps.classList.toggle('is-stopped', rejected || cancelled);
         markSteps(steps, closed ? FINAL : d.status);
         // "Step 3 of 7" sa kanan ng Progress
         const all = steps.querySelectorAll('.pd-step');
         const at = Array.from(all).findIndex(li => li.dataset.step === d.status);
-        el('purchStepMeta').textContent = rejected ? 'Rejected' : closed ? 'Completed'
+        el('purchStepMeta').textContent = rejected ? 'Rejected' : cancelled ? 'Cancelled' : closed ? 'Completed'
                                         : at >= 0 ? 'Step ' + (at + 1) + ' of ' + all.length : '';
         if (closed) steps.querySelectorAll('.pd-step').forEach(li => { li.classList.add('is-done'); li.classList.remove('is-current'); });
         const showOrder = d.status === FINAL || (closed && d.order_status !== 'n/a');
         order.classList.toggle('d-none', !showOrder);
         if (showOrder) markSteps(order, d.order_status);
-        flag.className = 'pd-flag' + (rejected ? ' is-red' : closed ? ' is-slate' : ' d-none');
+        flag.className = 'pd-flag' + (rejected ? ' is-red' : closed || cancelled ? ' is-slate' : ' d-none');
         flag.innerHTML = rejected ? '<i class="bi bi-x-octagon me-1"></i>This request was <b>rejected</b>.'
+                       : cancelled ? '<i class="bi bi-slash-circle me-1"></i>This request was <b>cancelled</b> by the requestor. See Activity for details.'
                        : closed   ? '<i class="bi bi-archive me-1"></i>This request is <b>closed</b>.' : '';
     }
 
-    function fillDetails(id) {
-        const d = itemData(id);
+    // Days Elapsed ng buong LMR (kapareho ng purch_lmr_days() sa purch_table.php)
+    function lmrDays(items) {
+        const on = items.filter(x => !['rejected', 'cancelled'].includes(x.status));
+        const live = on.length ? on : items, open = live.filter(x => !x.days_end);
+        return { days: Math.max(...(open.length ? open : live).map(x => x.days)), end: open.length ? '' : live[0].days_end };
+    }
+    // Pinakamaagang yugto ng LMR (Rejected / Closed lang kapag iyon na lahat)
+    function leastItem(items) {
+        const order = Array.from(detailsEl.querySelectorAll('#purchSteps .pd-step')).map(li => li.dataset.step);
+        const live = items.filter(x => order.includes(x.status));
+        return live.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))[0] || items[0];
+    }
+    const uniqOf = (items, key) => [...new Set(items.map(x => String(x[key] == null ? '' : x[key])))];
+
+    /*
+     * ---------------------------------------------------------------------
+     *  fillDetails()  -> ilagay ang laman ng view
+     * ---------------------------------------------------------------------
+     *  DATA   : id   - request_id ng item
+     *           want - 'lmr' (buong LMR) o 'item'; wala = kung ano ang dati.
+     *                  Iisa ang item ng LMR -> laging 'item'
+     * ---------------------------------------------------------------------
+     */
+    function fillDetails(id, want) {
+        let d = itemData(id);
         if (!d) return;
-        currentId  = d.id;
         currentRow = rowNode(d.id);
+        const items = lmrItems(), many = items.length > 1;
+        scope = many ? (want || scope) : 'item';
+        const all = scope === 'lmr';
+        if (all) d = items[0];
+        currentId = d.id;
+        detailsEl.classList.toggle('is-lmr', all);
         table.rows().nodes().each(r => r.classList.remove('lmr-row-current'));
         if (currentRow) currentRow.classList.add('lmr-row-current');
         tableEl.querySelectorAll('.purch-ci.is-current').forEach(x => x.classList.remove('is-current'));
         const ci = tableEl.querySelector('.purch-ci[data-item="' + d.id + '"]');
-        if (ci) ci.classList.add('is-current');
+        if (ci && !all) ci.classList.add('is-current');
 
-        el('purchDTitle').textContent = d.lmr_no + ' · ' + d.item;
-        el('purchDSub').textContent = 'Purchasing LMR #' + d.id + (d.po ? ' · PO ' + d.po : '');
+        const at = items.findIndex(x => x.id === d.id) + 1;
+        el('purchDTitle').textContent = d.lmr_no;
+        el('purchDSub').textContent = all ? items.length + ' items in this LMR'
+            : (many ? 'Item ' + at + ' of ' + items.length + ' · ' : '') + d.item + (d.po ? ' · PO ' + d.po : '');
+        renderScope(items, d);
 
-        // Status at Urgency pill ng ITEM (kapareho ng kulay sa table)
+        // Status at Urgency pill (kapareho ng kulay sa table); buong LMR: buod
         const pPill = el('purchDPriority'), sPill = el('purchDStatus');
-        pPill.className = d.priority ? 'lmr-status lmr-tone-' + d.priority_tone : 'd-none';
-        pPill.textContent = d.priority ? d.priority_label : '';
-        sPill.className = 'lmr-status lmr-tone-' + d.status_tone;
-        sPill.textContent = d.status_label;
+        const least = all ? leastItem(items.slice()) : d;
+        const stats = all ? uniqOf(items, 'status') : [d.status], prios = all ? uniqOf(items, 'priority') : [d.priority];
+        pPill.className = d.priority && prios.length === 1 ? 'lmr-status lmr-tone-' + d.priority_tone : prios.length > 1 ? 'lmr-status lmr-tone-slate' : 'd-none';
+        pPill.textContent = prios.length > 1 ? 'Mixed urgency' : d.priority ? d.priority_label : '';
+        sPill.className = 'lmr-status lmr-tone-' + (stats.length > 1 ? 'purple' : d.status_tone);
+        sPill.textContent = stats.length > 1 ? stats.length + ' statuses' : d.status_label;
 
         setField('requestor', d.requestor);
         // Initials ng requester sa avatar (hal. "Juan Dela Cruz" -> "JC")
@@ -549,11 +783,19 @@ jQuery(function ($) {
         el('purchDAvatar').textContent = parts.length ? (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() : '?';
         setField('company', d.company);
         setField('department', d.department);
-        setField('qty', d.quantity ? d.quantity + ' ' + (d.uom || '') : '');
-        setField('needed', d.needed);
+        setField('project', d.project);
+        setField('form_requestor', d.form_requestor);
+        setField('prepared', d.prepared);
+        el('purchQtyLbl').textContent = all ? 'Items' : 'Quantity';
+        setField('qty', all ? items.length + ' items' : d.quantity ? d.quantity + ' ' + (d.uom || '') : '');
+        const first = all ? items.filter(x => x.needed_iso).sort((a, b) => a.needed_iso < b.needed_iso ? -1 : 1)[0] : d;   // pinakamaaga
+        setField('needed', first ? first.needed : '');
         setField('created', d.created);
-        setField('days', d.days + ' working day' + (d.days === 1 ? '' : 's'));
-        el('purchDaysFact').classList.toggle('is-late', d.days > 15);
+        const dy = all ? lmrDays(items) : { days: d.days, end: d.days_end };
+        setField('days', dy.days + ' working day' + (dy.days === 1 ? '' : 's'));
+        el('purchDaysFact').classList.toggle('is-done', dy.end === 'done');    // Final PO Approved: huminto na (berde)
+        el('purchDaysFact').classList.toggle('is-late', !dy.end && dy.days > 15);
+        el('purchDaysFact').title = dy.end === 'done' ? 'From creation to Final PO Approved. No longer counting.' : dy.end ? 'Until it was rejected or cancelled. No longer counting.' : '';
         setField('item', d.item);
         setField('category', d.category);
         setField('description', d.description);
@@ -561,12 +803,27 @@ jQuery(function ($) {
         setField('purchaser', d.purchaser_id === 1 ? 'Unassigned' : d.purchaser);
         setField('po', d.po);
         setField('order', d.order_status !== 'n/a' ? d.order_label : '');
-        fillSteps(d);
+        fillSteps(least);
+        stepCounts(stats.length > 1 ? items : null);
+        if (stats.length > 1) {
+            el('purchStepMeta').textContent = items.length + ' items · ' + stats.length + ' statuses';
+            const out = ['rejected', 'closed', 'cancelled'].map(k => [k, items.filter(x => x.status === k).length]).filter(x => x[1]);
+            if (out.length) {
+                el('purchFlag').className = 'pd-flag is-slate';
+                el('purchFlag').innerHTML = '<i class="bi bi-info-circle me-1"></i>' + out.map(x => x[1] + ' item' + (x[1] === 1 ? '' : 's') + ' ' + x[0]).join(' · ');
+            }
+        }
+        if (all) renderItems(items);
 
-        // Mga gawain sa ibaba
-        el('purchDFull').href = '?page=ticket/view_purch_request&request_id=' + encodeURIComponent(d.id);
+        // Mga gawain sa itaas
         el('purchDEdit').href = '?page=ticket/includes/edit_request&request_id=' + encodeURIComponent(d.id);
-        el('purchDEdit').classList.toggle('d-none', !d.can_edit);
+        el('purchDEdit').classList.toggle('d-none', all || !d.can_edit);
+        el('purchDCancel').classList.toggle('d-none', !(all ? canCancelLmr(items) : d.can_cancel));
+        el('purchDCancel').querySelector('span').textContent = all || !many ? 'Cancel LMR' : 'Cancel item';
+        el('purchDCancel').title = all || !many ? 'Cancel LMR' : 'Cancel this item only';
+        if (el('purchDDelete')) {
+            el('purchDDelete').querySelector('span').textContent = el('purchDDelete').title = all || !many ? 'Delete LMR' : 'Delete item';
+        }
         el('purchDPrint').classList.toggle('d-none', !d.can_print);
         el('purchDExport').href = 'ticket/export_purch_activity.php?request_id=' + encodeURIComponent(d.id);
         detailsEl.querySelectorAll('[data-f-lmr]').forEach(x => { x.textContent = d.lmr_no; });
@@ -576,38 +833,207 @@ jQuery(function ($) {
         updateNav();
     }
 
-    function updateNav() {
-        const ids = navItems();
-        const i = ids.indexOf(currentId);
-        el('purchNavCounter').textContent = i >= 0 ? (i + 1) + ' / ' + ids.length + ' items' : '';
-        el('purchPrevBtn').disabled = i <= 0;
-        el('purchNextBtn').disabled = i < 0 || i >= ids.length - 1;
+    // Chips sa itaas: All items | bawat item
+    function renderScope(items, d) {
+        const box = el('purchScope'), many = items.length > 1;
+        box.classList.toggle('d-none', !many);
+        box.innerHTML = !many ? '' : `
+            <button type="button" class="pd-scope-btn${scope === 'lmr' ? ' active' : ''}" data-scope-go="lmr"${scope === 'lmr' ? ' aria-current="true"' : ''}>
+                <i class="bi bi-boxes"></i><span>All items (${items.length})</span></button>`
+            + items.map((x, i) => {
+                const on = scope === 'item' && x.id === d.id;
+                return `<button type="button" class="pd-scope-btn lmr-tone-${escH(x.status_tone)}${on ? ' active' : ''}" data-scope-go="${x.id}"${on ? ' aria-current="true"' : ''} title="${escH(x.item + ' — ' + x.status_label)}">
+                    <span class="pd-scope-no">${i + 1}</span><span>${escH(x.item)}</span><i class="pd-scope-dot" aria-hidden="true"></i></button>`;
+            }).join('');
+        const on = box.querySelector('.active');
+        if (on && box.scrollHeight > box.clientHeight) box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - 48);
     }
 
+    // Listahan ng item (tingin na "All items")
+    function renderItems(items) {
+        el('pdItemsList').innerHTML = items.map((x, i) => `
+            <button type="button" class="pd-litem" data-goto="${x.id}" role="listitem">
+                <span class="pd-litem-no">${i + 1}</span>
+                <span class="pd-litem-main">
+                    <span class="pd-litem-name">${escH(x.item)}</span>
+                    ${x.description ? '<span class="pd-litem-meta">' + escH(x.description) + '</span>' : ''}
+                    <span class="pd-litem-meta">${escH([x.quantity + ' ' + x.uom, x.category, x.needed ? 'Needed ' + x.needed : ''].filter(v => String(v).trim()).join(' · '))}</span>
+                    <span class="pd-litem-meta">${escH(x.purchaser || '—')}${x.po ? ' · PO ' + escH(x.po) : ''}</span>
+                </span>
+                <span class="pd-litem-side">
+                    <span class="lmr-status lmr-tone-${escH(x.status_tone)}">${escH(x.status_label)}</span>
+                    ${x.order_status !== 'n/a' ? '<span class="pd-litem-meta">' + escH(x.order_label) + '</span>' : ''}
+                    <span class="pd-litem-open">View <i class="bi bi-chevron-right"></i></span>
+                </span>
+            </button>`).join('');
+    }
+
+    function updateNav() {
+        const rows = navRows(), i = rows.indexOf(currentRow);
+        el('purchNavCounter').textContent = i >= 0 ? (i + 1) + ' of ' + rows.length : '';
+        el('purchPrevBtn').disabled = i <= 0;
+        el('purchNextBtn').disabled = i < 0 || i >= rows.length - 1;
+    }
+
+    const DISCARD = 'Discard your unsaved changes?';
+    const okToLeave = () => !isDirty() || confirm(DISCARD);
+
+    // Lipat sa susunod / naunang LMR row
     function step(dir) {
         if (saving) return;
-        if (isDirty() && !confirm('Discard your unsaved changes?')) return;
-        const ids = navItems();
-        const i = ids.indexOf(currentId);
-        const next = ids[i + dir];
-        if (i < 0 || next === undefined) return;
-        // Lumipat ng page kapag nasa ibang page ang LMR ng susunod na item
-        const rowsAll = filteredRows();
-        const at = rowsAll.indexOf(rowNode(next));
-        const page = Math.floor(at / table.page.len());
+        const rows = navRows(), i = rows.indexOf(currentRow), next = rows[i + dir];
+        if (i < 0 || !next || !okToLeave()) return;
+        // Sundan ng listahan ang page ng bagong row (para tama pag-Back)
+        const at = filteredRows().indexOf(next), page = Math.floor(at / table.page.len());
         if (at >= 0 && page !== table.page()) table.page(page).draw(false);
-        fillDetails(next);
+        fillDetails((rowItems(next)[0] || {}).id, 'lmr');
+        markOpened();
+        setUrl(false);
+        window.scrollTo(0, 0);
     }
 
-    function openDetails(id) {
+    // Lipat ng tingin sa parehong LMR: All items <-> isang item
+    function switchTo(id, want) {
+        if (saving || (want === scope && id === currentId) || !okToLeave()) return;
+        fillDetails(id, want);
+        setUrl(false);
+    }
+
+    /*
+     * ---------------------------------------------------------------------
+     *  VIEW + URL  (walang reload)
+     * ---------------------------------------------------------------------
+     *  openDetails : itago ang listahan, ipakita ang view, bagong history
+     *  closeView   : Back button; history.back() kapag galing sa listahan
+     *  applyUrl    : sundin ang URL (refresh, link, Back / Forward)
+     * ---------------------------------------------------------------------
+     */
+    /* Binuksan ng user: basa na ang notification ng LMR na ito (notif_bell.js) */
+    function markOpened() {
+        document.dispatchEvent(new CustomEvent('itsm:opened', { detail: { g: 'purch', ids: lmrItems().map(x => x.id) } }));
+    }
+    function viewUrl(open) {
+        const u = new URL(location.href);
+        ['lmr', 'item', 'request_id'].forEach(k => u.searchParams.delete(k));
+        u.hash = '';
+        const d = cur();
+        if (open && d) {
+            u.searchParams.set('lmr', d.lmr_no);
+            if (scope === 'item' && lmrItems().length > 1) u.searchParams.set('item', d.id);
+        }
+        return u.href.replace(/%2F/gi, '/');
+    }
+    function setUrl(push) {
+        const url = viewUrl(true);
+        if (push && 'scrollRestoration' in history) history.scrollRestoration = 'manual';   // tayo ang magbabalik ng scroll
+        if (push) history.pushState({ purchView: 1, pushed: 1 }, '', url);
+        else if (url !== location.href) history.replaceState(Object.assign({}, history.state || {}, { purchView: 1 }), '', url);
+    }
+    function showView() {
+        if (viewOpen) return;
+        listScroll = window.scrollY;
+        viewOpen = true;
+        listEl.classList.add('d-none');
+        detailsEl.classList.remove('d-none');
+        refreshSelection();
+        window.scrollTo(0, 0);
+        el('purchDTitle').focus({ preventScroll: true });
+    }
+    /* fixUrl: ibalik din ang URL ng listahan (hindi galing sa Back ng browser) */
+    function hideView(fixUrl) {
+        if (!viewOpen) return;
+        if (fixUrl) history.replaceState(Object.assign({}, history.state || {}, { purchView: 0, pushed: 0 }), '', viewUrl(false));
+        viewOpen = false;
+        detailsEl.classList.add('d-none');
+        listEl.classList.remove('d-none');
+        resetCompose();
+        ['attachment', 'po'].forEach(closeUploader);
+        if (upd) { original = current(); upd.comment.value = ''; }
+        refreshSelection();
+        window.scrollTo(0, listScroll);
+        // Ang huling tiningnang row: i-scroll kapag wala sa screen
+        if (currentRow && currentRow.isConnected) {
+            const r = currentRow.getBoundingClientRect();
+            if (r.top < 70 || r.bottom > innerHeight) currentRow.scrollIntoView({ block: 'center' });
+        }
+        currentId = null;
+        extraFor = '';
+    }
+    function openDetails(id, want) {
         if (!itemData(id)) return;
         showTab('details');                                  // laging sa Details kapag bagong bukas
-        fillDetails(id);
-        detailsModal.show();
+        fillDetails(id, want || 'lmr');
+        setUrl(true);
+        showView();
+        markOpened();
     }
+    if (window.itsmNav && itsmNav.ownHistory) itsmNav.ownHistory();
+    /* Notification ng LMR habang nasa page na ito: buksan agad, walang reload */
+    document.addEventListener('itsm:open-link', e => {
+        let q;
+        try { q = new URL(e.detail.url, location.href).searchParams; } catch (_) { return; }
+        const id = q.get('request_id');
+        if (!id || q.get('page') !== pageParam || !listEl.isConnected) return;
+        e.preventDefault();
+        if (viewOpen && (saving || !okToLeave())) return;
+        const open = () => { if (viewOpen) { showTab('details'); fillDetails(id, 'lmr'); setUrl(false); window.scrollTo(0, 0); markOpened(); } else openDetails(id); };
+        if (itemData(id)) { open(); return; }
+        refreshRows([id]).catch(() => {}).then(() => {       // bagong LMR na wala pa sa listahan
+            if (itemData(id)) open();
+            else toast('This LMR was not found, or you do not have access to it.', 'warning');
+        });
+    });
+    let skipAsk = false;                                     // natanong na (Back button)
+    function closeView() {
+        if (saving || !okToLeave()) return;
+        const st = history.state || {};
+        if (st.pushed) { skipAsk = true; history.back(); }
+        else hideView(true);
+    }
+    function applyUrl() {
+        const q = new URLSearchParams(location.search);
+        const lmr = q.get('lmr'), item = q.get('item'), req = q.get('request_id');
+        if (!lmr && !req) { hideView(false); return; }
+        const tr = lmr ? (lmrNode(lmr) || refNode(lmr)) : rowNode(req);
+        if (!tr) {
+            toast('This LMR was not found, or you do not have access to it.', 'warning');
+            hideView(false);
+            history.replaceState(history.state, '', viewUrl(false));
+            return;
+        }
+        const one = item && rowItems(tr).find(d => String(d.id) === item);
+        if (!viewOpen) showTab('details');
+        fillDetails(one ? one.id : rowItems(tr)[0].id, one ? 'item' : 'lmr');
+        setUrl(false);
+        showView();
+        markOpened();
+    }
+    window.addEventListener('popstate', () => {
+        const page = new URLSearchParams(location.search).get('page');
+        if (page !== pageParam) return;                      // ibang page: page_nav.js na ang bahala
+        if (viewOpen && !skipAsk && (saving || !okToLeave())) {
+            setUrl(true);                                    // ayaw umalis: ibalik ang URL
+            return;
+        }
+        skipAsk = false;
+        applyUrl();
+    });
+    const pageParam = new URLSearchParams(location.search).get('page');
+    // Link palabas ng page (sidebar atbp.) o pagsara ng tab habang may hindi pa naka-save
+    let leaving = false;
+    document.addEventListener('click', e => {
+        if (!viewOpen || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const a = e.target.closest && e.target.closest('a[href]');
+        if (!a || a.target === '_blank' || /^(#|javascript:)/.test(a.getAttribute('href')) || !isDirty()) return;
+        if (confirm(DISCARD)) leaving = true;
+        else { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    window.addEventListener('beforeunload', e => {
+        if (viewOpen && !leaving && isDirty()) { e.preventDefault(); e.returnValue = ''; }
+    });
 
     // ---------------------------------------------------------------------
-    //  TABS: Details | Items in this LMR | Activity
+    //  TABS: Details | Attachments | Activity
     // ---------------------------------------------------------------------
     //  Items + Activity: ticket/includes/lmr_details.php (isang beses bawat
     //  LMR; nililinis ang cache tuwing may na-save -> refreshRows)
@@ -623,21 +1049,23 @@ jQuery(function ($) {
             t.tabIndex = on ? 0 : -1;
         });
         detailsEl.querySelectorAll('.pd-pane').forEach(p => p.classList.toggle('active', p.dataset.ppane === name));
-        const body = detailsEl.querySelector('.modal-body');
-        if (body) body.scrollTop = Math.min(body.scrollTop, detailsEl.querySelector('.pd-tabs').offsetTop - 12);
+        // Kapag lampas na sa tabs ang scroll: bumalik sa simula ng bagong tab
+        if (viewOpen) {
+            const top = detailsEl.querySelector('.pd-tabs').getBoundingClientRect().top + window.scrollY - 150;
+            if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
+        }
     }
     detailsEl.querySelectorAll('.pd-tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.ptab)));
 
     function loadExtra(d) {
         loadFiles(d);
         const key = String(d.id);                            // bawat item (may sariling Goods Received)
-        if (extraFor !== key) resetCompose();
-        const fresh = extraFor !== key;
-        extraFor = key;
+        const view = scope + ':' + key;                      // tingin + item
+        const fresh = extraFor !== view;
+        if (fresh) resetCompose();
+        extraFor = view;
         if (fresh) {
-            el('pdCountItems').textContent = '…';
             el('pdCountActivity').textContent = '…';
-            el('pdItemsList').innerHTML = '<div class="pd-empty"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div>';
             el('pdActivityList').innerHTML = '<li class="pd-empty"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</li>';
         }
         if (!extraCache.has(key)) {
@@ -648,37 +1076,33 @@ jQuery(function ($) {
                 .catch(err => { extraCache.delete(key); throw err; }));
         }
         extraCache.get(key)
-            .then(res => { if (extraFor === key) renderExtra(res, d.id); })
+            .then(res => { if (extraFor === view) renderExtra(res); })
             .catch(err => {
-                if (extraFor !== key) return;
+                if (extraFor !== view) return;
                 const msg = '<div class="pd-empty text-danger"><i class="bi bi-exclamation-triangle me-1"></i>' + escH(err.message) + '</div>';
-                el('pdItemsList').innerHTML = msg;
                 el('pdActivityList').innerHTML = '<li>' + msg + '</li>';
-                el('pdCountItems').textContent = '!';
                 el('pdCountActivity').textContent = '!';
             });
     }
 
-    function renderExtra(res, currentId) {
-        renderGoods(res.goods);
-        const items = res.items || [], acts = res.activity || [];
-        el('pdCountItems').textContent = items.length;
-        el('pdCountActivity').textContent = acts.length;
+    /* Iisang update ng maraming item (parehong tao, oras at pagbabago) -> isang entry */
+    function groupActs(list) {
+        const out = [], seen = new Map();
+        list.forEach(a => {
+            const key = JSON.stringify([a.who, a.when, a.changes, a.comment]);
+            const g = seen.get(key);
+            if (g && !g.ids.has(a.request_id)) { g.ids.add(a.request_id); g.names.push(a.item); return; }
+            const x = Object.assign({}, a, { ids: new Set([a.request_id]), names: [a.item] });
+            seen.set(key, x);
+            out.push(x);
+        });
+        return out;
+    }
 
-        el('pdItemsList').innerHTML = items.map((it, i) => `
-            <button type="button" class="pd-litem${it.id === currentId ? ' is-current' : ''}" data-goto="${it.id}" role="listitem"
-                    ${it.id === currentId ? 'aria-current="true"' : ''}>
-                <span class="pd-litem-no">${i + 1}</span>
-                <span class="pd-litem-main">
-                    <span class="pd-litem-name">${escH(it.item)}${it.id === currentId ? '<span class="pd-litem-here">Viewing</span>' : ''}</span>
-                    <span class="pd-litem-meta">${escH([it.quantity + ' ' + it.uom, it.category, it.needed ? 'Needed ' + it.needed : ''].filter(Boolean).join(' · '))}</span>
-                    <span class="pd-litem-meta">${escH(it.purchaser || '—')}${it.po ? ' · PO ' + escH(it.po) : ''}</span>
-                </span>
-                <span class="pd-litem-side">
-                    <span class="lmr-status lmr-tone-${escH(it.status_tone)}">${escH(it.status_label)}</span>
-                    ${it.id === currentId ? '' : '<span class="pd-litem-open">View <i class="bi bi-chevron-right"></i></span>'}
-                </span>
-            </button>`).join('') || '<div class="pd-empty">No other items.</div>';
+    function renderExtra(res) {
+        const items = res.items || [], acts = groupActs(res.activity || []);
+        renderGoods(res.goods, res.activity || []);
+        el('pdCountActivity').textContent = acts.length;
 
         // Timeline: pinagsama ayon sa araw
         let lastDay = '';
@@ -697,7 +1121,7 @@ jQuery(function ($) {
                     <div class="pd-tl-body">
                         <div class="pd-tl-head"><b>${escH(a.who)}</b>
                             <span class="pd-tl-time">${escH(a.when)}</span></div>
-                        ${items.length > 1 ? '<div class="pd-tl-item-name"><i class="bi bi-box me-1"></i>' + escH(a.item) + '</div>' : ''}
+                        ${items.length > 1 ? '<div class="pd-tl-item-name"><i class="bi bi-box me-1"></i>' + escH(a.names.length > 1 ? (a.names.length === items.length ? 'All ' : '') + a.names.length + ' items: ' + a.names.reverse().join(', ') : a.item) + '</div>' : ''}
                         ${changes}
                         ${a.comment ? '<div class="pd-tl-comment">' + escH(a.comment) + '</div>' : ''}
                     </div>
@@ -868,10 +1292,19 @@ jQuery(function ($) {
     //  ibinabalik ng server ang bagong Items / Activity, kaya agad lumalabas.
     // ---------------------------------------------------------------------
     let goodsAnswer = '';
-    function renderGoods(g) {
-        const pending = !!(g && g.pending);
+    let goodsItem = null;                                    // item na dapat kumpirmahin (Confirm now)
+    function renderGoods(g, acts) {
+        const all = scope === 'lmr';
+        // Buong LMR: mga natanggap na item na wala pang sagot (ang sagot ay bawat item)
+        const open = all ? lmrItems().filter(d => d.order_status === 'goods received'
+            && !acts.some(a => a.request_id === d.id && (a.changes || []).some(c => c.label === 'Goods Received'))) : [];
+        const pending = !all && !!(g && g.pending);
+        goodsItem = all && open.length ? open[0].id : null;
         el('pdGoods').classList.toggle('d-none', !pending);
-        el('pdGoodsNotice').classList.toggle('d-none', !pending || !!(g && g.last));
+        el('pdGoodsNotice').classList.toggle('d-none', all ? !open.length : (!pending || !!(g && g.last)));
+        el('pdGoodsNoticeText').innerHTML = all
+            ? '<b>Goods received.</b> ' + open.length + ' item' + (open.length === 1 ? ' is' : 's are') + ' waiting for your confirmation. Confirm each item.'
+            : '<b>Goods received.</b> Please confirm whether you received this item.';
         const last = g && g.last;
         el('pdGoodsLast').classList.toggle('d-none', !last);
         el('pdGoodsLast').innerHTML = last
@@ -904,14 +1337,11 @@ jQuery(function ($) {
         el('pdGoodsComment').focus();
     }));
     el('pdGoodsComment').addEventListener('input', checkGoods);
-    // Hindi Purchasing (walang Update panel): babala rin kapag isinara na may tinype
-    if (!cfg.isPurchasing) {
-        detailsEl.addEventListener('hide.bs.modal', e => { if (draftDirty() && !confirm('Discard your unsaved comment?')) e.preventDefault(); });
-    }
     el('pdComment').addEventListener('input', () => { el('pdCommentPost').disabled = !el('pdComment').value.trim(); });
     el('pdGoodsJump').addEventListener('click', () => {
+        if (scope === 'lmr' && goodsItem) { switchTo(goodsItem, 'item'); if (scope !== 'item') return; }
         showTab('activity');
-        el('pdGoods').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el('pdGoods').scrollIntoView({ behavior: 'smooth', block: 'center' });
         const first = detailsEl.querySelector('[data-goods]');
         if (first) first.focus({ preventScroll: true });
     });
@@ -930,7 +1360,7 @@ jQuery(function ($) {
                 // Ibang item ng parehong LMR: kunin ulit ang activity nila sa susunod
                 [...extraCache.keys()].forEach(k => { if (k !== String(d.id)) extraCache.delete(k); });
                 resetCompose();
-                renderExtra(res, d.id);
+                renderExtra(res);
                 return res;
             })
             .finally(() => { btn.innerHTML = label; });
@@ -955,28 +1385,143 @@ jQuery(function ($) {
             .catch(err => { toast(err.message, 'danger'); btn.disabled = false; });
     });
 
-    // Items in this LMR: click -> ipakita ang item na iyon (walang bagong pop-up)
+    // Item sa listahan o sa chips: lumipat ng tingin (parehong LMR)
     el('pdItemsList').addEventListener('click', e => {
         const b = e.target.closest('[data-goto]');
-        if (!b || b.classList.contains('is-current') || saving) return;
-        const tr = itemData(b.dataset.goto);
-        if (!tr) { toast('This item is not in the current list. Clear the filters and try again.', 'warning'); return; }
-        if (isDirty() && !confirm('Discard your unsaved changes?')) return;
-        fillDetails(+b.dataset.goto);
+        if (!b) return;
         showTab('details');
+        switchTo(+b.dataset.goto, 'item');
+        if (scope === 'item') window.scrollTo(0, 0);
+    });
+    el('purchScope').addEventListener('click', e => {
+        const b = e.target.closest('[data-scope-go]');
+        if (!b) return;
+        if (b.dataset.scopeGo === 'lmr') switchTo(lmrItems()[0].id, 'lmr');
+        else switchTo(+b.dataset.scopeGo, 'item');
     });
 
+    el('purchBackBtn').addEventListener('click', closeView);
     el('purchPrevBtn').addEventListener('click', () => step(-1));
     el('purchNextBtn').addEventListener('click', () => step(1));
     document.addEventListener('keydown', e => {
-        if (!detailsEl.classList.contains('show')) return;
-        if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+        if (!viewOpen || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.modal.show, .dropdown-menu.show')) return;
+        if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable], [role="tab"]')) return;
         if (e.key === 'ArrowLeft')  { e.preventDefault(); step(-1); }
         if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+        if (e.key === 'Escape')     { e.preventDefault(); closeView(); }
     });
-    detailsEl.addEventListener('hidden.bs.modal', () => { if (currentRow) currentRow.classList.remove('lmr-row-current'); });
-    detailsEl.addEventListener('hide.bs.modal', e => { if (saving) e.preventDefault(); });
     el('purchDPrint').addEventListener('click', () => { const d = cur(); if (d) printLmr(d); });
+
+    // ---------------------------------------------------------------------
+    //  CANCEL (requestor / gumawa, habang Pending): cancel_lmr.php
+    // ---------------------------------------------------------------------
+    //  Buong LMR: lahat ng item na hindi pa cancelled ay dapat Pending.
+    //  Hindi binubura; status = Cancelled at nasa history pa rin.
+    // ---------------------------------------------------------------------
+    function canCancelLmr(items) {
+        const live = items.filter(x => x.status !== 'cancelled');
+        return live.length > 0 && live.every(x => x.can_cancel);
+    }
+    const cancelEl = el('purchCancelModal');
+    const cancelModal = bootstrap.Modal.getOrCreateInstance(cancelEl);
+    let cancelFor = null;                                    // { lmr, id (isang item; 0 = buong LMR), ids }
+    let cancelBusy = false;
+    function openCancel(items, one) {
+        if (!items.length || (one ? !one.can_cancel : !canCancelLmr(items))) return;
+        const live = items.filter(x => x.status !== 'cancelled');
+        const single = one && items.length > 1;
+        cancelFor = { lmr: items[0].lmr_no, id: single ? one.id : 0, ids: items.map(x => x.id) };
+        const word = single ? 'Cancel item' : 'Cancel LMR';
+        el('purchCancelTitle').querySelector('span').textContent = word;
+        el('purchCancelSave').querySelector('span').textContent = word;
+        el('purchCancelText').innerHTML = single
+            ? 'Cancel <b>' + escH(one.item) + '</b> of <b>' + escH(cancelFor.lmr) + '</b>? The other items will continue.'
+            : 'Cancel <b>' + escH(cancelFor.lmr) + '</b>' + (live.length > 1 ? ' and all of its <b>' + live.length + ' items</b>' : '') + '?';
+        el('purchCancelReason').value = '';
+        cancelModal.show();
+    }
+    el('purchDCancel').addEventListener('click', () => {
+        if (saving || !okToLeave()) return;
+        openCancel(lmrItems(), scope === 'lmr' ? null : cur());
+    });
+    cancelEl.addEventListener('hide.bs.modal', e => { if (cancelBusy) e.preventDefault(); });
+    el('purchCancelForm').addEventListener('submit', e => {
+        e.preventDefault();
+        if (cancelBusy || !cancelFor) return;
+        const body = new URLSearchParams({ lmr_no: cancelFor.lmr, reason: el('purchCancelReason').value.trim() });
+        if (cancelFor.id) body.append('request_id', cancelFor.id);
+        const ids = cancelFor.ids, btn = el('purchCancelSave');
+        cancelBusy = true;
+        btn.disabled = true;
+        postForm('ticket/includes/cancel_lmr.php', body)
+            .then(res => {
+                toast(res.message || 'Cancelled.', 'success');
+                cancelBusy = false;
+                cancelModal.hide();
+                resetCompose();
+                return refreshRows(ids).then(() => { if (viewOpen && currentId) fillDetails(currentId); });
+            })
+            .catch(err => toast(err.message, 'danger'))
+            .finally(() => { cancelBusy = false; btn.disabled = false; });
+    });
+
+    // ---------------------------------------------------------------------
+    //  DELETE (admin lang): delete_lmr.php
+    // ---------------------------------------------------------------------
+    //  Kailangan ang dahilan at i-type ang LMR No.; may kopya sa server.
+    // ---------------------------------------------------------------------
+    const delEl = el('purchDeleteModal');
+    const delModal = delEl ? bootstrap.Modal.getOrCreateInstance(delEl) : null;
+    let delFor = null;                                       // { lmr, id (isang item; 0 = buong LMR), ids, left }
+    let delBusy = false;
+    const delReady = () => !!delFor && el('purchDeleteReason').value.trim() !== ''
+        && el('purchDeleteConfirm').value.trim().toLowerCase() === delFor.lmr.toLowerCase();
+    function openDelete(items, one) {
+        if (!delModal || !items.length) return;
+        const single = one && items.length > 1;
+        delFor = { lmr: items[0].lmr_no, id: single ? one.id : 0, ids: items.map(x => x.id), left: single ? items.filter(x => x.id !== one.id).map(x => x.id) : [] };
+        const word = single ? 'Delete item' : 'Delete LMR';
+        el('purchDeleteTitle').querySelector('span').textContent = word;
+        el('purchDeleteSave').querySelector('span').textContent = word;
+        el('purchDeleteNo').textContent = delFor.lmr;
+        el('purchDeleteText').innerHTML = single
+            ? 'Delete <b>' + escH(one.item) + '</b> from <b>' + escH(delFor.lmr) + '</b>? The other ' + delFor.left.length + ' item' + (delFor.left.length === 1 ? '' : 's') + ' will stay.'
+            : 'Delete <b>' + escH(delFor.lmr) + '</b> with ' + (items.length > 1 ? 'all of its <b>' + items.length + ' items</b>' : '<b>1 item</b>') + ' and its activity?';
+        el('purchDeleteReason').value = el('purchDeleteConfirm').value = '';
+        el('purchDeleteSave').disabled = true;
+        delModal.show();
+    }
+    if (delModal) {
+        el('purchDDelete').addEventListener('click', () => {
+            if (saving || !okToLeave()) return;
+            openDelete(lmrItems(), scope === 'lmr' ? null : cur());
+        });
+        ['purchDeleteReason', 'purchDeleteConfirm'].forEach(k => el(k).addEventListener('input', () => { el('purchDeleteSave').disabled = delBusy || !delReady(); }));
+        delEl.addEventListener('hide.bs.modal', e => { if (delBusy) e.preventDefault(); });
+        el('purchDeleteForm').addEventListener('submit', e => {
+            e.preventDefault();
+            if (delBusy || !delReady()) return;
+            const { lmr, id, ids, left } = delFor;
+            const body = new URLSearchParams({ lmr_no: lmr, reason: el('purchDeleteReason').value.trim(), confirm: el('purchDeleteConfirm').value.trim() });
+            if (id) body.append('request_id', id);
+            delBusy = true;
+            el('purchDeleteSave').disabled = true;
+            postForm('ticket/includes/delete_lmr.php', body)
+                .then(res => {
+                    toast(res.message || 'Deleted.', 'success');
+                    delBusy = false;
+                    delModal.hide();
+                    resetCompose();
+                    if (viewOpen) {
+                        if (left.length) { currentId = left[0]; scope = 'lmr'; }   // manatili sa LMR na may natitirang item
+                        else { if (upd) original = current(); hideView(true); }
+                    }
+                    return refreshRows(ids).then(() => { if (viewOpen && currentId) { fillDetails(currentId, 'lmr'); setUrl(false); } });
+                })
+                .catch(err => toast(err.message, 'danger'))
+                .finally(() => { delBusy = false; el('purchDeleteSave').disabled = !delReady(); });
+        });
+    }
 
     // ---------------------------------------------------------------------
     //  UPDATE REQUEST (Purchasing): Final PO rules + Save
@@ -992,7 +1537,7 @@ jQuery(function ($) {
 
     const current = () => ({
         purchaser: upd.purchaser.value, category: upd.category.value, priority: upd.priority.value,
-        status: upd.status.value, order: upd.order.value || 'n/a', po: upd.po.value.trim()
+        status: upd.status.value, order: upd.order.value || (scope === 'lmr' ? '' : 'n/a'), po: upd.po.value.trim()
     });
     // updDirty: may binago sa Update Request (para sa Save button)
     // isDirty : updDirty O may tinype sa Activity (para sa babala bago lumipat / magsara)
@@ -1001,12 +1546,19 @@ jQuery(function ($) {
     const draftDirty = () => !!(el('pdComment').value.trim() || el('pdGoodsComment').value.trim());
     const isDirty = () => updDirty() || draftDirty();
 
+    // Kailangan pa ba ng PO? Buong LMR: hindi kapag may PO na ang bawat item at hindi ito binura
+    function needPo() {
+        if (upd.status.value !== FINAL || upd.po.value.trim() !== '') return false;
+        return scope !== 'lmr' || (original.po || '') !== '' || openItems().some(d => !d.po);
+    }
+    const openItems = () => scope === 'lmr' ? lmrItems().filter(d => d.can_update) : [cur()].filter(Boolean);   // hindi Closed
+
     function finalPoRules() {
         const fin = upd.status.value === FINAL;
         upd.po.disabled = !fin;
         upd.order.disabled = !fin;
-        if (!fin) { upd.order.value = 'n/a'; upd.po.value = ''; }
-        upd.po.classList.toggle('is-invalid', fin && upd.po.value.trim() === '' && upd.po.dataset.touched === '1');
+        if (!fin) { upd.order.value = upd.order.querySelector('option[value=""]') ? '' : 'n/a'; upd.po.value = ''; }
+        upd.po.classList.toggle('is-invalid', needPo() && upd.po.dataset.touched === '1');
     }
     /*
      * ---------------------------------------------------------------------
@@ -1025,7 +1577,7 @@ jQuery(function ($) {
     }
     function checkSave() {
         const c = current();
-        const missingPo = c.status === FINAL && c.po === '';
+        const missingPo = needPo();
         const dirty = updDirty();
         upd.save.disabled = saving || missingPo || !dirty;
         upd.save.title = missingPo ? 'PO Number is required for Final PO Approved.' : '';
@@ -1036,29 +1588,63 @@ jQuery(function ($) {
     }
 
     function fillUpdate(d) {
+        const all = scope === 'lmr', items = lmrItems(), many = items.length > 1;
         // Closed (o status na hindi mapipili): basa lang ang Update Request
-        const locked = !d.can_update;
+        const open = openItems().filter(x => x.can_update);
+        const locked = !open.length;
+        el('purchPanelTitle').querySelector('span').textContent = !many ? 'Update Request' : all ? 'Update LMR' : 'Update Item';
+        el('purchPanelSub').textContent = !many ? 'Changes are saved to the request history' : all ? 'Applies to all items of ' + d.lmr_no : d.item;
+        el('purchApply').classList.toggle('d-none', !many);
+        el('purchApply').querySelectorAll('[data-apply]').forEach(b => {
+            const on = b.dataset.apply === scope;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (b.dataset.apply === 'lmr') b.querySelector('span').textContent = 'All items (' + items.length + ')';
+        });
+        const skip = items.length - open.length;
+        el('purchApplyNote').classList.toggle('d-none', !many);
+        el('purchApplyNote').innerHTML = all
+            ? 'Only the fields you change are saved, on <b>all ' + open.length + ' items</b>.' + (skip ? ' ' + skip + ' closed or cancelled item' + (skip === 1 ? '' : 's') + ' will not change.' : '')
+            : 'Only this item will change. The other items keep their own status.';
         el('purchLocked').classList.toggle('d-none', !locked);
         el('purchLockedStatus').textContent = d.status_label;
         el('purchUpdateFields').querySelectorAll('input, select, textarea, button').forEach(x => { x.disabled = locked; });
         upd.save.classList.toggle('d-none', locked);
-        // Purchaser na hindi na aktibo: pansamantalang option (inaalis sa susunod na row)
-        upd.purchaser.querySelectorAll('option[data-temp]').forEach(o => o.remove());
-        if (!upd.purchaser.querySelector('option[value="' + d.purchaser_id + '"]')) {
-            const o = new Option(d.purchaser + ' (inactive)', String(d.purchaser_id));
+        // Mga pansamantalang option (inactive na purchaser, "Mixed")
+        [upd.purchaser, upd.category, upd.priority, upd.status, upd.order].forEach(x => x.querySelectorAll('option[data-temp]').forEach(o => o.remove()));
+        const src = all ? (open.length ? open : items) : [d];
+        const same = (key, sel) => {                          // iisang halaga, o "Mixed" (huwag galawin)
+            const v = uniqOf(src, key);
+            if (v.length === 1) return v[0];
+            const o = new Option('Mixed (keep as is)', '__mixed');
+            o.dataset.temp = '1';
+            sel.insertBefore(o, sel.firstChild);
+            return '__mixed';
+        };
+        let pid = same('purchaser_id', upd.purchaser);
+        if (pid !== '__mixed' && !upd.purchaser.querySelector('option[value="' + pid + '"]')) {
+            const o = new Option(src[0].purchaser + ' (inactive)', pid);
             o.dataset.temp = '1';
             upd.purchaser.add(o);
         }
-        upd.purchaser.value = String(d.purchaser_id || 1);
+        upd.purchaser.value = pid || '1';
         syncPurchaserTitle();
-        upd.category.value  = d.category_id ? String(d.category_id) : '';
-        upd.priority.value  = d.priority;
-        upd.status.value    = d.status;
-        upd.order.value     = d.order_status || 'n/a';
-        upd.po.value        = d.po;
+        const cat = same('category_id', upd.category);
+        upd.category.value  = cat === '0' ? '' : cat;
+        upd.priority.value  = same('priority', upd.priority);
+        upd.status.value    = same('status', upd.status);
+        if (uniqOf(src, 'order_status').length > 1) {
+            const o = new Option('Mixed (keep as is)', '');
+            o.dataset.temp = '1';
+            upd.order.insertBefore(o, upd.order.firstChild);
+            upd.order.value = '';
+        } else upd.order.value = src[0].order_status || 'n/a';
+        const pos = uniqOf(src, 'po');
+        upd.po.value        = pos.length === 1 ? pos[0] : '';
+        upd.po.placeholder  = pos.length > 1 ? 'Mixed (keep as is)' : 'Required for Final PO';
         upd.comment.value   = '';
         delete upd.po.dataset.touched;
-        if (locked) { original = current(); upd.save.disabled = true; setSaveHint('<i class="bi bi-lock me-1"></i>Closed requests cannot be updated here.'); return; }
+        if (locked) { original = current(); upd.save.disabled = true; setSaveHint('<i class="bi bi-lock me-1"></i>Closed or cancelled requests cannot be updated here.'); return; }
         finalPoRules();
         original = current();
         upd.save.innerHTML = '<i class="fas fa-save me-1"></i>Save Changes';
@@ -1092,38 +1678,69 @@ jQuery(function ($) {
             if (!currentRow || saving) return;
             const d = cur();
             const c = current();
-            if (c.status === FINAL && c.po === '') {
+            if (needPo()) {
                 upd.po.dataset.touched = '1';
                 finalPoRules();
                 toast('PO Number is required when the status is Final PO Approved.', 'warning');
                 upd.po.focus();
                 return;
             }
-            const body = new URLSearchParams({
-                request_id: d.id, status: c.status, purchaser_id: c.purchaser, priority: c.priority,
-                category_id: c.category, order_status: c.order, po_no: c.status === FINAL ? c.po : '',
-                comment: upd.comment.value.trim()
-            });
-            saving = true;
-            upd.save.disabled = true;
-            upd.save.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…';
-            postForm('ticket/includes/assign_request.php', body)
-                .then(res => {
-                    toast(res.message || 'Request updated.', 'success');
-                    return refreshRows([d.id]);
-                })
-                .then(() => { saving = false; if (currentId) fillDetails(currentId); })
-                .catch(err => {
-                    saving = false;
-                    toast(err.message, 'danger');
-                    upd.save.innerHTML = '<i class="fas fa-save me-1"></i>Save Changes';
-                    checkSave();
+            const all = scope === 'lmr';
+            let body;
+            if (all) {
+                // Buong LMR: mga binago lang ang ipinapadala
+                const NAMES = { status: 'status', purchaser: 'purchaser_id', priority: 'priority', category: 'category_id', order: 'order_status', po: 'po_no' };
+                body = new URLSearchParams({ lmr_no: d.lmr_no, comment: upd.comment.value.trim() });
+                Object.keys(NAMES).forEach(k => {
+                    if (c[k] !== original[k] && c[k] !== '__mixed' && !((k === 'po' || k === 'order') && c.status !== FINAL)) body.append(NAMES[k], c[k]);
                 });
+            } else {
+                body = new URLSearchParams({
+                    request_id: d.id, status: c.status, purchaser_id: c.purchaser, priority: c.priority,
+                    category_id: c.category, order_status: c.order, po_no: c.status === FINAL ? c.po : '',
+                    comment: upd.comment.value.trim()
+                });
+            }
+            const run = () => {
+                saving = true;
+                upd.save.disabled = true;
+                upd.save.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…';
+                return postForm('ticket/includes/' + (all ? 'update_lmr.php' : 'assign_request.php'), body)
+                    .then(res => {
+                        toast(res.message || 'Request updated.', 'success');
+                        return refreshRows(lmrItems().map(x => x.id));
+                    })
+                    .then(() => { saving = false; if (viewOpen && currentId) { fillDetails(currentId); setUrl(false); } })
+                    .catch(err => {
+                        saving = false;
+                        toast(err.message, 'danger');
+                        upd.save.innerHTML = '<i class="fas fa-save me-1"></i>Save Changes';
+                        checkSave();
+                    });
+            };
+            if (!all || !window.itsmConfirm) { run(); return; }
+            // Buong LMR: kumpirmahin muna, kasama ang mga item na magbabago ang status
+            const txt = sel => (sel.selectedOptions[0] || {}).text || '';
+            const list = [];
+            if (body.has('status'))       list.push('Status → ' + txt(upd.status));
+            if (body.has('order_status')) list.push('Order Status → ' + txt(upd.order));
+            if (body.has('po_no'))        list.push('PO Number → ' + c.po);
+            if (body.has('purchaser_id')) list.push('Assigned Purchaser → ' + txt(upd.purchaser));
+            if (body.has('priority'))     list.push('Urgency → ' + txt(upd.priority));
+            if (body.has('category_id'))  list.push('Category → ' + txt(upd.category));
+            if (upd.comment.value.trim()) list.push('Comment added to the history');
+            const stats = uniqOf(openItems(), 'status_label');
+            itsmConfirm({
+                title: 'Update all ' + openItems().length + ' items?', items: list, confirmText: 'Update all', variant: 'primary',
+                message: 'This applies to every item of ' + d.lmr_no + (openItems().length < lmrItems().length ? ' except closed or cancelled items.' : '.'),
+                note: body.has('status') && stats.length > 1 ? 'The items now have different statuses (' + stats.join(', ') + '). All of them will become ' + txt(upd.status) + '.' : ''
+            }).then(ok => { if (ok) run(); });
         });
 
-        // Huwag mawala ang hindi pa naka-save kapag isinara nang hindi sinasadya
-        detailsEl.addEventListener('hide.bs.modal', e => {
-            if (!saving && isDirty() && !confirm('Discard your unsaved changes?')) e.preventDefault();
+        // All items | This item only
+        el('purchApply').addEventListener('click', e => {
+            const b = e.target.closest('[data-apply]');
+            if (b) switchTo(b.dataset.apply === 'lmr' ? lmrItems()[0].id : currentId, b.dataset.apply);
         });
     }
 
@@ -1230,6 +1847,8 @@ jQuery(function ($) {
     }
     document.querySelectorAll('[data-purch-page="export"]').forEach(btn => btn.addEventListener('click', () =>
         exportCSV(filteredItems(), 'purchasing_requests')));
+    document.querySelectorAll('[data-purch-page="print"]').forEach(btn => btn.addEventListener('click', () => printMany(filteredItems(), true)));
 
     refreshSelection();
+    applyUrl();                                              // link / refresh na may &lmr= o &request_id=
 });

@@ -3,12 +3,12 @@
  *  PURCHASING LMR PAGE - KPI at procurement tracker
  * ============================================================================
  *  ANO ITO : Itaas ng Purchasing LMR page:
- *              - KPI: In progress, Urgent (in progress), Past needed date,
+ *              - KPI: Open (LMR Approved hanggang Draft PO Approved), In progress, Urgent (in progress), Past needed date,
  *                Assigned to me (Purchasing)  -> click = quick filter
  *              - Tracker 1 (Sourcing): status ng item; click = status chip
  *              - Tracker 2 (Order & payment): order status; click = filter ▾
  *                "Order Status" (kita ang tuldok ng filter)
- *              - Ended: Rejected, Closed, All requests
+ *              - Ended: Rejected, Closed, Cancelled, All requests
  *            Bilang = ilang LMR ang may item sa yugtong iyon (gaya ng chips).
  *            Binibilang ulit tuwing nagbabago ang table (save, bulk, filter ▾).
  *  GAMIT   : <script src="../assets/js/purch_page.js"></script>  pagkatapos ng purch_lmr.js
@@ -33,10 +33,11 @@
         }
         return v.list;
     };
-    const DONE = ['final po approved', 'rejected', 'closed'];
+    const DONE = ['final po approved', 'rejected', 'closed', 'cancelled'];
     const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
     const live = d => !DONE.includes(d.status);
     const FOCUS = {
+        open:    ['Open (LMR Approved to Draft PO Approved)', d => (cfg.openStatuses || []).includes(d.status)],
         active:  ['In progress (not yet Final PO)', d => live(d)],
         urgent:  ['Urgent and in progress', d => live(d) && d.priority === 'urgent'],
         overdue: ['Past the needed date', d => live(d) && d.needed_iso && d.needed_iso < today],
@@ -87,7 +88,7 @@
         }
         function recount() {
             const rows = table.rows().nodes().toArray();
-            const c = {}, n = { active: 0, urgent: 0, overdue: 0, mine: 0 };
+            const c = {}, n = { open: 0, active: 0, urgent: 0, overdue: 0, mine: 0 };
             let itemCount = 0;
             rows.forEach(tr => {
                 const list = items(tr);

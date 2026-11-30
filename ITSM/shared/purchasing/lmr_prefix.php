@@ -92,7 +92,12 @@ if (!function_exists('purch_prefix_table')) {
                 'Human Resource' => 'HR', 'HR' => 'HR', 'Logistic' => 'LOGI', 'Warehouse' => 'LOGI',
                 'Sucat Warehouse' => 'LOGI', 'Canlubang Warehouse' => 'LOGI', 'Import' => 'IMP',
                 'QA/QC' => 'QA', 'Quality Assurance' => 'QA', 'Production' => 'PROD',
-                'Credit & Collection' => 'CNC',
+                'Credit & Collection' => 'CNC', 'Plant Engineering' => 'PE',
+                'A/C Operations' => 'AC-OPS', 'A/C Sales' => 'AC-SLS', 'A/C Service' => 'AC-SVC', 'Engineering' => 'ENG',
+                'Executive' => 'EXEC', 'Finance' => 'FIN', 'HEEC Accounting' => 'HACTG', 'HEEC Service' => 'HSVC',
+                'Information Technology & Purchasing' => 'ITP', 'IT Department' => 'IT', 'I.T Department' => 'IT',
+                'Koppel CS' => 'KCS', 'Koppel Service' => 'KSVC', 'Legal' => 'LGL', 'Operations' => 'OPS', 'Parts' => 'PRT',
+                'Refrigeration' => 'REF', 'Testing & Commissioning' => 'TCOM', 'Traffic' => 'TRAF', 'Treasury' => 'TRSY', 'VRF' => 'VRF',
             ],
             'area' => [
                 'Cebu' => 'CEB', 'Iloilo' => 'ILO', 'Davao' => 'DAV', 'CDO' => 'CDO',
@@ -257,6 +262,15 @@ if (!function_exists('purch_prefix_table')) {
         $st->execute();
         $max = (int) ($st->get_result()->fetch_assoc()['max_id'] ?? 0);
         $st->close();
+        // Binura ng admin (delete_lmr.php): huwag gamitin ulit ang numero
+        $r = $conn->query("SHOW TABLES LIKE 'purch_deleted_tb'");
+        if ($r && $r->num_rows) {
+            $st = $conn->prepare("SELECT MAX(CAST(SUBSTRING_INDEX(lmr_no, '-', -1) AS UNSIGNED)) FROM purch_deleted_tb WHERE lmr_no LIKE CONCAT(?, '-%')");
+            $st->bind_param('s', $prefix);
+            $st->execute();
+            $max = max($max, (int) ($st->get_result()->fetch_row()[0] ?? 0));
+            $st->close();
+        }
         return $max + 1;
     }
 

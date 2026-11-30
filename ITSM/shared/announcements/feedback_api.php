@@ -8,6 +8,7 @@
  *            at mag-comment. Delete ng comment: sariling comment lang, o
  *            kahit ano kapag admin na may "announce.manage".
  *  GAMIT   : index.php?ajax=announcement_feedback&action=...   (admin o user)
+ *              POST seen           { ids[] }                (nakita na: mawawala ang "New")
  *              POST ack            { id, on (1|0) }
  *              POST comment        { id, body }
  *              POST delete_comment { comment_id }
@@ -59,6 +60,18 @@ $exists = function (int $id) use ($conn) {
     $st->close();
     return $ok;
 };
+
+/* ---------- NAKITA NA (walang "New") ---------- */
+if ($action === 'seen') {
+    $GLOBALS['ITSM_LOG']['handled'] = true;                                          // hindi kailangan sa User Logs
+    if (!empty($_SESSION['imp'])) anf_json(['success' => true, 'ids' => []]);       // admin na naka-"View as": hindi ang user ang nakakita
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array) ($in['ids'] ?? [])), static fn($i) => $i > 0))), 0, 50);
+    if ($ids) {
+        $conn->query("INSERT IGNORE INTO announcement_seen (announcement_id, user_id)
+                      SELECT announcement_id, $uid FROM announcement_tb WHERE announcement_id IN (" . implode(',', $ids) . ')');   // mga int lang
+    }
+    anf_json(['success' => true, 'ids' => $ids]);
+}
 
 /* ---------- ACKNOWLEDGE (on / off) ---------- */
 if ($action === 'ack') {

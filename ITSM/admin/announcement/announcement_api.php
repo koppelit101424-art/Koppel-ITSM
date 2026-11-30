@@ -247,6 +247,7 @@ if ($action === 'delete') {
     $old = $conn->query("SELECT file_path FROM announcement_attachments WHERE announcement_id = $id")->fetch_all(MYSQLI_ASSOC);
     $conn->query("DELETE FROM announcement_attachments WHERE announcement_id = $id");
     $conn->query("DELETE FROM announcement_ack WHERE announcement_id = $id");        // Acknowledge
+    $conn->query("DELETE FROM announcement_seen WHERE announcement_id = $id");       // nakita na (New badge)
     $conn->query("DELETE FROM announcement_comments WHERE announcement_id = $id");   // comments
     foreach ($conn->query("SELECT poll_id FROM announcement_polls WHERE announcement_id = $id") as $pr) {   // poll
         $pid = (int) $pr['poll_id'];

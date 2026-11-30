@@ -104,6 +104,13 @@ function an_schema(mysqli $conn) {
         date_created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         KEY idx_ann (announcement_id, comment_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Nakita na ng user (para mawala ang "New"): isa bawat user bawat announcement
+    $conn->query("CREATE TABLE IF NOT EXISTS announcement_seen (
+        announcement_id INT NOT NULL,
+        user_id INT NOT NULL,
+        seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (announcement_id, user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 
 /*
@@ -206,7 +213,12 @@ function an_list(mysqli $conn, ?int $id = null) {
     $cats = an_categories();
     $social = an_social_load($conn, array_column($rows, 'announcement_id'));
     $polls  = an_poll_load($conn, array_column($rows, 'announcement_id'));
-    return array_map(function ($r) use ($files, $cats, $social, $polls) {
+    // Nakita na ng naka-login (o siya ang nag-post / nag-Acknowledge): walang "New"
+    $me   = (int) ($_SESSION['user_id'] ?? 0);
+    $res  = $conn->query("SELECT announcement_id FROM announcement_seen WHERE user_id = $me AND announcement_id IN ($ids)
+                          UNION SELECT announcement_id FROM announcement_ack WHERE user_id = $me AND announcement_id IN ($ids)");
+    $seen = $res ? array_flip(array_column($res->fetch_all(MYSQLI_ASSOC), 'announcement_id')) : [];
+    return array_map(function ($r) use ($files, $cats, $social, $polls, $seen, $me) {
         $ts = strtotime((string) $r['date_created']);
         $up = strtotime((string) ($r['date_updated'] ?? ''));
         $cat = isset($cats[$r['category']]) ? $r['category'] : 'general';
@@ -219,6 +231,7 @@ function an_list(mysqli $conn, ?int $id = null) {
             'note'     => an_utf($r['remarks']),
             'category' => $cat,
             'pinned'   => (bool) $r['is_pinned'],
+            'seen'     => isset($seen[$r['announcement_id']]) || (int) $r['created_by'] === $me,
             'author'   => an_utf($r['fullname'] ?: 'IT Department'),
             'position' => an_group_value($r['position'] ?? ''),
             'ts'       => $ts ?: 0,
@@ -271,7 +284,7 @@ function an_avatar(string $name, string $size = '') {
 function an_card_html(array $a, bool $canManage, bool $featured = false) {
     $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
     [$catLabel, $catIcon] = an_categories()[$a['category']];
-    $isNew = $a['ts'] && time() - $a['ts'] < 7 * 86400;
+    $isNew = !$a['seen'] && $a['ts'] && time() - $a['ts'] < 7 * 86400;       // hindi pa nakikita at wala pang 7 araw
     $images = array_values(array_filter($a['files'], fn($f) => $f['kind'] === 'image' && !$f['missing']));
     $docs   = array_values(array_filter($a['files'], fn($f) => $f['kind'] !== 'image' || $f['missing']));
     $data = json_encode(['id' => $a['id'], 'title' => $a['title'], 'note' => $a['note'],
@@ -372,7 +385,7 @@ function an_card_html(array $a, bool $canManage, bool $featured = false) {
  *  ANO ITO : Ibaba ng card, parang sa Facebook:
  *              - bilang: "You and 4 others acknowledged" (click = listahan) · "3 comments"
  *              - [Acknowledge] [Comment]
- *              - mga comment (2 pinakabago; "View N more comments") + kahon ng sulat
+ *              - mga comment (2 pinakabago; "View previous comments", sa sariling scroll frame) + kahon ng sulat
  *  GAMIT   : echo an_social_html($a, $canManage);   ($a mula sa an_list())
  *            $canManage = pwedeng mag-delete ng kahit anong comment
  *  DATA    : $a['acks'], $a['comments'] ; $_SESSION['user_id'] (ako)
@@ -423,8 +436,9 @@ function an_social_html(array $a, bool $canManage) {
     </div>
 
     <div class="an-comments">
+        <div class="an-com-list"<?= $nCom ? '' : ' hidden' ?> tabindex="0" aria-label="Comments">
         <?php if ($hidden): ?>
-        <button type="button" class="an-com-more" data-an-social-act="more">View <?= $hidden ?> more comment<?= $hidden > 1 ? 's' : '' ?></button>
+        <button type="button" class="an-com-more" data-an-social-act="more">View previous comments (<?= $hidden ?>)</button>
         <?php endif; ?>
         <?php foreach ($comments as $i => $c): ?>
         <div class="an-com<?= $i < $hidden ? ' d-none' : '' ?>" data-com-id="<?= $c['id'] ?>">
@@ -440,6 +454,7 @@ function an_social_html(array $a, bool $canManage) {
             </div>
         </div>
         <?php endforeach; ?>
+        </div>
 
         <form class="an-com-form" data-an-com-form data-no-guard>
             <?= an_avatar((string) ($_SESSION['fullname'] ?? ''), 'sm') ?>

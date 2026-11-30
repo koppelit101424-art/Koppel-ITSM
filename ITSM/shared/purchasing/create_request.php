@@ -16,8 +16,8 @@
  *              - attachments: max 10 file, 10 MB kabuuan, mga uri sa ibaba;
  *                naka-link sa unang item (request_id)
  *            Bago:
- *              - sa SERVER ginagawa ang LMR No. pag-save (may lock), kaya
- *                walang dobleng numero kahit sabay-sabay ang nagsa-submit
+ *              - reference lang (REQ-000203) pagka-submit; ang LMR series number
+ *                ay ibinibigay kapag LMR Approved na (lmr_number.php)
  *              - puwedeng i-type nang manual ang LMR No. (lmr_no); bawal
  *                kapag ginagamit na; GET ?check_lmr= para sa pag-check
  *                habang nagta-type
@@ -32,6 +32,9 @@
  *              items[0][quantity], items[0][uom], items[0][date_needed],
  *              items[0][remarks], ...   attachments[] (files)
  *              lmr_no (optional: manual na LMR No.; blangko = automatic)
+ *              requestor_name, requestor_id, department (optional: kapag ginawa para
+ *              sa iba; blangko = ang naka-login). GET ?find_user= -> suggestions
+ *              project_customer (optional, max 150; para sa buong LMR, naka-print sa form)
  *
  *  DATA    : user_tb, request_category_tb, purch_lmr_tb (isang row bawat
  *            LMR; shared/purchasing/lmr_schema.php), purch_request_tb (items),
@@ -54,6 +57,7 @@ if (!defined('ITSM_PORTAL') || !isset($conn)) {
 mysqli_report(MYSQLI_REPORT_OFF);
 require_once __DIR__ . '/purch_table.php';     // purch_utf8()
 require_once __DIR__ . '/lmr_prefix.php';      // purch_next_lmr_no()
+require_once __DIR__ . '/lmr_number.php';      // reference (REQ-…) bago ma-approve
 require_once __DIR__ . '/lmr_schema.php';      // isang row bawat LMR (purch_lmr_tb) + items
 
 // PERMISSIONS (kapag naka-ON ang Purchasing LMR): Create (POST lang; ang GET ay check ng LMR No.)
@@ -126,6 +130,10 @@ $checkLmr = static function (string $raw) use ($conn, $company, $department, $ar
         $out['error'] = 'Enter an LMR number.';
         return $out;
     }
+    if (preg_match('/^REQ-\d+$/', $no)) {
+        $out['error'] = 'REQ numbers are reserved for requests that are not approved yet.';
+        return $out;
+    }
     if (mb_strlen($no) > 50 || !preg_match('/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/', $no)) {
         $out['error'] = 'Use letters, numbers and single dashes only (max 50), e.g. KOP-SVC-2611-00012.';
         return $out;
@@ -158,14 +166,45 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' && isset($_GET['check_lmr'])) {
 }
 
 // ============================================================================
+//  GET ?find_user=... -> suggestions ng Requestor Name (aktibong user)
+// ============================================================================
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && isset($_GET['find_user'])) {
+    purch_need($conn, 'purch.create');
+    $term = trim((string) $_GET['find_user']);
+    $list = [];
+    if (mb_strlen($term) >= 2) {
+        $like = '%' . addcslashes($term, '%_\\') . '%';
+        $pre  = addcslashes($term, '%_\\') . '%';
+        $st = $conn->prepare("SELECT user_id, fullname, department, company FROM user_tb
+                               WHERE is_active = 1 AND TRIM(fullname) <> '' AND fullname LIKE ?
+                               ORDER BY (fullname LIKE ?) DESC, fullname ASC LIMIT 8");
+        $st->bind_param('ss', $like, $pre);
+        $st->execute();
+        foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $u) {
+            $list[] = ['id' => (int) $u['user_id'], 'name' => trim((string) $u['fullname']),
+                       'department' => trim((string) $u['department']), 'company' => trim((string) $u['company'])];
+        }
+    }
+    $reply(200, ['success' => true, 'users' => $list]);
+}
+
+/* Mga department na puwedeng piliin (galing sa mga aktibong user): lowercase => pangalan */
+$departments = [];
+$res = $conn->query("SELECT DISTINCT TRIM(department) AS d FROM user_tb WHERE is_active = 1 AND TRIM(COALESCE(department, '')) NOT IN ('', 'N/A', '-') ORDER BY 1");
+while ($res && $r = $res->fetch_row()) $departments[mb_strtolower($r[0])] = $r[0];
+if ($department !== '') $departments[mb_strtolower($department)] = $department;
+
+// ============================================================================
 //  GET -> datos ng form
 // ============================================================================
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     $reply(200, [
         'success'     => true,
-        'requester'   => ['name' => $fullname, 'department' => $department, 'company' => $company, 'area' => $area],
+        'departments' => array_values($departments),
+        'requester'   => ['id' => $userId, 'name' => $fullname, 'department' => $department, 'company' => $company, 'area' => $area],
         'categories'  => array_values($categories),
-        'lmr_preview' => purch_next_lmr_no($conn, $company, $department, $area)['lmr_no'],
+        'lmr_preview' => purch_lmr_schema($conn) && purch_lmr_has_ref($conn) ? '' : purch_next_lmr_no($conn, $company, $department, $area)['lmr_no'],
+        'lmr_series'  => purch_lmr_prefix($conn, $company, $department, $area),
         'today'       => date('Y-m-d'),
         'limits'      => ['items' => PURCH_MAX_ITEMS, 'files' => PURCH_MAX_FILES, 'total_bytes' => PURCH_MAX_TOTAL, 'types' => PURCH_FILE_TYPES],
     ]);
@@ -215,6 +254,49 @@ foreach ($rows as $i => $row) {
 
     $valid[] = ['item' => $item, 'category_id' => $cid, 'purchaser_id' => $categories[$cid]['purchaser_id'] ?? 0,
                 'desc' => $desc, 'qty' => (int) (float) $qtyS, 'uom' => $uom, 'date_needed' => $need, 'remarks' => $rem];
+}
+// Project / Customer ng buong LMR (optional)
+$project = trim(preg_replace('/\s+/u', ' ', (string) ($_POST['project_customer'] ?? '')) ?? '');
+if (mb_strlen($project) > 150) {
+    $errors['project_customer'] = 'Project / Customer must not exceed 150 characters.';
+}
+/*
+ * Requestor Name at Requisitioning Dept (kapag ginawa para sa iba).
+ * OUTPUT : $reqId (tatanggap ng email), $reqName, $reqDept, $reqCompany, $reqArea, $prepared (gumawa; '' kapag siya rin ang requestor)
+ */
+$reqId    = $userId;
+$reqName  = $fullname;
+$reqDept  = $department;
+$reqCompany = $company;                                                          // company / branch ng requestor (naka-save sa LMR)
+$reqArea    = $area;
+$prepared = '';
+$inName = trim(preg_replace('/\s+/u', ' ', (string) ($_POST['requestor_name'] ?? '')) ?? '');
+$inDept = trim((string) ($_POST['department'] ?? ''));
+$inId   = (int) ($_POST['requestor_id'] ?? 0);
+if ($inName !== '' || $inId > 0) {
+    if ($inId > 0) {                                                             // pinili sa suggestions: ang pangalan sa account
+        $st = $conn->prepare('SELECT fullname, company, area FROM user_tb WHERE user_id = ? AND is_active = 1');
+        $st->bind_param('i', $inId);
+        $st->execute();
+        $u = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$u) {
+            $errors['requestor'] = 'The selected requestor is no longer active. Choose another.';
+        } else {
+            $reqId   = $inId;
+            $reqName = trim((string) $u['fullname']);
+            $reqCompany = trim((string) $u['company']);
+            $reqArea    = trim((string) $u['area']);
+        }
+    } elseif (mb_strtolower($inName) !== mb_strtolower($fullname)) {             // tinype lang: walang account
+        $reqName = $inName;
+    }
+    if (mb_strlen($reqName) > 100) $errors['requestor'] = 'Requestor Name must not exceed 100 characters.';
+    if ($reqId !== $userId || $reqName !== $fullname) $prepared = $fullname;
+}
+if ($inDept !== '') {
+    if (isset($departments[mb_strtolower($inDept)])) $reqDept = $departments[mb_strtolower($inDept)];
+    else $errors['requestor'] = 'Choose a department from the list.';
 }
 if (!$rows) {
     $errors['items'] = 'Add at least one item.';
@@ -272,6 +354,9 @@ if ($files && !is_dir($uploadDir) && !mkdir($uploadDir, 0775, true)) {
 // Bagong structure (LMR row + items). BAGO ang transaction: ang CREATE/ALTER
 // ay kusang nagko-commit. false = lumang paraan (items lang), hindi pumapalya.
 $useHeader = purch_lmr_schema($conn);
+if ($prepared !== '' && !($useHeader && purch_lmr_has_prepared($conn))) {
+    $reply(503, ['success' => false, 'message' => 'The requestor cannot be changed right now. Please contact IT.']);
+}
 
 $lock = $conn->query("SELECT GET_LOCK('itsm_purch_lmr_no', 10)")->fetch_row()[0] ?? 0;
 if ((int) $lock !== 1) {
@@ -296,6 +381,8 @@ try {
                          'errors' => ['lmr_no' => 'This LMR number was just used. Choose another number.']]);
         }
         $lmrNo = $manualLmr;
+    } elseif ($useHeader && purch_lmr_has_ref($conn)) {
+        $lmrNo = 'NEW-' . bin2hex(random_bytes(8));                              // pansamantala hanggang may lmr_id
     } else {
         $lmrNo = purch_next_lmr_no($conn, $company, $department, $area)['lmr_no'];
     }
@@ -303,14 +390,22 @@ try {
     // Isang row sa purch_lmr_tb para sa buong LMR (UNIQUE lmr_no: huling harang sa doble)
     $lmrId = null;
     if ($useHeader) {
-        $lmrId = purch_lmr_header($conn, $lmrNo, ['created_by' => $userId, 'requestor' => $fullname,
-                                                  'company' => $company, 'department' => $department, 'area' => $area]);
+        $lmrId = purch_lmr_header($conn, $lmrNo, ['created_by' => $userId, 'requestor' => $reqName,
+                                                  'company' => $reqCompany, 'department' => $reqDept, 'area' => $reqArea,
+                                                  'project_customer' => $project, 'prepared_by' => $prepared]);
         if (!$lmrId) {
             $conn->rollback();
             $conn->query("SELECT RELEASE_LOCK('itsm_purch_lmr_no')");
             $reply(422, ['success' => false, 'message' => 'LMR number ' . $lmrNo . ' is already used. Choose another number.',
                          'errors' => ['lmr_no' => 'This LMR number is already used. Choose another number.']]);
         }
+    }
+
+    if ($lmrId && strpos($lmrNo, 'NEW-') === 0) {
+        $lmrNo = purch_ref_no($lmrId);
+        $st = $conn->prepare('UPDATE purch_lmr_tb SET lmr_no = ?, ref_no = ? WHERE lmr_id = ?');
+        if (!$st || !$st->bind_param('ssi', $lmrNo, $lmrNo, $lmrId) || !$st->execute()) throw new RuntimeException('ref_no: ' . $conn->error);
+        $st->close();
     }
 
     // Mga item (naka-reference sa LMR row; isinusulat pa rin ang lumang column para sa lumang code)
@@ -327,10 +422,10 @@ try {
     if (!$ins) throw new RuntimeException($conn->error);
     foreach ($valid as $v) {
         if ($useHeader) {
-            $ins->bind_param('siisssisisssii', $lmrNo, $lmrId, $userId, $fullname, $department, $v['item'], $v['category_id'], $v['desc'],
+            $ins->bind_param('siisssisisssii', $lmrNo, $lmrId, $reqId, $reqName, $reqDept, $v['item'], $v['category_id'], $v['desc'],
                              $v['qty'], $v['uom'], $v['date_needed'], $v['remarks'], $userId, $v['purchaser_id']);
         } else {
-            $ins->bind_param('sisssisisssii', $lmrNo, $userId, $fullname, $department, $v['item'], $v['category_id'], $v['desc'],
+            $ins->bind_param('sisssisisssii', $lmrNo, $reqId, $reqName, $reqDept, $v['item'], $v['category_id'], $v['desc'],
                              $v['qty'], $v['uom'], $v['date_needed'], $v['remarks'], $userId, $v['purchaser_id']);
         }
         if (!$ins->execute()) throw new RuntimeException($ins->error);
@@ -366,12 +461,13 @@ $conn->query("SELECT RELEASE_LOCK('itsm_purch_lmr_no')");
 
 if (function_exists('log_activity')) {
     log_activity('create', 'purchasing', 'created Purchasing LMR ' . $lmrNo . ' (' . count($ids) . ' item' . (count($ids) === 1 ? '' : 's') . ')',
-                 ['lmr_no' => $lmrNo, 'manual_lmr_no' => $manualLmr !== '', 'request_ids' => $ids, 'attachments' => count($files)]);
+                 ['lmr_no' => $lmrNo, 'manual_lmr_no' => $manualLmr !== '', 'requestor' => $reqName, 'department' => $reqDept, 'request_ids' => $ids, 'attachments' => count($files)]);
 }
 
 $reply(200, [
     'success' => true,
-    'message' => 'LMR ' . $lmrNo . ' created with ' . count($ids) . ' item' . (count($ids) === 1 ? '' : 's') . '.',
+    'message' => (strpos($lmrNo, 'REQ-') === 0 ? 'Request ' : 'LMR ') . $lmrNo . ' submitted with ' . count($ids) . ' item' . (count($ids) === 1 ? '' : 's') . '.'
+               . (strpos($lmrNo, 'REQ-') === 0 ? ' The LMR number is given once it is approved.' : ''),
     'lmr_no'  => $lmrNo,
     'ids'     => $ids,
 ]);

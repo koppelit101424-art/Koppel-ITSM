@@ -43,8 +43,9 @@ if (isset($_GET['since'])) {
     // Sa SQL ang paghahambing (FROM_UNIXTIME) para pareho ang timezone ng nakaimbak na petsa
     $since = max(0, (int) $_GET['since'] - 5);
     $st = $conn->prepare('SELECT ticket_id FROM ticket_logs WHERE created_at >= FROM_UNIXTIME(?)
+                          UNION SELECT ticket_id FROM ticket_messages WHERE created_at >= FROM_UNIXTIME(?)
                           UNION SELECT ticket_id FROM ticket_tb WHERE date_created >= FROM_UNIXTIME(?) LIMIT 500');
-    $st->bind_param('ii', $since, $since);
+    $st->bind_param('iii', $since, $since, $since);
     $st->execute();
     $ids = array_map('intval', array_column($st->get_result()->fetch_all(MYSQLI_ASSOC), 'ticket_id'));
     $st->close();

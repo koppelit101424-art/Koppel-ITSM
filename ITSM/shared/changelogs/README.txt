@@ -2,8 +2,8 @@ CHANGE LOGS FOLDER
 ==================
 
 ANO ITO : Dito nakasulat ang mga change log ng system. Bawat version ay isang
-          .txt file. Ito ang binabasa ng "Change Logs" pop-up (icon sa
-          kanang-itaas, katabi ng pangalan ng user).
+          .txt file. Ito ang binabasa ng "Change Logs" (admin) at "What's New"
+          (user) na pop-up (icon sa kanang-itaas, katabi ng bell).
 
 PAANO MAGDAGDAG : Gumawa ng bagong file dito. Kusa itong lalabas sa pop-up;
           walang code na babaguhin. Ang pinakamataas na version ang "Latest"
@@ -53,6 +53,13 @@ MGA TUNTUNIN :
   - Kahit anong linya na nagtatapos sa ":" (hal. "improve:", "fix:", "new:",
     "security:", "notes:") ay nagiging badge. Pwedeng marami sa isang file.
   - Ang linyang nagsisimula sa "- " ay bullet sa ilalim ng badge sa itaas nito.
+  - SINO ANG MAKAKAKITA (unahan ng bullet):
+      - text          admin portal lang
+      - [all] text    admin at user portal
+      - [user] text   user portal lang ("What's New"); simpleng salita, walang
+                      dev na termino, at walang detalye ng security
+    "users title:" sa itaas ng file = title na nakikita ng users (optional).
+    Ang version na walang [all] o [user] ay hindi lalabas sa user portal.
   - Ang version na sinusunod ay ang nasa PANGALAN NG FILE.
 
 Binabasa ng : ITSM/shared/helpers/changelog.php

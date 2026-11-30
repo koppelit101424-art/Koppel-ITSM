@@ -6,8 +6,9 @@
  *  ANO ITO : Bell sa kaliwa ng pangalan (upper right) + dropdown ng
  *            notifications ng naka-login na user (hal. bagong announcement).
  *            Pulang bilang = hindi pa nababasa. May bagong dumating ->
- *            ring ng bell + maliit na toast; agad itong dumarating (realtime
- *            hub), may reserbang pag-check kada minuto.
+ *            ring ng bell, badge sa sidebar, at bilang sa title ng tab (walang
+ *            toast); agad itong dumarating (realtime hub), may reserbang
+ *            pag-check kada minuto.
  *  GAMIT   : <?php include __DIR__ . '/../shared/notifications/bell.php'; ?>
  *            (admin/header.php at user/header.php, bago ang pangalan ng user)
  *  DATA    : GET/POST index.php?ajax=notifications (shared/notifications/api.php)
@@ -16,12 +17,12 @@
  *  OUTPUT  : HTML ng bell at dropdown (pinupunan ng JS)
  * ============================================================================
  */
-require_once __DIR__ . '/../helpers/realtime.php';
+require_once __DIR__ . '/../helpers/live.php';
 $nbUid = (int) ($_SESSION['user_id'] ?? 0);
-$nbRt  = $nbUid ? rt_sub_url(['notify'], rt_token($nbUid, ['notify'])) : '';
+$nbRt  = $nbUid ? rt_sub_url(live_topics(), rt_token($nbUid, live_topics())) : '';
 ?>
 <link rel="stylesheet" href="../assets/css/notif_bell.css">
-<div class="dropdown nb-wrap" id="nbWrap" data-rt="<?= htmlspecialchars($nbRt, ENT_QUOTES) ?>">
+<div class="dropdown nb-wrap" id="nbWrap" data-uid="<?= $nbUid ?>" data-rt="<?= htmlspecialchars($nbRt, ENT_QUOTES) ?>">
     <button type="button" class="nb-bell" id="nbBell" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Notifications">
         <i class="bi bi-bell-fill"></i>
         <span class="nb-count d-none" id="nbCount">0</span>
@@ -36,4 +37,5 @@ $nbRt  = $nbUid ? rt_sub_url(['notify'], rt_token($nbUid, ['notify'])) : '';
         </ul>
     </div>
 </div>
+<script src="../assets/js/live_tables.js" defer></script>
 <script src="../assets/js/notif_bell.js" defer></script>

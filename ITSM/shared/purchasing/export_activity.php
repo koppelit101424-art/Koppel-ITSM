@@ -44,6 +44,11 @@ $request_id = (int)($_GET['request_id'] ?? 0);
 if ($request_id <= 0) {
     die('Invalid request ID.');
 }
+// Saklaw ng user: LMR lang na nakikita niya sa listahan
+if (!purch_fetch_rows($conn, purch_viewer($conn), [$request_id])) {
+    http_response_code(404);
+    die('Request not found, or you do not have access to it.');
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -64,12 +69,18 @@ $stmt = $conn->prepare("
         r.po_no,
         r.category_id,
         r.order_status,
+        r.priority,
+        r.date_needed,
+        r.remarks,
+        COALESCE(ru.company, cu.company) AS company,
         u.fullname AS fullname,
         u.department AS user_department,
         c.category_name
     FROM purch_request_tb r
     LEFT JOIN user_tb u
         ON r.requestor = u.user_id
+    LEFT JOIN user_tb ru ON ru.user_id = r.user_id
+    LEFT JOIN user_tb cu ON cu.user_id = r.created_by
     LEFT JOIN request_category_tb c
         ON r.category_id = c.category_id
     WHERE r.request_id = ?
@@ -617,6 +628,7 @@ $headers = [
     'Request ID',
     'Requestor',
     'Purchaser',
+    'Company',
     'Department',
     'LMR#',
     'Category',
@@ -624,7 +636,11 @@ $headers = [
     'Item Code/item code',
     'Description',
     'Qty',
+    'Urgency',
+    'Date Needed',
+    'Remarks',
     'Pending',
+    'LMR Approved',
     'Checking Requirements',
     'Canvassing',
     'Negotiation',
@@ -653,6 +669,7 @@ fputcsv($output, $headers);
 
 $exportStatusKeys = [
     'pending',
+    'lmr approved',
     'checking requirements',
     'canvassing',
     'negotiation',
@@ -695,6 +712,7 @@ foreach ($exportData as $data) {
         $data['request_id'],
         $data['requestor'],
         implode(' / ', $data['purchaser']),
+        trim((string) ($request['company'] ?? '')),
         $data['department'],
         $data['lmr_no'],
         $data['category'],
@@ -703,7 +721,10 @@ foreach ($exportData as $data) {
             ? $data['item_code']
             : $data['item'],
         $data['description'],
-        $data['qty']
+        $data['qty'],
+        purch_label((string) ($request['priority'] ?? '')),
+        formatExportDate($request['date_needed'] ?? '', 'm-d-Y'),
+        trim((string) ($request['remarks'] ?? ''))
     ];
 
     /*

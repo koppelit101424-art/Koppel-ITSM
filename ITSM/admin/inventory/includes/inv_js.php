@@ -94,6 +94,7 @@ $(document).ready(function() {
         if (idx < 0 || !next) return;
 
         fillItemModal(next);
+        document.dispatchEvent(new CustomEvent('itsm:opened', { detail: { g: 'asset', ids: [next.dataset.itemId] } }));   // basa na (notif_bell.js)
 
         // Ilipat ang page ng table kung nasa ibang page ang item (o ang group nito)
         showEntryPage(next);
@@ -125,6 +126,7 @@ $(document).ready(function() {
     $('#inventoryTable tbody').on('click', 'tr', function(e) {
         if (!$(this).data('item-id')) return;   // hal. "No items found" row
         fillItemModal(this);
+        document.dispatchEvent(new CustomEvent('itsm:opened', { detail: { g: 'asset', ids: [this.dataset.itemId] } }));   // basa na (notif_bell.js)
         bootstrap.Modal.getOrCreateInstance(itemModalEl).show();
     });
 
@@ -154,6 +156,7 @@ $(document).ready(function() {
         showEntryPage(row);
         setTimeout(function () {                        // pagkatapos ma-define ang fillItemModal
             fillItemModal(row);
+            document.dispatchEvent(new CustomEvent('itsm:opened', { detail: { g: 'asset', ids: [viewId] } }));   // basa na (notif_bell.js)
             bootstrap.Modal.getOrCreateInstance(itemModalEl).show();
         }, 0);
     })();

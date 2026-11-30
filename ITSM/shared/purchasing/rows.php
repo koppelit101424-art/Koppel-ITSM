@@ -33,8 +33,28 @@ if (empty($_SESSION['user_id'])) {
 }
 
 $ids = array_slice(array_values(array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? ''))))), 0, 1000);
+
+// ?since=<unix>: mga nabago / nabura mula noon (habol ng live_tables.js pagkaputol ng koneksyon)
+$now   = time();
+$since = (int) ($_GET['since'] ?? 0);
+if ($since > 0 && $since > $now - 86400) {
+    $st = $conn->prepare('SELECT request_id FROM purch_request_tb WHERE date_updated >= FROM_UNIXTIME(?) LIMIT 800');
+    $st->bind_param('i', $since);
+    $st->execute();
+    $ids = array_merge($ids, array_map('intval', array_column($st->get_result()->fetch_all(MYSQLI_ASSOC), 'request_id')));
+    $st->close();
+    $r = $conn->query("SHOW TABLES LIKE 'purch_deleted_tb'");
+    if ($r && $r->num_rows) {
+        $st = $conn->prepare('SELECT request_ids FROM purch_deleted_tb WHERE deleted_at >= FROM_UNIXTIME(?)');
+        $st->bind_param('i', $since);
+        $st->execute();
+        foreach ($st->get_result()->fetch_all() as $d) $ids = array_merge($ids, array_map('intval', explode(',', $d[0])));
+        $st->close();
+    }
+    $ids = array_values(array_unique($ids));
+}
 if (!$ids) {
-    echo json_encode(['success' => true, 'rows' => (object) [], 'missing' => []]);
+    echo json_encode(['success' => true, 'rows' => (object) [], 'missing' => [], 'now' => $now]);
     exit;
 }
 
@@ -60,4 +80,5 @@ echo json_encode([
     'success' => true,
     'rows'    => (object) $rows,                                 // LMR No. => <tr>
     'missing' => array_values(array_diff($ids, $seen)),          // hindi na makita (hal. nabura)
+    'now'     => $now,
 ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);

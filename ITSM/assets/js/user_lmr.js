@@ -248,7 +248,7 @@
                 modal.hide();
                 // Toast sa susunod na page, tapos i-reload ang listahan
                 toast(data.message, 'success', { persist: true });
-                setTimeout(() => location.replace('?page=ticket/requests'), 300);
+                setTimeout(() => window.itsmNav ? itsmNav.go('?page=ticket/requests') : location.replace('?page=ticket/requests'), 300);
             })
             .catch(err => {
                 busy = false;

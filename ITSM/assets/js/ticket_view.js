@@ -65,6 +65,7 @@
         onState: setLive,
         onDelta: d => {
             if (d.ticket && d.ticket.id !== tid) return;
+            document.dispatchEvent(new CustomEvent('ticket:opened', { detail: { id: tid } }));     // nakikita ngayon: basa na ang bell
             chat.addLive(d.messages || [], false);
             if (d.pins) chat.setPins(d.pins);
             if (d.logs && d.logs.length) appendLogs(d.logs);
@@ -196,6 +197,7 @@
             .then(res => readJson(res, 'Could not load the ticket.'))
             .then(d => {
                 if (id !== tid) return;
+                document.dispatchEvent(new CustomEvent('ticket:opened', { detail: { id: tid } }));     // basa na ang bell ng ticket na ito
                 canChat = !!d.can_chat;
                 renderTicket(d.ticket);
                 renderAttachments(d.attachments);

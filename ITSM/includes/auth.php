@@ -27,10 +27,13 @@ if (!defined('ITSM_PORTAL')) {
  * ============================================================================
  */
 require_once __DIR__ . '/../shared/helpers/logger.php';
+// Production 1 / 2 (shared/deploy/slot.php): hiwalay ang session ng bawat isa,
+// kaya kailangang mag-login ulit para makapasok sa bagong release.
+require_once __DIR__ . '/../shared/deploy/slot.php';
 if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.gc_maxlifetime', 28800);
     $env = (strpos(__DIR__, 'staging') !== false) ? 'STG' : 'PRD';
-    session_name("ITSM_{$env}_ADMIN");        // cookie name: ITSM_STG_ADMIN
+    session_name("ITSM_{$env}" . itsm_slot_suffix() . "_ADMIN");        // cookie name: ITSM_STG_ADMIN
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
@@ -49,6 +52,8 @@ itsm_imp_boot();
 
 
 $timeout = 19000000; // 15 minutes
+
+itsm_slot_boot();
 
 $currentPage = $_GET['page'] ?? '';
 

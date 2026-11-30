@@ -45,7 +45,7 @@ if (!function_exists('purch_pkey')) {
     function purch_pkey(string $key): string
     {
         if (!(defined('ITSM_PORTAL') && ITSM_PORTAL === 'admin')) return $key;
-        $map = ['purch.view_own' => 'apurch.view', 'purch.view_dept' => 'apurch.view', 'purch.view_group' => 'apurch.view',
+        $map = ['purch.view_own' => 'apurch.view', 'purch.view_dept' => 'apurch.view', 'purch.view_group' => 'apurch.view', 'purch.view_all' => 'apurch.view',
                 'purch.update' => 'apurch.update', 'purch.assign_self' => 'apurch.update', 'purch.bulk_update' => 'apurch.update',
                 'purch.attach_po' => 'apurch.update', 'purch.export' => 'apurch.export'];
         return $map[$key] ?? '';
@@ -118,6 +118,7 @@ if (!function_exists('purch_viewer')) {
             'is_admin_portal' => $adminPortal,
             'is_purchasing'   => $isPurch,
             'has_tools'       => $isPurchDept || ($adminPortal && $isAdmin),
+            'can_delete'      => $adminPortal && $isAdmin,                     // Delete: admin lang (delete_lmr.php)
             // Saklaw ng makikita: all | group | dept | own | none (dati: admin portal = lahat)
             'scope'           => $isPurch ? ($adminPortal ? 'all' : 'group') : 'dept',
             'enforced'        => false,
@@ -137,10 +138,16 @@ if (!function_exists('purch_viewer')) {
             $v['is_purchasing'] = $upd;                         // Update Request panel, purchasers
             $v['has_tools']     = $upd || purch_can($conn, 'purch.settings', $v['has_tools']);
         }
+        // View all companies (Permissions): gumagana kahit OFF ang module
+        if (!$adminPortal && $v['scope'] !== 'all') {
+            $all = $v['enforced'] ? purch_can($conn, 'purch.view_all', false) : itsm_can($conn, 'purch.view_all');
+            if ($all) $v['scope'] = 'all';
+        }
         // Mga kakayahan (OFF = gaya ng dati)
         $v['can_create']    = purch_can($conn, 'purch.create');
         $v['can_lmr_no']    = purch_can($conn, 'purch.edit_lmr_no');
         $v['can_edit_own']  = purch_can($conn, 'purch.edit_own');
+        $v['can_cancel_own'] = purch_can($conn, 'purch.cancel_own');
         $v['can_update']    = purch_can($conn, 'purch.update', $isPurch);
         $v['can_bulk']      = purch_can($conn, 'purch.bulk_update', $isPurch);
         $v['can_attach']    = purch_can($conn, 'purch.attach');
@@ -159,6 +166,7 @@ if (!function_exists('purch_viewer')) {
      * ------------------------------------------------------------------------
      *  ANO ITO : Kaparehong patakaran ng dati:
      *              admin portal       -> lahat
+     *              may View all companies -> lahat (kahit user portal)
      *              Purchasing / admin -> mga company sa parehong grupo
      *                                    (company ng GUMAWA ng request)
      *              iba                -> sariling department lang
@@ -185,17 +193,19 @@ if (!function_exists('purch_viewer')) {
             if (!$companies) {
                 return [];                                       // walang grupo: walang makikita
             }
-            $where[] = 'LOWER(TRIM(u.company)) IN (' . implode(',', array_fill(0, count($companies), '?')) . ')';
-            $types  .= str_repeat('s', count($companies));
-            array_push($params, ...$companies);
+            // Company ng gumawa O ng requestor (kapag ginawa para sa iba)
+            $in = implode(',', array_fill(0, count($companies), '?'));
+            $where[] = "(LOWER(TRIM(u.company)) IN ($in) OR LOWER(TRIM(ru.company)) IN ($in))";
+            $types  .= str_repeat('s', count($companies) * 2);
+            array_push($params, ...$companies, ...$companies);
         } elseif ($scope === 'dept') {
-            $where[] = 'TRIM(r.department) = TRIM(?)';
-            $types  .= 's';
-            $params[] = $viewer['department'];
+            $where[] = '(TRIM(r.department) = TRIM(?) OR r.created_by = ?)';        // kasama ang siya ang gumawa para sa ibang department
+            $types  .= 'si';
+            array_push($params, $viewer['department'], (int) $viewer['user_id']);
         } elseif ($scope === 'own') {
-            $where[] = 'r.created_by = ?';
-            $types  .= 'i';
-            $params[] = (int) $viewer['user_id'];
+            $where[] = '(r.created_by = ? OR r.user_id = ?)';                       // siya ang gumawa, o siya ang requestor
+            $types  .= 'ii';
+            array_push($params, (int) $viewer['user_id'], (int) $viewer['user_id']);
         }
 
         $ids = array_values(array_filter(array_map('intval', $ids), static fn($i) => $i > 0));
@@ -216,13 +226,26 @@ if (!function_exists('purch_viewer')) {
                        r.date_created, r.status, r.order_status, r.priority, r.po_no, r.created_by,
                        r.purchaser_id,
                        " . ($hdr ? 'r.lmr_id, h.requestor AS lmr_requestor, h.created_by AS lmr_created_by,' : 'NULL AS lmr_id, NULL AS lmr_requestor, NULL AS lmr_created_by,') . "
+                       " . ($hdr && purch_lmr_has_project($conn) ? 'h.project_customer,' : 'NULL AS project_customer,') . "
+                       " . ($hdr && purch_lmr_has_prepared($conn) ? 'h.prepared_by,' : 'NULL AS prepared_by,') . "
+                       " . ($hdr && purch_lmr_has_ref($conn) ? 'h.ref_no,' : 'NULL AS ref_no,') . "
                        u.fullname  AS requestor_name,
-                       u.company   AS company,
-                       pu.fullname AS purchaser_fullname
+                       COALESCE(ru.company, u.company) AS company,
+                       pu.fullname AS purchaser_fullname,
+                       r.date_updated, f.final_at, f.rejected_at, f.cancelled_at
                 FROM purch_request_tb r
                 LEFT JOIN user_tb u              ON u.user_id = r.created_by
+                LEFT JOIN user_tb ru             ON ru.user_id = r.user_id          -- requestor
                 LEFT JOIN user_tb pu             ON pu.user_id = r.purchaser_id
-                LEFT JOIN request_category_tb rc ON rc.category_id = r.category_id"
+                LEFT JOIN request_category_tb rc ON rc.category_id = r.category_id
+                LEFT JOIN (SELECT s.request_id,                                      -- huling naging Final PO / Rejected / Cancelled
+                                  MAX(CASE WHEN s.st = 'final po approved' THEN s.date_created END) AS final_at,
+                                  MAX(CASE WHEN s.st = 'rejected'          THEN s.date_created END) AS rejected_at,
+                                  MAX(CASE WHEN s.st = 'cancelled'         THEN s.date_created END) AS cancelled_at
+                             FROM (SELECT request_id, date_created, LOWER(JSON_VALUE(changes_json, '$.status.new')) AS st
+                                     FROM purch_request_history_tb) s
+                            WHERE s.st IN ('final po approved', 'rejected', 'cancelled')
+                            GROUP BY s.request_id) f ON f.request_id = r.request_id"
              . ($hdr ? ' LEFT JOIN purch_lmr_tb h ON h.lmr_id = r.lmr_id' : '')
              . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
              . ' ORDER BY r.date_created ASC, r.request_id ASC';
@@ -237,15 +260,19 @@ if (!function_exists('purch_viewer')) {
         return $rows;
     }
 
-    /* Ilang araw na (Lunes-Biyernes lang), simula KINABUKASAN ng pagkagawa */
-    function purch_working_days(?string $created): int
+    /*
+     * Ilang araw na (Lunes-Biyernes lang), simula KINABUKASAN ng pagkagawa.
+     * $until = petsa kung kailan huminto (hal. naging Final PO Approved; kasama
+     * ang araw na iyon); null = hanggang ngayon
+     */
+    function purch_working_days(?string $created, ?string $until = null): int
     {
         if (!$created || strpos($created, '0000') === 0) {
             return 0;
         }
         $check = new DateTime(date('Y-m-d', strtotime($created)));
         $check->modify('+1 day');
-        $today = new DateTime();
+        $today = $until ? new DateTime(date('Y-m-d', strtotime($until)) . ' 23:59:59') : new DateTime();
         $days  = 0;
         while ($check < $today) {
             if ((int) $check->format('N') <= 5) {
@@ -254,6 +281,20 @@ if (!function_exists('purch_viewer')) {
             $check->modify('+1 day');
         }
         return $days;
+    }
+
+    /*
+     * Days Elapsed ng BUONG LMR (mula sa purch_item_data ng bawat item):
+     *   may item na tumatakbo pa  -> pinakamatagal sa mga iyon, tuloy ang bilang
+     *   Final PO na lahat          -> pinakamatagal, HUMINTO na (berde)
+     *   Rejected / Cancelled lahat -> pinakamatagal, HUMINTO na (abo)
+     * Hindi kasama ang Rejected / Cancelled kapag may iba pang item.
+     */
+    function purch_lmr_days(array $data): array
+    {
+        $live = array_filter($data, static fn($d) => !in_array($d['status'], ['rejected', 'cancelled'], true)) ?: $data;
+        $open = array_filter($live, static fn($d) => $d['days_end'] === '');
+        return ['days' => (int) max(array_column($open ?: $live, 'days')), 'end' => $open ? '' : reset($live)['days_end']];
     }
 
     /* "2026-11-20 08:15:00" -> "11-20-2026" (blangko kapag wala) */
@@ -283,7 +324,7 @@ if (!function_exists('purch_viewer')) {
      *  purch_item_data()  -> lahat ng detalye ng ISANG item (para sa JS)
      * ------------------------------------------------------------------------
      *  OUTPUT : array (nagiging JSON sa data-items ng LMR row); ginagamit ng
-     *           Details pop-up, Update, Bulk, filter at CSV
+     *           Details view, Update, Bulk, filter at CSV
      * ------------------------------------------------------------------------
      */
     function purch_item_data(array $row, array $viewer): array
@@ -295,15 +336,31 @@ if (!function_exists('purch_viewer')) {
         $pid      = (int) $row['purchaser_id'];
         $iso      = static fn($d) => ($d && strpos($d, '0000') !== 0) ? date('Y-m-d', strtotime($d)) : '';
         $mine     = (int) $row['created_by'] === $viewer['user_id'];
+        $finalAt  = trim((string) ($row['final_at'] ?? ''));
+        $updated  = trim((string) ($row['date_updated'] ?? ''));                     // kapag walang history
+        $doneAt   = [
+            'final po approved' => $finalAt ?: $updated,
+            'closed'            => $finalAt,
+            'rejected'          => trim((string) ($row['rejected_at'] ?? '')) ?: $updated,
+            'cancelled'         => trim((string) ($row['cancelled_at'] ?? '')) ?: $updated,
+        ][$status] ?? '';
+        $doneAt   = $doneAt !== '' ? $doneAt : null;
+        $own      = $mine || (int) $row['user_id'] === $viewer['user_id'];          // gumawa o requestor
 
         return [
             'id'             => (int) $row['request_id'],
             'lmr_no'         => trim((string) $row['lmr_no']),
             'lmr_id'         => (int) ($row['lmr_id'] ?? 0),
+            'ref'            => (string) ($row['ref_no'] ?? ''),                       // REQ-… (bago ma-approve)
             'po'             => (string) ($row['po_no'] ?? ''),
             'company'        => (string) ($row['company'] ?? ''),
             'department'     => (string) $row['department'],
-            'requestor'      => (string) ($row['requestor_name'] ?? '') ?: 'Unknown',
+            // Kapag ginawa para sa iba (may prepared_by): ang pangalang nakasulat sa LMR; kung hindi, ang gumawa
+            'requestor'      => (trim((string) ($row['prepared_by'] ?? '')) !== '' ? trim((string) ($row['lmr_requestor'] ?? '')) : (string) ($row['requestor_name'] ?? '')) ?: 'Unknown',
+            // Pangalan sa print form: naka-save sa LMR; kung wala, ang gumawa (kapareho ng print_request.php)
+            'form_requestor' => trim((string) ($row['lmr_requestor'] ?? '')) ?: trim((string) ($row['requestor_name'] ?? '')),
+            'prepared'       => trim((string) ($row['prepared_by'] ?? '')) ?: (trim((string) ($row['lmr_requestor'] ?? '')) ?: trim((string) ($row['requestor_name'] ?? ''))),
+            'project'        => trim((string) ($row['project_customer'] ?? '')),      // Project / Customer ng LMR
             'item'           => (string) $row['item'],
             'category_id'    => (int) ($row['category_id'] ?? 0),
             'category'       => (string) ($row['category_name'] ?? ''),
@@ -327,12 +384,23 @@ if (!function_exists('purch_viewer')) {
             'created_raw'    => (string) $row['date_created'],
             'needed'         => purch_date($row['date_needed']),
             'needed_iso'     => $iso($row['date_needed']),
-            'days'           => purch_working_days($row['date_created']),
+            // Humihinto sa araw na naging Final PO Approved (kasama ang Closed na dumaan dito), Rejected o Cancelled
+            // days_end: 'done' = Final PO (berde) | 'ended' = Rejected / Cancelled (abo) | '' = tuloy ang bilang
+            'days'           => purch_working_days($row['date_created'], $doneAt),
+            'days_end'       => $doneAt === null ? '' : (in_array($status, ['rejected', 'cancelled'], true) ? 'ended' : 'done'),
             // Edit: sariling Pending lang, at sa user portal lang (walang route sa admin)
             'can_edit'       => $mine && $status === 'pending' && !$viewer['is_admin_portal'],
+            // Cancel: ang requestor o ang gumawa, habang Pending (cancel_lmr.php)
+            'can_cancel'     => $viewer['can_cancel_own'] && $status === 'pending' && $own,
+            // Bakit hindi puwedeng i-cancel (menu); '' = puwede
+            'cancel_why'     => $status === 'cancelled' ? 'Already cancelled'
+                              : (!$own ? 'Only the requestor can cancel'
+                              : ($status !== 'pending' ? 'Only Pending can be cancelled'
+                              : (!$viewer['can_cancel_own'] ? 'You have no permission to cancel' : ''))),
             // Update Request: hindi puwede kapag wala sa mapipiling status (hal. Closed)
             'can_update'     => $viewer['is_purchasing'] && in_array($status, purch_selectable_statuses(), true),
-            'can_print'      => !$viewer['is_purchasing'],
+            // Print: sinumang may permission, kasama ang Purchasing (dati: nakatago sa Purchasing)
+            'can_print'      => !$viewer['is_purchasing'] || $viewer['can_print'],
         ];
     }
 
@@ -405,7 +473,7 @@ if (!function_exists('purch_viewer')) {
         sort($needed);
         $neededIso = $needed[0] ?? '';
         $neededLbl = $neededIso ? date('m-d-Y', strtotime($neededIso)) : '';
-        $days      = $first['days'];
+        ['days' => $days, 'end' => $daysEnd] = purch_lmr_days($data);
 
         // Buod ng status (tooltip): "2 × Canvassing, 1 × Final PO Approved"
         $stCount = array_count_values(array_column($data, 'status_label'));
@@ -413,11 +481,18 @@ if (!function_exists('purch_viewer')) {
 
         $json   = $h(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $search = $h(implode(' ', array_map(static fn($d) => $d['item'] . ' ' . $d['po'] . ' ' . $d['category'] . ' ' . $d['description'] . ' ' . $d['purchaser'], $data)));
+        // Cancel LMR: lahat ng item na hindi pa cancelled ay puwede niyang kanselahin
+        $live   = array_filter($data, static fn($d) => $d['status'] !== 'cancelled');
+        $cancel = $live && !array_filter($live, static fn($d) => !$d['can_cancel']);
+        $why    = $live ? (array_values(array_filter(array_column($live, 'cancel_why')))[0] ?? '') : 'Already cancelled';
         $menu = '<li><a class="dropdown-item" href="#" data-purch-action="view"><i class="fas fa-eye me-2 text-secondary"></i>View details</a></li>'
               . ($n > 1 ? '<li><a class="dropdown-item" href="#" data-purch-action="expand"><i class="fas fa-list me-2 text-secondary"></i>Show the ' . $n . ' items</a></li>' : '')
-              . '<li><a class="dropdown-item" href="?page=ticket/view_purch_request&request_id=' . $first['id'] . '"><i class="fas fa-up-right-from-square me-2 text-secondary"></i>Open full page</a></li>'
               . ($n === 1 && $first['can_edit'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.edit_own') . ' href="?page=ticket/includes/edit_request&request_id=' . $first['id'] . '"><i class="fas fa-pen me-2 text-primary"></i>Edit</a></li>' : '')
-              . ($first['can_print'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.print') . ' href="#" data-purch-action="print"><i class="fas fa-print me-2 text-secondary"></i>Print LMR</a></li>' : '');
+              . ($first['can_print'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.print') . ' href="#" data-purch-action="print"><i class="fas fa-print me-2 text-secondary"></i>Print LMR</a></li>' : '')
+              . '<li><hr class="dropdown-divider"></li>'
+              . ($cancel ? '<li><a class="dropdown-item text-danger"' . purch_perm_attr('purch.cancel_own') . ' href="#" data-purch-action="cancel"><i class="fas fa-ban me-2"></i>Cancel LMR</a></li>'
+                         : '<li><span class="dropdown-item disabled" aria-disabled="true"><i class="fas fa-ban me-2"></i>Cancel LMR<small class="purch-why">' . $h($why) . '</small></span></li>')
+              . ($viewer['can_delete'] ? '<li><a class="dropdown-item text-danger" href="#" data-purch-action="delete"><i class="fas fa-trash me-2"></i>Delete LMR</a></li>' : '');
 
         $html = '<tr data-lmr="' . $h($lmr) . '" data-request-id="' . $first['id'] . '" data-items="' . $json . '">';
         if ($viewer['is_purchasing']) {
@@ -445,7 +520,7 @@ if (!function_exists('purch_viewer')) {
                     : ($first['order_status'] !== 'n/a' && $n === 1 ? '<div class="lmr-sub purch-order-sub">' . $h($first['order_label']) . '</div>' : '')) . '</td>'
             . '<td class="inv-xcol">' . ($orders ? $h(implode(', ', $orders)) : $dash) . '</td>'
             . '<td class="inv-xcol" data-order="' . $h($first['created_raw']) . '">' . $h($first['created']) . '</td>'
-            . '<td data-order="' . $days . '"><span class="purch-days' . ($days > 15 ? ' is-late' : '') . '" title="Working days since the request was created (Mon–Fri)">' . $days . ' day' . ($days === 1 ? '' : 's') . '</span></td>'
+            . '<td data-order="' . $days . '"><span class="purch-days' . ($daysEnd !== '' ? ' is-' . $daysEnd : ($days > 15 ? ' is-late' : '')) . '" title="' . (['done' => 'Working days from creation to Final PO Approved (Mon–Fri). No longer counting.', 'ended' => 'Working days until it was rejected or cancelled (Mon–Fri). No longer counting.'][$daysEnd] ?? 'Working days since the request was created (Mon–Fri)') . '">' . $days . ' day' . ($days === 1 ? '' : 's') . '</span></td>'
             . '<td data-order="' . $h($neededIso) . '">' . $h($neededLbl) . '</td>'
             . '<td class="lmr-actions-cell"><div class="dropdown">'
             .   '<button type="button" class="lmr-act-btn" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" aria-label="Actions for ' . $h($lmr) . '" title="Actions"><i class="bi bi-three-dots-vertical"></i></button>'

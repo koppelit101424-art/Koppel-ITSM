@@ -26,12 +26,12 @@ $ticket_id = (int) ($_GET['ticket_id'] ?? 0);
 
 $t = tv_own_ticket($conn, $ticket_id, $user_id);
 if (!$t) {
-    // Nakita na ng user ang ticket: basa na ang bell ng ticket na ito
+    tv_json(['success' => false, 'message' => 'Ticket not found.'], 404);
+}
+
+// May access at nakita na ng user ang ticket: basa na (listahan at bell)
 require_once __DIR__ . '/../../../shared/helpers/ticket_notify.php';
 tn_mark_seen($conn, $user_id, $ticket_id);
-
-tv_json(['success' => false, 'message' => 'Ticket not found.'], 404);
-}
 
 $page  = tv_message_page($conn, $ticket_id, $user_id, 'latest');
 $total = tv_message_total($conn, $ticket_id);

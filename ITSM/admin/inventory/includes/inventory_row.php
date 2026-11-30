@@ -191,7 +191,7 @@ if (!function_exists('inventory_base_sql')) {
         $html .= '<td data-order="' . $e($receivedIso) . '">' . $e($receivedTxt) . "</td>\n";
 
         // 6 status
-        $html .= '<td class="text-center"><span class="inv-pill inv-pill-' . $status['key'] . '">'
+        $html .= '<td class="inv-st"><span class="inv-pill inv-pill-' . $status['key'] . '">'
                . $e($status['label']) . "</span></td>\n";
 
         // Expand lang (inv-xcol): Condition
@@ -241,7 +241,7 @@ if (!function_exists('inventory_base_sql')) {
              . $td('inv-xcol inv-grp-c8')                               // 8  xserial
              . $td('text-end inv-grp-c9')                               // 9  qty
              . $td('inv-grp-c10')                                       // 10 received
-             . $td('text-center inv-grp-c11')                           // 11 status
+             . $td('inv-st inv-grp-c11')                                // 11 status
              . $td('inv-xcol inv-grp-c12')                              // 12 xcondition
              . "</tr>\n";
     }

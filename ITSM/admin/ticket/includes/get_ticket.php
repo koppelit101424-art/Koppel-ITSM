@@ -22,12 +22,12 @@ session_write_close();
 
 $t = atv_ticket($conn, $ticket_id, $me);
 if (!$t) {
-    // Nakita na ng staff ang ticket: basa na (NEW / UPDATED sa listahan at sa bell)
+    tv_json(['success' => false, 'message' => 'Ticket not found or you do not have access to it.'], 404);
+}
+
+// May access at nakita na ng staff ang ticket: basa na (listahan at bell)
 require_once __DIR__ . '/../../../shared/helpers/ticket_notify.php';
 tn_mark_seen($conn, $me, $ticket_id);
-
-tv_json(['success' => false, 'message' => 'Ticket not found or you do not have access to it.'], 404);
-}
 
 $page  = tv_message_page($conn, $ticket_id, $me, 'latest');
 $total = tv_message_total($conn, $ticket_id);

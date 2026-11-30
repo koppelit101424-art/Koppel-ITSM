@@ -490,7 +490,7 @@
                     <label>End Date</label>
                     <input type="date" name="end" class="form-control"
                         value="<?= $_GET['end'] ?? '' ?>"
-                        onchange="this.form.submit()">
+                        onchange="this.form.requestSubmit()">
                 </div>
                 <!-- <div class="col-md-3">
                 <button type="button" id="exportPdfBtn" class="btn btn-danger mb-3">
@@ -590,17 +590,11 @@
 <?= perm_section_lock('atickets.view_all', 'Tickets') ?>
 <?php endif; ?>
 
-     </div>
      <!-- </div> -->
     <!-- Scripts -->
-    <script src="../assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="../assets/vendor/jquery/jquery.min.js"></script>
-    <script src="../assets/vendor/datatables/js/jquery.dataTables.min.js"></script>
-    <script src="../assets/vendor/datatables/js/dataTables.bootstrap5.min.js"></script>
+<?php /* jQuery, DataTables, Bootstrap: nasa <head> na ng index.php. HUWAG i-load ulit dito: nadodoble ang click (hal. dropdown ng bell: bukas-sara) */ ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <script src="asset/js/inv_chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="asset/js/inv_toggle_table.js"></script>
 
 <!-- Charts --> 
 
@@ -1030,40 +1024,6 @@
         },
         plugins: [ChartDataLabels]
     });
-        // SUBJECT
-    new Chart(document.getElementById('subjectChart'), {
-        type: 'bar',
-        data: {
-            labels: <?= json_encode($subjectLabels) ?>,
-            datasets: [{
-                data: <?= json_encode($subjectData) ?>,
-                backgroundColor: '#0d6efd'
-            }]
-        },
-        options: {
-            indexAxis: 'y',
-            plugins: {
-                legend: {
-                    position: 'bottom'
-                },
-                datalabels: {
-                    anchor: 'end',
-                    align: 'right',
-                    color: '#000',
-                    font: {
-                        weight: 'bold'
-                    },
-                    formatter: (value) => value
-                }
-            },
-            scales: {
-                x: {
-                    beginAtZero: true
-                }
-            }
-        },
-        plugins: [ChartDataLabels]
-    });
 </script>
 <?php endif; ?>
 <!-- export -->
@@ -1080,7 +1040,7 @@ function prepareChartsForExport() {
         canvas.style.display = "none";
     });
 }
-document.getElementById('exportPdfBtn').addEventListener('click', async function () {
+document.getElementById('exportPdfBtn')?.addEventListener('click', async function () {
 
     prepareChartsForExport();
 

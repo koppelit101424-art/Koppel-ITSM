@@ -48,3 +48,22 @@
 /* Bagong notification: ring ng bell */
 .nb-bell.is-ring i { animation: nb-ring .9s ease 2; }
 @media (prefers-reduced-motion: reduce) { .nb-bell.is-ring i { animation: none; } }
+
+/* Button na "New data available" (live_tables.js) */
+.live-pill { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1080; padding: .55rem 1.1rem; border: 0; border-radius: 999px;
+    background: #1E3A8A; color: #fff; font-size: .88rem; font-weight: 600; box-shadow: 0 8px 24px rgba(15, 23, 42, .28); }
+.live-pill:hover { background: #2563eb; }
+.live-pill:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+
+/* Hindi pa nababasa: tatak sa row / card + bar sa itaas ng page (notif_bell.js) */
+.nb-strip { display: flex; align-items: center; gap: .7rem; margin-bottom: 1rem; padding: .6rem 1rem; border: 1px solid #c7d2fe; border-radius: 10px; background: #eef2ff; color: #334155; font-size: .9rem; }
+.nb-strip i { color: #1E3A8A; } .nb-strip span { flex: 1; min-width: 0; }
+.nb-strip button { border: 0; background: transparent; color: #1d4ed8; font-weight: 600; padding: .2rem .5rem; border-radius: 6px; white-space: nowrap; }
+.nb-strip button:hover { background: #fff; } .nb-strip button:focus-visible { outline: 2px solid #2563eb; }
+.content:has(#purchView:not(.d-none)) .nb-strip { display: none; }
+table tbody tr.nb-new > td { background: #f5f8ff; }
+table tbody tr.nb-new > td:first-child { box-shadow: inset 4px 0 0 #2563eb; }
+tr.nb-new .lmr-no::after, tr.nb-new .inv-item::after, .an-card.nb-new .an-title::after { content: "NEW"; display: inline-block; margin-left: .45rem; padding: .05rem .4rem; border-radius: 999px; background: #ef4444; color: #fff;
+    font: 700 .62rem/1.5 Inter, system-ui, sans-serif; letter-spacing: .03em; vertical-align: middle; }
+.an-card.nb-new .an-title::after { content: "UNREAD"; }
+.an-card.nb-new { box-shadow: 0 0 0 2px #93c5fd; }

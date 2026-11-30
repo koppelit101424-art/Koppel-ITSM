@@ -560,11 +560,18 @@ jQuery(function ($) {
         if (i < 0 || !next) return;
         const page = Math.floor((i + dir) / table.page.len());
         if (page !== table.page()) table.page(page).draw(false);
+        markOpened(next);
         fillDetails(next);
     }
 
+    /* Binuksan: basa na ang notification ng LMR na ito (notif_bell.js) */
+    function markOpened(tr) {
+        const no = (rowData(tr) || {}).lmr_no;
+        document.dispatchEvent(new CustomEvent('itsm:opened', { detail: { g: 'it_lmr', ids: table.rows().nodes().toArray().filter(x => (rowData(x) || {}).lmr_no === no).map(x => x.dataset.requestId) } }));
+    }
     function openDetails(tr) {
         if (!tr) return;
+        markOpened(tr);
         fillDetails(tr);
         detailsModal.show();
     }
@@ -1474,6 +1481,11 @@ jQuery(function ($) {
         if (d) openForm('edit', d);
         else toast('That request was not found. It may have been deleted.', 'warning');
     }
+    // Galing sa notification: buksan ang detalye
+    const openTr = params.has('open') ? rowNode(params.get('open')) : null;
+    if (openTr) openDetails(openTr);
+    else if (params.has('open')) toast('That request was not found. It may have been deleted.', 'warning');
+    if (params.has('open')) { params.delete('open'); history.replaceState(history.state, '', location.pathname + '?' + params.toString()); }
     if (params.has('create') || params.has('edit') || params.has('ticket_id')) {
         ['create', 'edit', 'ticket_id'].forEach(k => params.delete(k));
         history.replaceState(null, '', location.pathname + '?' + params.toString());

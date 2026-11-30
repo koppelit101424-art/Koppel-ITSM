@@ -37,6 +37,13 @@
     sb.addEventListener('focusout', hide);
     sb.addEventListener('scroll', hide, true);
 
+    /* ---------- FEEDBACK: tandaan kung saang page galing (feedback.js) ---------- */
+    document.addEventListener('click', e => {
+        const a = e.target.closest && e.target.closest('a[href*="page=feedback"]');
+        const p = new URLSearchParams(location.search).get('page') || '';
+        if (a && p && !p.startsWith('feedback')) { try { sessionStorage.setItem('fbFrom', JSON.stringify({ page: p, title: (sb.querySelector('a.active[data-title]') || {}).dataset?.title || p })); } catch (_) {} }
+    }, true);
+
     /* ---------- ▾ ng grupo ---------- */
     const sync = () => sb.querySelectorAll('.dropdown-btn').forEach(b => {
         const m = b.nextElementSibling;

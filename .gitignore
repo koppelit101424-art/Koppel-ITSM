@@ -14,6 +14,12 @@
 *.crt
 *.p12
 *.pfx
+*.ppk
+*.kdbx
+.htpasswd
+.netrc
+.git-credentials
+.user.ini
 id_rsa*
 *.secret
 secrets/
@@ -55,17 +61,33 @@ ITSM/admin/inventory/qrcodes/**
 *.bak
 *.backup
 *.orig
+*.old
+*.rej
+*.tar.xz
+*.gz
 *.swp
 *~
 * - Copy.*
+* copy.*
+*_orig.php
+*-orig.php
 
 # ---------- Logs / temp / sessions ----------
 *.log
 error_log
-logs/
-tmp/
-temp/
-sessions/
+nohup.out
+*.pid
+*.tmp
+# Sa ugat lang (may "/"): para hindi matago ang code folder na may ganitong
+# pangalan, hal. ITSM/shared/logs/
+/logs/
+/tmp/
+/temp/
+/sessions/
+/ITSM/logs/
+/ITSM/tmp/
+/ITSM/temp/
+/ITSM/sessions/
 
 # ---------- Dependencies ----------
 vendor/
@@ -81,11 +103,20 @@ desktop.ini
 # Pero kasama ang Run and Debug buttons (Git: Start / Commit / PR / Revert)
 !.vscode/launch.json
 .idea/
+# Sariling settings ng AI tool ng bawat developer
+.claude/
 *.code-workspace
 
 # ---------- Realtime hub (port + secret key; scripts/realtime_hub.sh init) ----------
 .realtime/
 
+# ---------- Control Panel worker (scripts/deploy/worker.sh init) ----------
+.deploy/
+
+# ---------- Sariling record ng bawat production (scripts/deploy) ----------
+release.json
+release.manifest
+
 # ---------- Mail (SMTP) settings ----------
 # Totoong SMTP login. Kopyahin ang mail.example.php -> mail.php sa bawat server.
-ITSM/shared/config/mail.php
+**/config/mail.php

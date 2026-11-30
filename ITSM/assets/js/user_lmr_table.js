@@ -276,11 +276,17 @@ jQuery(function ($) {
         if (i < 0 || !next) return;
         const page = Math.floor((i + dir) / table.page.len());
         if (page !== table.page()) table.page(page).draw(false);
+        markOpened(next);
         fillDetails(next);
     }
 
+    /* Binuksan: basa na ang notification ng LMR na ito (notif_bell.js) */
+    function markOpened(tr) {
+        document.dispatchEvent(new CustomEvent('itsm:opened', { detail: { g: 'it_lmr', ids: table.rows().nodes().toArray().filter(x => x.dataset.lmrNo === tr.dataset.lmrNo).map(x => x.dataset.requestId) } }));
+    }
     function openDetails(tr) {
         if (!tr) return;
+        markOpened(tr);
         fillDetails(tr);
         detailsModal.show();
     }
@@ -307,4 +313,12 @@ jQuery(function ($) {
         detailsModal.hide();
     });
 
+    // Galing sa notification (?open=ID): buksan ang detalye
+    const qOpen = new URLSearchParams(location.search);
+    if (qOpen.has('open')) {
+        const tr = table.rows().nodes().toArray().find(x => x.dataset.requestId === qOpen.get('open'));
+        if (tr) openDetails(tr);
+        qOpen.delete('open');
+        history.replaceState(history.state, '', location.pathname + '?' + qOpen.toString());
+    }
 });

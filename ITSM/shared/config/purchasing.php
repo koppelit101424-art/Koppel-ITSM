@@ -45,6 +45,7 @@ if (!function_exists('purch_statuses')) {
     {
         return [
             'pending',
+            'lmr approved',       // dito lang nagkakaroon ng LMR series number (lmr_number.php)
             'checking requirements',
             'canvassing',
             'negotiation',
@@ -53,6 +54,7 @@ if (!function_exists('purch_statuses')) {
             'final po approved',
             'rejected',
             'closed',
+            'cancelled',          // kinansela ng requestor habang Pending (cancel_lmr.php)
         ];
     }
 
@@ -62,14 +64,22 @@ if (!function_exists('purch_statuses')) {
      * ------------------------------------------------------------------------
      *  ANO ITO : Mga status na ipinapakita sa dropdown. Hindi kasama ang
      *            "closed" dahil nase-set lang iyon sa pamamagitan ng
-     *            Order Status, hindi mano-manong pinipili.
+     *            Order Status, hindi mano-manong pinipili; at ang "cancelled"
+     *            dahil ang requestor lang ang nagka-cancel.
      *  GAMIT   : <?= purch_options(purch_selectable_statuses()) ?>
      *  OUTPUT  : array ng lowercase na string
      * ------------------------------------------------------------------------
      */
+    /* OPEN: LMR Approved hanggang Draft PO Approved (filter na "Open" sa dashboard) */
+    function purch_open_statuses(): array
+    {
+        $all = purch_statuses();
+        return array_slice($all, array_search('lmr approved', $all, true), array_search('draft po approved', $all, true) - array_search('lmr approved', $all, true) + 1);
+    }
+
     function purch_selectable_statuses(): array
     {
-        return array_values(array_diff(purch_statuses(), ['closed']));
+        return array_values(array_diff(purch_statuses(), ['closed', 'cancelled']));
     }
 
     /*
@@ -123,7 +133,7 @@ if (!function_exists('purch_statuses')) {
         $label = ucwords(strtolower(trim($value)));
 
         // Mga salitang dapat naka-capital lahat: "PO" at "N/A"
-        return strtr($label, ['Po ' => 'PO ', 'N/a' => 'N/A']);
+        return strtr($label, ['Po ' => 'PO ', 'N/a' => 'N/A', 'Lmr ' => 'LMR ']);
     }
 
     /*
@@ -173,6 +183,7 @@ if (!function_exists('purch_statuses')) {
         $map = [
             'status' => [
                 'pending'                   => 'amber',
+                'lmr approved'              => 'green',
                 'checking requirements'     => 'blue',
                 'canvassing'                => 'blue',
                 'negotiation'               => 'purple',
@@ -181,6 +192,7 @@ if (!function_exists('purch_statuses')) {
                 'final po approved'         => 'green',
                 'rejected'                  => 'red',
                 'closed'                    => 'slate',
+                'cancelled'                 => 'slate',
             ],
             'priority' => ['urgent' => 'red', 'high' => 'amber', 'medium' => 'blue'],
             'order'    => [

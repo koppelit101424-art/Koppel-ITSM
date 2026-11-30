@@ -104,6 +104,21 @@ $purchaserOptions = (static function (array $list) use ($h): string {
     }
     return $html;
 })($purchasers);
+
+/*
+ * REQUEST VIEW: bawat purchaser (filter ▾). Purchasing staff + sinumang may
+ * nakatalagang item sa listahan (kahit inactive o lumipat na ng department).
+ * OUTPUT : $viewPeople = [ company => [user_id => pangalan] ]
+ */
+$viewPeople = [];
+if ($viewer['has_tools']) {
+    $seenIds = array_filter(array_unique(array_map(static fn($r) => (int) $r['purchaser_id'], $rows)), static fn($i) => $i > 1);
+    $res = $conn->query('SELECT user_id, fullname, company FROM user_tb WHERE ((' . purch_staff_sql() . ') AND is_active = 1)'
+                      . ($seenIds ? ' OR user_id IN (' . implode(',', $seenIds) . ')' : '') . ' ORDER BY company, fullname');   // mga int lang
+    foreach ($res ? purch_utf8($res->fetch_all(MYSQLI_ASSOC)) : [] as $p) {
+        if ((int) $p['user_id'] !== (int) $viewer['user_id']) $viewPeople[trim((string) $p['company']) ?: 'Other'][(int) $p['user_id']] = trim((string) $p['fullname']);
+    }
+}
 ?>
 <link rel="stylesheet" href="../assets/css/inventory_table.css">
 <link rel="stylesheet" href="../assets/css/lmr_table.css">
@@ -123,12 +138,14 @@ $purchaserOptions = (static function (array $list) use ($h): string {
  *            sumusunod sa bawat save at sa filter ▾ (hal. company).
  * ============================================================================
  */
-$ppSourcing = ['pending' => 'fa-inbox', 'checking requirements' => 'fa-list-check', 'canvassing' => 'fa-magnifying-glass-dollar',
+$ppSourcing = ['pending' => 'fa-inbox', 'lmr approved' => 'fa-thumbs-up', 'checking requirements' => 'fa-list-check', 'canvassing' => 'fa-magnifying-glass-dollar',
                'negotiation' => 'fa-handshake', 'draft po under discussion' => 'fa-file-pen', 'draft po approved' => 'fa-file-circle-check',
                'final po approved' => 'fa-stamp'];
 $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' => 'fa-truck-ramp-box',
                'payment processing' => 'fa-money-bill-transfer', 'payment issued' => 'fa-circle-dollar-to-slot'];
 ?>
+<!-- ===== LISTAHAN (itinatago habang bukas ang isang LMR) ===== -->
+<div id="purchListView">
 <div class="ap-head">
     <span class="ap-head-icon"><i class="fa-solid fa-cart-shopping"></i></span>
     <div class="min-w-0">
@@ -139,6 +156,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
 
 <!-- KPI -->
 <div class="pp-kpis" role="group" aria-label="Quick filters">
+    <button type="button" class="pp-kpi pp-t-green" data-pp-focus="open" title="LMR Approved to Draft PO Approved"><span class="pp-kpi-ico"><i class="fa-solid fa-folder-open"></i></span><span><b data-pp-n="open">—</b><small>Open (LMR Approved to Draft PO)</small></span></button>
     <button type="button" class="pp-kpi pp-t-blue" data-pp-focus="active"><span class="pp-kpi-ico"><i class="fa-solid fa-spinner"></i></span><span><b data-pp-n="active">—</b><small>In progress</small></span></button>
     <button type="button" class="pp-kpi pp-t-red" data-pp-focus="urgent"><span class="pp-kpi-ico"><i class="fa-solid fa-bolt"></i></span><span><b data-pp-n="urgent">—</b><small>Urgent, in progress</small></span></button>
     <button type="button" class="pp-kpi pp-t-amber" data-pp-focus="overdue"><span class="pp-kpi-ico"><i class="fa-solid fa-calendar-xmark"></i></span><span><b data-pp-n="overdue">—</b><small>Past needed date</small></span></button>
@@ -177,6 +195,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
         <span class="pp-ended-lbl">Ended</span>
         <button type="button" class="pp-end pp-tone-red" data-pp-status="rejected"><i class="fa-solid fa-circle-xmark"></i>Rejected<b data-pp-count="s:rejected"><?= (int) ($counts['rejected'] ?? 0) ?></b></button>
         <button type="button" class="pp-end pp-tone-slate" data-pp-status="closed"><i class="fa-solid fa-lock"></i>Closed<b data-pp-count="s:closed"><?= (int) ($counts['closed'] ?? 0) ?></b></button>
+        <button type="button" class="pp-end pp-tone-slate" data-pp-status="cancelled" title="Cancelled by the requestor"><i class="fa-solid fa-ban"></i>Cancelled<b data-pp-count="s:cancelled"><?= (int) ($counts['cancelled'] ?? 0) ?></b></button>
         <button type="button" class="pp-end pp-all" data-pp-status=""><i class="fa-solid fa-layer-group"></i>All requests<b data-pp-count="all"><?= count($groups) ?></b></button>
     </div>
 </section>
@@ -203,6 +222,14 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     <select id="pfView" name="view" class="form-select">
                         <option value="">All Requests</option>
                         <option value="assigned">Assigned to Me</option>
+                        <option value="unassigned">Unassigned</option>
+                        <?php foreach ($viewPeople as $co => $people): ?>
+                        <optgroup label="Assigned to: <?= $h($co) ?>">
+                            <?php foreach ($people as $pid => $pname): ?>
+                            <option value="<?= (int) $pid ?>"><?= $h($pname) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="col-6">
@@ -286,7 +313,13 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-purch-page="export"<?= purch_perm_attr('purch.export') ?> title="Export the requests shown in the table">
                     <i class="fas fa-file-csv me-1"></i> Export CSV
                 </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#purchReportModal"<?= purch_perm_attr('purch.export') ?> title="Status changes and activity of all LMRs">
+                    <i class="bi bi-clock-history me-1"></i> Activity report
+                </button>
             <?php endif; ?>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-purch-page="print"<?= purch_perm_attr('purch.print') ?> title="Print the LMR forms shown in the table">
+                <i class="fas fa-print me-1"></i> Print LMR
+            </button>
             <button type="button" class="btn btn-sm btn-primary" id="purchCreateBtn"<?= purch_perm_attr('purch.create') ?>
                     data-bs-toggle="modal" data-bs-target="#purchCreateModal">
                 <i class="fas fa-plus me-1"></i> Create LMR
@@ -320,7 +353,14 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
         </div>
 
         <!-- Paalala para madaling makita kung paano buksan ang detalye -->
-        <div class="purch-hint"><i class="bi bi-hand-index me-1"></i>One row per LMR. Click a row to see its details and activity. Click <i class="bi bi-chevron-right"></i> to show all items of an LMR.</div>
+        <div class="purch-hintbar">
+        <div class="purch-hint"><i class="bi bi-hand-index me-1"></i>One row per LMR. Click a row to see its details and activity. Right-click for actions. Click <i class="bi bi-chevron-right"></i> to show all items of an LMR.</div>
+        <!-- Lahat ng LMR na may maraming item (purch_lmr.js) -->
+        <div class="purch-allbtns" id="purchAllBtns">
+            <button type="button" id="purchExpandAll" title="Show the items of every LMR in the list"><i class="bi bi-arrows-expand"></i>Expand all LMRs</button>
+            <button type="button" id="purchCollapseAll" title="Show one row per LMR"><i class="bi bi-arrows-collapse"></i>Collapse all LMRs</button>
+        </div>
+        </div>
 
         <div class="lmr-table-wrap purch-table-wrap ap-table-wrap"><!-- walang .table-responsive: table lang ang may scroll -->
             <table id="requestsTable" class="table inv-table lmr-table align-middle" data-view="compact">
@@ -358,38 +398,45 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
 </div>
 
 
+</div><!-- /#purchListView -->
+
 <!--
   ============================================================================
-   DETAILS POP-UP (click sa row)
+   DETAILS (buong page; click sa row, walang reload)
   ============================================================================
-   ANO ITO : Detalye ng isang request, may ‹ › (at ← →). Purchasing: may
-             "Update Request" panel sa KANAN ng pop-up -> Save Changes.
+   ANO ITO : Pumapalit sa listahan (#purchListView). Nasa itaas: Back at
+             ‹ Previous | Next › (susunod na LMR row). Dalawang tingin:
+               All items  -> buong LMR; "Update LMR" = lahat ng item
+               Isang item -> "Update Item" = item na iyon lang
              Order Status at PO No: Final PO Approved lang; iba = N/A.
-   DATA    : data-purch ng row; Save -> ticket/includes/assign_request.php
+   DATA    : data-items ng row; Save -> ticket/includes/update_lmr.php (lahat)
+             o assign_request.php (isang item). URL: &lmr=<LMR No.>[&item=<id>]
   ============================================================================
 -->
-<div class="modal fade" id="purchDetailsModal" tabindex="-1" aria-labelledby="purchDTitle" aria-hidden="true">
-    <button type="button" id="purchPrevBtn" class="lmr-nav-btn lmr-nav-prev" title="Previous (←)" aria-label="Previous request">
-        <i class="bi bi-chevron-left"></i>
-    </button>
-    <button type="button" id="purchNextBtn" class="lmr-nav-btn lmr-nav-next" title="Next (→)" aria-label="Next request">
-        <i class="bi bi-chevron-right"></i>
-    </button>
+<section id="purchView" class="pd-page d-none" aria-labelledby="purchDTitle">
+    <header class="pd-top">
+        <button type="button" class="btn pd-top-btn pd-back" id="purchBackBtn"><i class="bi bi-arrow-left"></i><span>Back</span></button>
+        <div class="pd-top-title">
+            <h4 id="purchDTitle" tabindex="-1">—</h4>
+            <div class="pd-top-sub text-truncate" id="purchDSub">—</div>
+        </div>
+        <div class="pd-top-acts">
+            <a class="btn pd-top-btn" id="purchDExport"<?= purch_perm_attr('purch.export') ?> href="#" target="_blank" rel="noopener" title="Export activity (CSV)"><i class="bi bi-filetype-csv"></i><span>Export activity</span></a>
+            <button type="button" class="btn pd-top-btn" id="purchDPrint"<?= purch_perm_attr('purch.print') ?> title="Print LMR"><i class="bi bi-printer"></i><span>Print LMR</span></button>
+            <button type="button" class="btn pd-top-btn pd-top-danger d-none" id="purchDCancel" data-no-guard<?= purch_perm_attr('purch.cancel_own') ?> title="Cancel LMR"><i class="bi bi-slash-circle"></i><span>Cancel LMR</span></button>
+            <?php if ($viewer['can_delete']): ?><button type="button" class="btn pd-top-btn pd-top-danger" id="purchDDelete" data-no-guard title="Delete LMR"><i class="bi bi-trash"></i><span>Delete LMR</span></button><?php endif; ?>
+            <a class="btn pd-top-btn" id="purchDEdit" href="#" title="Edit"><i class="bi bi-pencil-square"></i><span>Edit</span></a>
+        </div>
+        <nav class="pd-top-nav" aria-label="Browse LMRs">
+            <button type="button" class="btn pd-top-btn" id="purchPrevBtn" title="Previous LMR (←)"><i class="bi bi-chevron-left"></i><span>Previous</span></button>
+            <span id="purchNavCounter" class="pd-top-count" aria-live="polite"></span>
+            <button type="button" class="btn pd-top-btn" id="purchNextBtn" title="Next LMR (→)"><span>Next</span><i class="bi bi-chevron-right"></i></button>
+        </nav>
+    </header>
 
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable pd-dialog<?= $viewer['is_purchasing'] ? ' has-side' : '' ?>">
-      <div class="pd-shell">
-        <!-- ===== MAIN: detalye ng request ===== -->
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header lmr-modal-head">
-                <div class="min-w-0">
-                    <h5 class="modal-title mb-0 text-truncate" id="purchDTitle">—</h5>
-                    <div class="small text-white-50 text-truncate" id="purchDSub">—</div>
-                </div>
-                <span id="purchNavCounter" class="lmr-nav-counter ms-auto me-3"></span>
-                <button type="button" class="btn-close btn-close-white m-0" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <div class="modal-body pd-canvas">
+    <div class="pd-shell<?= $viewer['is_purchasing'] ? ' has-side' : '' ?>">
+        <!-- ===== MAIN: detalye ng LMR / item ===== -->
+        <div class="pd-canvas">
                 <!-- ===== 1. SINO + STATUS ===== -->
                 <section class="pd-card pd-hero">
                     <div class="pd-avatar" id="purchDAvatar" aria-hidden="true"><i class="bi bi-person"></i></div>
@@ -407,6 +454,9 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     </div>
                 </section>
 
+                <!-- ===== ALIN ANG TINITINGNAN: buong LMR o isang item (kapag maraming item) ===== -->
+                <nav class="pd-scope d-none" id="purchScope" aria-label="Items in this LMR"></nav>
+
                 <!-- ===== 2. PROGRESS (stepper ng status; Order steps kapag Final PO na) ===== -->
                 <section class="pd-card">
                     <div class="pd-card-head">
@@ -416,7 +466,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     <ol class="pd-steps" id="purchSteps">
                         <?php
                         $stepShort = [
-                            'pending' => 'Pending', 'checking requirements' => 'Checking Req.', 'canvassing' => 'Canvassing',
+                            'pending' => 'Pending', 'lmr approved' => 'LMR Approved', 'checking requirements' => 'Checking Req.', 'canvassing' => 'Canvassing',
                             'negotiation' => 'Negotiation', 'draft po under discussion' => 'Draft PO', 'draft po approved' => 'Draft PO Approved',
                             'final po approved' => 'Final PO Approved',
                         ];
@@ -437,9 +487,6 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     <button type="button" class="pd-tab active" role="tab" id="pdTabDetails" data-ptab="details" aria-selected="true" aria-controls="pdPaneDetails">
                         <i class="bi bi-card-list"></i><span>Details</span>
                     </button>
-                    <button type="button" class="pd-tab" role="tab" id="pdTabItems" data-ptab="items" aria-selected="false" aria-controls="pdPaneItems" tabindex="-1">
-                        <i class="bi bi-boxes"></i><span>Items in this LMR</span><span class="pd-tab-count" id="pdCountItems">–</span>
-                    </button>
                     <button type="button" class="pd-tab" role="tab" id="pdTabFiles" data-ptab="files" aria-selected="false" aria-controls="pdPaneFiles" tabindex="-1">
                         <i class="bi bi-paperclip"></i><span>Attachments</span><span class="pd-tab-count" id="pdCountFiles">–</span>
                     </button>
@@ -453,14 +500,14 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     <!-- Paalala: naghihintay ng Goods Received confirmation -->
                     <div class="pd-goods-notice d-none" id="pdGoodsNotice">
                         <i class="bi bi-box-seam"></i>
-                        <div class="flex-grow-1"><b>Goods received.</b> Please confirm whether you received this item.</div>
+                        <div class="flex-grow-1" id="pdGoodsNoticeText"></div>
                         <button type="button" class="btn btn-success" id="pdGoodsJump"><i class="bi bi-check2-circle me-1"></i>Confirm now</button>
                     </div>
                     <!-- ===== 3. MAHAHALAGANG NUMERO ===== -->
                     <div class="pd-facts">
                         <div class="pd-card pd-fact">
                             <span class="pd-chip"><i class="bi bi-box"></i></span>
-                            <div class="min-w-0"><div class="pd-lbl">Quantity</div><div class="pd-fact-val text-truncate" data-f="qty">—</div></div>
+                            <div class="min-w-0"><div class="pd-lbl" id="purchQtyLbl">Quantity</div><div class="pd-fact-val text-truncate" data-f="qty">—</div></div>
                         </div>
                         <div class="pd-card pd-fact">
                             <span class="pd-chip"><i class="bi bi-calendar-event"></i></span>
@@ -476,8 +523,26 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                         </div>
                     </div>
 
+                    <!-- ===== LMR FORM (kapareho ng nakalagay sa print; para sa buong LMR) ===== -->
+                    <section class="pd-card">
+                        <div class="pd-card-head"><span class="pd-chip"><i class="bi bi-file-earmark-text"></i></span>LMR Form Details</div>
+                        <div class="pd-kv pd-form">
+                            <div class="pd-kv-item"><span class="pd-lbl">Requisitioning Dept</span><span class="pd-kv-val" data-f="department">—</span></div>
+                            <div class="pd-kv-item"><span class="pd-lbl">Requestor Name</span><span class="pd-kv-val" data-f="form_requestor">—</span></div>
+                            <div class="pd-kv-item"><span class="pd-lbl">Project / Customer</span><span class="pd-kv-val" data-f="project">—</span></div>
+                            <div class="pd-kv-item"><span class="pd-lbl">Prepared By</span><span class="pd-kv-val" data-f="prepared">—</span></div>
+                        </div>
+                    </section>
+
+                    <!-- ===== MGA ITEM NG LMR (tingin na "All items"; click -> item na iyon) ===== -->
+                    <section class="pd-card p-0" data-scope="lmr">
+                        <div class="pd-card-head pd-items-head"><span class="pd-chip"><i class="bi bi-boxes"></i></span>Items in this LMR
+                            <span class="pd-card-meta">Click an item to view or update only that item</span></div>
+                        <div class="pd-litems" id="pdItemsList" role="list"></div>
+                    </section>
+
                     <!-- ===== 4. DETALYE NG REQUEST (basa lang) + Purchasing (ibang department) ===== -->
-                    <div class="pd-grid<?= $viewer['is_purchasing'] ? '' : ' pd-grid-side' ?>">
+                    <div class="pd-grid<?= $viewer['is_purchasing'] ? '' : ' pd-grid-side' ?>" data-scope="item">
                         <section class="pd-card">
                             <div class="pd-card-head"><span class="pd-chip"><i class="bi bi-box-seam"></i></span>Request Details</div>
                             <div class="pd-kv">
@@ -505,7 +570,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     </div>
 
                     <!-- ===== 5. DESCRIPTION + REMARKS (magkatabing card) ===== -->
-                    <div class="pd-grid pd-grid-2">
+                    <div class="pd-grid pd-grid-2" data-scope="item">
                         <section class="pd-card pd-note">
                             <div class="pd-card-head"><span class="pd-chip"><i class="bi bi-card-text"></i></span>Description</div>
                             <div class="pd-note-body pd-pre" data-f="description">—</div>
@@ -515,16 +580,6 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                             <div class="pd-note-body pd-pre" data-f="remarks">—</div>
                         </section>
                     </div>
-                </div>
-
-                <!-- ===== TAB: ITEMS IN THIS LMR (click -> lipat sa item na iyon) ===== -->
-                <div class="pd-pane" id="pdPaneItems" role="tabpanel" aria-labelledby="pdTabItems" data-ppane="items">
-                    <section class="pd-card p-0">
-                        <div class="pd-pane-intro">
-                            <i class="bi bi-info-circle me-1"></i>All items under <b data-f-lmr>this LMR</b>. Click an item to view it.
-                        </div>
-                        <div class="pd-litems" id="pdItemsList" role="list"></div>
-                    </section>
                 </div>
 
                 <!-- ===== TAB: ATTACHMENTS (attachments + PO attachments ng buong LMR) ===== -->
@@ -633,32 +688,25 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                         <ol class="pd-timeline" id="pdActivityList"></ol>
                     </section>
                 </div>
-            </div>
-
-            <div class="modal-footer pd-foot">
-                <!-- Kaliwa: mga gawain (may nakasulat na label); kanan: Close. Save: nasa Update Request panel -->
-                <div class="pd-foot-acts">
-                    <a class="btn btn-sm pd-foot-btn" id="purchDExport"<?= purch_perm_attr('purch.export') ?> href="#" target="_blank" rel="noopener"><i class="bi bi-filetype-csv me-1"></i>Export activity</a>
-                    <button type="button" class="btn btn-sm pd-foot-btn" id="purchDPrint"><i class="bi bi-printer me-1"></i>Print LMR</button>
-                    <a class="btn btn-sm pd-foot-btn" id="purchDEdit" href="#"><i class="bi bi-pencil-square me-1"></i>Edit</a>
-                    <a class="btn btn-sm pd-foot-btn" id="purchDFull" href="#"><i class="bi bi-box-arrow-up-right me-1"></i>Open full page</a>
-                </div>
-                <button type="button" class="btn btn-outline-secondary ms-auto" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
+        </div><!-- /.pd-canvas -->
 
         <?php if ($viewer['is_purchasing']): ?>
         <!-- ===== SIDE PANEL: Update Request (Purchasing lang) ===== -->
-        <aside class="pd-panel shadow-lg" aria-labelledby="purchPanelTitle">
+        <aside class="pd-panel" aria-labelledby="purchPanelTitle">
             <div class="pd-panel-head">
-                <h6 class="mb-0" id="purchPanelTitle"><i class="bi bi-pencil-square me-2"></i>Update Request</h6>
-                <div class="small text-white-50">Changes are saved to the request history</div>
+                <h6 class="mb-0" id="purchPanelTitle"><i class="bi bi-pencil-square me-2"></i><span>Update Request</span></h6>
+                <div class="small text-white-50" id="purchPanelSub">Changes are saved to the request history</div>
             </div>
             <div class="pd-panel-body">
+                <!-- Kanino mag-a-apply ang Save (kapag maraming item ang LMR) -->
+                <div class="pd-apply d-none" id="purchApply" role="group" aria-label="Apply changes to">
+                    <button type="button" class="pd-apply-btn" data-apply="lmr"><i class="bi bi-boxes"></i><span>All items</span></button>
+                    <button type="button" class="pd-apply-btn" data-apply="item"><i class="bi bi-box"></i><span>This item only</span></button>
+                </div>
+                <div class="pd-apply-note d-none" id="purchApplyNote"></div>
                 <!-- Closed (o ibang status na hindi mapipili): basa lang -->
                 <div class="alert alert-secondary py-2 small mb-3 d-none" id="purchLocked" data-no-toast>
-                    <i class="bi bi-lock me-1"></i>This request is <b id="purchLockedStatus">Closed</b>. It can no longer be updated here
-                    (saving would clear its PO Number and Order Status).
+                    <i class="bi bi-lock me-1"></i>This request is <b id="purchLockedStatus">Closed</b>. It can no longer be updated here.
                 </div>
                 <div class="row g-3 purch-form" id="purchUpdateFields">
                     <div class="col-12"><div class="pd-group-lbl"><i class="bi bi-person-check me-1"></i>Assignment</div></div>
@@ -716,11 +764,118 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
             </div>
         </aside>
         <?php endif; ?>
-      </div>
+    </div>
+</section>
+
+<!--
+  ============================================================================
+   CANCEL LMR POP-UP (requestor / gumawa; habang Pending)
+  ============================================================================
+   DATA : Save -> ticket/includes/cancel_lmr.php (status = cancelled; hindi burado)
+  ============================================================================
+-->
+<div class="modal fade" id="purchCancelModal" tabindex="-1" aria-labelledby="purchCancelTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0 shadow-lg" id="purchCancelForm" data-no-guard>
+            <div class="modal-header lmr-modal-head">
+                <h5 class="modal-title mb-0" id="purchCancelTitle"><i class="bi bi-slash-circle me-2"></i><span>Cancel LMR</span></h5>
+                <button type="button" class="btn-close btn-close-white m-0 ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="mb-3" id="purchCancelText"></p>
+                <label class="form-label" for="purchCancelReason">Reason <span class="text-muted fw-normal">(optional)</span></label>
+                <textarea id="purchCancelReason" class="form-control" rows="3" maxlength="500" placeholder="e.g. No longer needed, duplicate request…"></textarea>
+                <div class="form-text"><i class="bi bi-info-circle me-1"></i>It is not deleted. It stays in the list and history as <b>Cancelled</b>, and this cannot be undone.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary me-auto" data-bs-dismiss="modal">Keep it</button>
+                <button type="submit" class="btn btn-danger px-4" id="purchCancelSave"><i class="bi bi-slash-circle me-1"></i><span>Cancel LMR</span></button>
+            </div>
+        </form>
     </div>
 </div>
 
+<?php if ($viewer['can_delete']): ?>
+<!--
+  ============================================================================
+   DELETE LMR POP-UP (admin lang)
+  ============================================================================
+   DATA : Save -> admin/ticket/includes/delete_lmr.php (may kopya sa purch_deleted_tb)
+  ============================================================================
+-->
+<div class="modal fade" id="purchDeleteModal" tabindex="-1" aria-labelledby="purchDeleteTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0 shadow-lg" id="purchDeleteForm" data-no-guard autocomplete="off">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title mb-0" id="purchDeleteTitle"><i class="bi bi-trash me-2"></i><span>Delete LMR</span></h5>
+                <button type="button" class="btn-close btn-close-white m-0 ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <p class="mb-3" id="purchDeleteText"></p>
+                <div class="alert alert-warning py-2 small" data-no-toast><i class="bi bi-exclamation-triangle me-1"></i>It will be removed from the list, history and reports. To only stop a request, use <b>Cancel</b> or <b>Rejected</b> instead.</div>
+                <label class="form-label" for="purchDeleteReason">Reason <span class="text-danger">*</span></label>
+                <textarea id="purchDeleteReason" class="form-control mb-3" rows="2" maxlength="500" placeholder="e.g. Test entry, duplicate record…"></textarea>
+                <label class="form-label" for="purchDeleteConfirm">Type <b id="purchDeleteNo"></b> to confirm</label>
+                <input type="text" id="purchDeleteConfirm" class="form-control" maxlength="50" spellcheck="false">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary me-auto" data-bs-dismiss="modal">Keep it</button>
+                <button type="submit" class="btn btn-danger px-4" id="purchDeleteSave" disabled><i class="bi bi-trash me-1"></i><span>Delete LMR</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if ($viewer['is_purchasing']): ?>
+<?php if ($viewer['is_purchasing'] || !empty($viewer['enforced'])): ?>
+<!--
+  ============================================================================
+   ACTIVITY REPORT POP-UP (lahat ng LMR sa iisang view)
+  ============================================================================
+   DATA : ticket/export_purch_log.php (assets/js/purch_report.js)
+  ============================================================================
+-->
+<div class="modal fade" id="purchReportModal" tabindex="-1" aria-labelledby="purchReportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content border-0 shadow-lg" id="purchReportForm" data-no-guard>
+            <div class="modal-header lmr-modal-head">
+                <div class="min-w-0">
+                    <h5 class="modal-title mb-0" id="purchReportTitle"><i class="bi bi-clock-history me-2"></i>Activity report</h5>
+                    <div class="small text-white-50">All LMRs in one report</div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-6 col-lg-2"><label class="form-label" for="prType">Report</label>
+                        <select class="form-select" id="prType" name="type">
+                            <option value="status">Status changes</option>
+                            <option value="all">All activity</option>
+                            <option value="matrix">Dates per status</option>
+                        </select></div>
+                    <div class="col-6 col-lg-2"><label class="form-label" for="prStatus">Changed to</label>
+                        <select class="form-select" id="prStatus" name="status"><option value="">Any status</option><?= purch_options(purch_statuses()) ?></select></div>
+                    <div class="col-6 col-lg-2"><label class="form-label" for="prFrom">From</label><input type="date" class="form-control" id="prFrom" name="from"></div>
+                    <div class="col-6 col-lg-2"><label class="form-label" for="prTo">To</label><input type="date" class="form-control" id="prTo" name="to"></div>
+                    <div class="col-12 col-lg-4"><label class="form-label" for="prScope">LMRs</label>
+                        <select class="form-select" id="prScope" name="scope">
+                            <option value="all">All LMRs I can see</option>
+                            <option value="shown">Only the LMRs shown in the table (current filters)</option>
+                        </select></div>
+                </div>
+                <div class="d-flex justify-content-between mt-3 mb-2 small text-muted"><span id="prInfo" role="status"></span></div>
+                <div class="table-responsive" style="max-height: 52vh"><table class="table table-sm table-hover align-middle mb-0" style="font-size: .85rem"><thead class="table-light" style="position: sticky; top: 0; z-index: 1"><tr id="prHead"></tr></thead><tbody id="prRows"></tbody></table></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn btn-primary px-4" id="prExport"><i class="bi bi-filetype-csv me-1"></i>Export CSV</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
 <!--
   ============================================================================
    BULK UPDATE POP-UP (mga napili)
@@ -811,7 +966,8 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
    CREATE LMR POP-UP (+ Create LMR sa toolbar; lahat ng user)
   ============================================================================
    ANO ITO : Gumawa ng Purchasing LMR nang walang reload:
-               1. Requester + preview ng LMR No. (sa server ginagawa ang
+               1. Requisitioning Dept, Requestor Name, Project / Customer,
+                  Prepared By (kapareho ng print) + preview ng LMR No. (sa server ginagawa ang
                   totoong numero pag-submit)
                2. Items (gaya ng IT LMR): listahan sa kaliwa, form ng
                   napiling item sa kanan (Item, Category, Qty, UoM, Date
@@ -839,12 +995,45 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                 <div class="d-none" id="pcrBody">
                     <!-- ===== ITAAS: SINO + LMR NO. ===== -->
                     <section class="pcr-card pcr-top">
+                        <!-- Requestor: ✎ -> text input na may suggestions -> ✔ / ✕ -->
                         <div class="pcr-who">
-                            <span class="pcr-avatar" id="pcrAvatar">?</span>
-                            <div class="min-w-0">
-                                <div class="pcr-lbl">Requested by</div>
-                                <div class="pcr-who-name text-truncate" id="pcrName">—</div>
-                                <div class="pcr-who-sub text-truncate" id="pcrDept">—</div>
+                            <span class="pcr-avatar" id="pcrAvatar" aria-hidden="true">?</span>
+                            <div class="pcr-req-view min-w-0" id="pcrReqView">
+                                <div class="pcr-req-col min-w-0">
+                                    <div class="pcr-lbl">Requestor Name <span class="pcr-lmr-badge d-none" id="pcrReqBadge">For someone else</span></div>
+                                    <div class="pcr-who-name" id="pcrName">—</div>
+                                </div>
+                                <div class="pcr-req-col min-w-0">
+                                    <div class="pcr-lbl">Requisitioning Dept</div>
+                                    <div class="pcr-who-name" id="pcrDept">—</div>
+                                </div>
+                                <div class="pcr-req-col min-w-0">
+                                    <div class="pcr-lbl">Company</div>
+                                    <div class="pcr-who-name" id="pcrCompany">—</div>
+                                </div>
+                                <div class="pcr-req-acts">
+                                    <button type="button" class="pcr-lmr-icon" id="pcrReqEdit" title="Change the requestor" aria-label="Change the requestor name and department"><i class="bi bi-pencil-square"></i></button>
+                                    <button type="button" class="pcr-lmr-icon d-none" id="pcrReqReset" title="Go back to my name" aria-label="Go back to my name"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                </div>
+                            </div>
+                            <div class="pcr-req-editor d-none" id="pcrReqEditor">
+                                <div class="pcr-combo">
+                                    <label class="pcr-lbl" for="pcrReqName">Requestor Name</label>
+                                    <input type="text" class="form-control form-control-sm" id="pcrReqName" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Type a name…"
+                                           role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="pcrReqNameList" aria-describedby="pcrReqErr">
+                                    <div class="pcr-combo-list d-none" id="pcrReqNameList" role="listbox" aria-label="Name suggestions"></div>
+                                </div>
+                                <div class="pcr-combo">
+                                    <label class="pcr-lbl" for="pcrReqDept">Requisitioning Dept</label>
+                                    <input type="text" class="form-control form-control-sm" id="pcrReqDept" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Choose a department"
+                                           role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="pcrReqDeptList" aria-describedby="pcrReqErr">
+                                    <div class="pcr-combo-list d-none" id="pcrReqDeptList" role="listbox" aria-label="Department suggestions"></div>
+                                </div>
+                                <div class="pcr-req-acts">
+                                    <button type="button" class="pcr-lmr-icon is-ok" id="pcrReqSave" title="Save (Enter)" aria-label="Save the requestor"><i class="bi bi-check-lg"></i></button>
+                                    <button type="button" class="pcr-lmr-icon is-cancel" id="pcrReqCancel" title="Cancel (Esc)" aria-label="Cancel"><i class="bi bi-x-lg"></i></button>
+                                </div>
+                                <div class="pcr-file-err" id="pcrReqErr" role="alert"></div>
                             </div>
                         </div>
                         <!-- LMR No.: automatic; ✎ -> babala -> manual na pag-edit (✔ / ✕) -->
@@ -861,7 +1050,15 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                                 <button type="button" class="pcr-lmr-icon is-ok" id="pcrLmrSave" title="Use this number (Enter)" aria-label="Use this LMR number"><i class="bi bi-check-lg"></i></button>
                                 <button type="button" class="pcr-lmr-icon is-cancel" id="pcrLmrCancel" title="Cancel (Esc)" aria-label="Cancel editing"><i class="bi bi-x-lg"></i></button>
                             </div>
-                            <span class="pcr-lmr-help" id="pcrLmrHelp" aria-live="polite"><i class="bi bi-info-circle me-1"></i>Final number is assigned when you submit.</span>
+                            <span class="pcr-lmr-help" id="pcrLmrHelp" aria-live="polite"><i class="bi bi-info-circle me-1"></i>The LMR series number is given when the request becomes LMR Approved.</span>
+                        </div>
+                        <!-- Project / Customer: para sa buong LMR; lumalabas sa print form -->
+                        <div class="pcr-formgrid">
+                            <label class="pcr-lbl" for="pcrProject">Project / Customer <span class="pcr-optional">optional</span></label>
+                            <div class="pcr-project-in"><i class="bi bi-briefcase" aria-hidden="true"></i>
+                                <input type="text" class="form-control form-control-sm" id="pcrProject" maxlength="150" autocomplete="off"
+                                       placeholder="e.g. SM Aura – chiller repair. Leave blank if none." aria-describedby="pcrProjectErr"></div>
+                            <div class="pcr-file-err" id="pcrProjectErr" role="alert"></div>
                         </div>
                     </section>
 
@@ -912,7 +1109,8 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
             </div>
 
             <div class="modal-footer">
-                <div class="pcr-foot-info me-auto" id="pcrFootInfo"></div>
+                <div class="pcr-prepared me-auto"><span class="pcr-lbl">Prepared by</span><b id="pcrPrepared">—</b></div>
+                <div class="pcr-foot-info" id="pcrFootInfo"></div>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary ps-save" id="pcrSubmit" disabled><i class="bi bi-send me-1"></i>Submit LMR</button>
             </div>
@@ -1254,15 +1452,19 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
 /* Settings para sa assets/js/purch_lmr.js */
 window.PURCH = {
     me:             <?= (int) $viewer['user_id'] ?>,
+    now:            <?= time() ?>,                 // oras ng server (live: ?since=)
+    canDelete:      <?= $viewer['can_delete'] ? 'true' : 'false' ?>,      // admin lang
+    openStatuses:   <?= json_encode(purch_open_statuses()) ?>,
     isPurchasing:   <?= $viewer['is_purchasing'] ? 'true' : 'false' ?>,
-    // Dati: naka-select agad ang sariling company sa filter (Purchasing tools)
-    defaultCompany: <?= json_encode($viewer['has_tools'] ? strtolower(trim($viewer['company'])) : '') ?>,
+    // Naka-select agad ang sariling company; HINDI kapag lahat ng company ang nakikita (natatago ang LMR ng iba)
+    defaultCompany: <?= json_encode($viewer['has_tools'] && ($viewer['scope'] ?? '') !== 'all' ? strtolower(trim($viewer['company'])) : '') ?>,
     // Unang preview sa LMR Settings: sariling company at department
     myCompany:      <?= json_encode($viewer['company'], JSON_INVALID_UTF8_SUBSTITUTE) ?>,
     myDepartment:   <?= json_encode($viewer['department'], JSON_INVALID_UTF8_SUBSTITUTE) ?>,
     // Permissions (data-perm sa mga button na ginagawa ng JS; '' = walang harang)
     perm: <?= json_encode(['bulk' => purch_pkey('purch.bulk_update'), 'export' => purch_pkey('purch.export'),
-                           'comment' => purch_pkey('purch.comment'), 'lmrNo' => purch_pkey('purch.edit_lmr_no')]) ?>
+                           'comment' => purch_pkey('purch.comment'), 'print' => purch_pkey('purch.print'), 'cancel' => purch_pkey('purch.cancel_own'),
+                           'update' => purch_pkey('purch.update'), 'edit' => purch_pkey('purch.edit_own'), 'lmrNo' => purch_pkey('purch.edit_lmr_no')]) ?>
 };
 </script>
 <script src="../assets/js/table_view_mode.js"></script>
@@ -1270,6 +1472,7 @@ window.PURCH = {
 <script src="../assets/js/purch_lmr.js"></script>
 <script src="../assets/js/purch_page.js"></script>
 <script src="../assets/js/purch_lmr_create.js"></script>
+<script src="../assets/js/purch_report.js"></script>
 <?php if ($showSettings): ?>
 <script src="../assets/js/purch_lmr_settings.js"></script>
 <?php endif; ?>

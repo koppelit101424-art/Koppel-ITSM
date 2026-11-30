@@ -5,7 +5,8 @@
  * ============================================================================
  *  ANO ITO : Isang row bawat tatanggap sa notification_tb. Sa ngayon:
  *              announcement -> "Juan Cruz posted a new announcement: <title>"
- *            (para sa lahat ng aktibong user, maliban sa nag-post)
+ *            (para sa lahat ng aktibong user, maliban sa nag-post); tickets
+ *            (ticket_notify.php); IT LMR, Purchasing LMR, Inventory (live.php)
  *            Kapag may bago, sinasabihan ang mga bukas na browser sa realtime
  *            hub (topic "notify"); ang bell ang kukuha ng sarili niyang listahan.
  *
@@ -119,6 +120,66 @@ if (!function_exists('notif_ready')) {
         rt_publish('notify', 'removed', ['type' => $type, 'id' => $refId]);
     }
 
+    /* Kategorya sa sidebar (badge) => mga uri ng notification */
+    function notif_groups(): array
+    {
+        return [
+            'announce' => ['announcement'],
+            'ticket'   => ['ticket_new', 'ticket_msg', 'ticket_activity'],
+            'it_lmr'   => ['it_lmr_new', 'it_lmr_activity'],
+            'purch'    => ['purch_new', 'purch_activity'],
+            'asset'    => ['asset_new'],
+            'issued'   => ['asset_issued'],
+            'feedback' => ['fb_new', 'fb_update'],
+        ];
+    }
+
+    /* Ilan ang hindi pa nababasa bawat kategorya */
+    function notif_counts(mysqli $conn, int $userId): array
+    {
+        $out = array_fill_keys(array_keys(notif_groups()), 0);
+        if (!notif_ready($conn) || $userId <= 0) return $out;
+        $s = $conn->prepare('SELECT type, COUNT(*) FROM notification_tb WHERE user_id = ? AND is_read = 0 GROUP BY type');
+        $s->bind_param('i', $userId);
+        $s->execute();
+        $by = array_column($s->get_result()->fetch_all(), 1, 0);
+        $s->close();
+        foreach (notif_groups() as $g => $types) foreach ($types as $t) $out[$g] += (int) ($by[$t] ?? 0);
+        return $out;
+    }
+
+    /* Mga ref (hal. request_id) na hindi pa nababasa bawat kategorya: tatak na NEW sa row */
+    function notif_unread_refs(mysqli $conn, int $userId): array
+    {
+        $out = [];
+        if (!notif_ready($conn) || $userId <= 0) return $out;
+        $s = $conn->prepare('SELECT type, ref_id FROM notification_tb WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC LIMIT 500');
+        $s->bind_param('i', $userId);
+        $s->execute();
+        foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+            foreach (notif_groups() as $g => $types) if (in_array($r['type'], $types, true)) $out[$g][] = (int) $r['ref_id'];
+        }
+        $s->close();
+        return array_map(static fn($x) => array_values(array_unique($x)), $out);
+    }
+
+    /*
+     * Basa na ang notifications ng isang kategorya.
+     * $refs = null -> lahat ("Mark all as read") ; [ids] -> ang binuksang record lang
+     */
+    function notif_mark_group_read(mysqli $conn, int $userId, string $group, ?array $refs = null): void
+    {
+        $types = notif_groups()[$group] ?? [];
+        if (!$types || !notif_ready($conn) || $userId <= 0) return;
+        $refs = $refs === null ? null : array_values(array_filter(array_map('intval', $refs)));
+        if ($refs === []) return;
+        $s = $conn->prepare('UPDATE notification_tb SET is_read = 1, read_at = NOW() WHERE user_id = ? AND is_read = 0 AND type IN ('
+                            . implode(',', array_fill(0, count($types), '?')) . ')' . ($refs === null ? '' : ' AND ref_id IN (' . implode(',', $refs) . ')'));      // mga int lang
+        $s->bind_param('i' . str_repeat('s', count($types)), $userId, ...$types);
+        $s->execute();
+        $s->close();
+    }
+
     /* URL ng notification ayon sa portal */
     function notif_link(array $n, string $portal): string
     {
@@ -133,6 +194,21 @@ if (!function_exists('notif_ready')) {
                     ? 'index.php?page=ticket/view_ticket&ticket_id=' . (int) $n['ref_id']
                     : 'index.php?page=ticket/all_tickets&open=' . (int) $n['ref_id'];
         }
+        switch ($n['type']) {
+            case 'fb_new':
+            case 'fb_update':
+                return 'index.php?page=feedback&open=' . (int) $n['ref_id'];
+            case 'it_lmr_new':
+            case 'it_lmr_activity':
+                return 'index.php?page=ticket/requests&open=' . (int) $n['ref_id'];
+            case 'purch_new':
+            case 'purch_activity':
+                return 'index.php?page=ticket/purch_lmr&request_id=' . (int) $n['ref_id'];
+            case 'asset_new':
+                return 'index.php?page=inventory/all_assets';
+            case 'asset_issued':
+                return $portal === 'admin' ? 'index.php?page=inventory/transactions' : 'index.php?page=transaction/transactions';
+        }
         return 'index.php';
     }
 
@@ -142,7 +218,7 @@ if (!function_exists('notif_ready')) {
      */
     function notif_list(mysqli $conn, int $userId, int $limit = 20, string $portal = 'admin'): array
     {
-        if (!notif_ready($conn) || $userId <= 0) return ['unread' => 0, 'items' => []];
+        if (!notif_ready($conn) || $userId <= 0) return ['unread' => 0, 'items' => [], 'counts' => array_fill_keys(array_keys(notif_groups()), 0)];
         $s = $conn->prepare('SELECT COUNT(*) FROM notification_tb WHERE user_id = ? AND is_read = 0');
         $s->bind_param('i', $userId);
         $s->execute();
@@ -168,7 +244,7 @@ if (!function_exists('notif_ready')) {
             ];
         }
         $s->close();
-        return ['unread' => $unread, 'items' => $items];
+        return ['unread' => $unread, 'items' => $items, 'counts' => notif_counts($conn, $userId), 'refs' => (object) notif_unread_refs($conn, $userId)];
     }
 
     /* Basa na: ilang notification ($ids) o lahat ('all') ng user */
