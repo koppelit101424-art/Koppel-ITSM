@@ -134,7 +134,7 @@ $rem = $returnedMode
     ? (trim((string) ($hdr['return_remarks'] ?? '')) !== ''
         ? $hdr['return_remarks']                                    // iisang remarks bawat pagbalik (Return Items)
         : implode("\n", array_unique(array_filter(array_map(static fn($l) => trim((string) ($l['remarks'] ?? '')), $lines)))))   // luma / isahang Return
-    : $hdr['remarks'];
+    : issuance_reason_text($hdr['reason'] ?? '', $hdr['remarks']);      // reason, saka additional info
 ?>
 <p><strong><?= $returnedMode ? 'Reason / Remarks' : 'Reason of ' . ($isBorrow ? 'Borrowing' : 'Issuance') . ' / Remarks' ?>:</strong><br><pre><?= $e($rem) ?></pre></p>
 

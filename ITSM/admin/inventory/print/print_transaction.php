@@ -16,8 +16,10 @@ if (!isset($_GET['id'])) {
 
 $transaction_id = intval($_GET['id']);
 
+// Reason of Issuance (nauuna sa remarks; parehong linya ng form)
+require_once __DIR__ . '/../includes/issuance_helpers.php';
 $sql = "SELECT 
-        t.transaction_id, t.action, t.quantity, t.action_date, t.remarks,
+        t.*,
         i.name AS item_name, i.item_code, i.brand, i.model, i.serial_number, i.description,
         s.cpu, s.ram, s.rom, s.motherboard, s.os, s.`key`, s.antivirus, s.comp_name,
         u.fullname, u.emp_id, u.department, u.position, u.area, u.company
@@ -257,7 +259,7 @@ if ($isComputer && $hasSpecs):
 <p>
 <strong>Reason of Issuance / Remarks:</strong><br>
 <pre style="margin:0; font-family:inherit; white-space: pre-wrap;">
-<?= htmlspecialchars($row['remarks']) ?>
+<?= htmlspecialchars(issuance_reason_text($row['reason'] ?? '', $row['remarks'])) ?>
 </pre>
 </p>
 

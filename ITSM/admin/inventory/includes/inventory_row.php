@@ -117,6 +117,7 @@ if (!function_exists('inventory_base_sql')) {
             'desc'        => $row['description'],
             'qty'         => (int) $row['quantity'],
             'received'    => $receivedTxt,
+            'purchased'   => !empty($row['date_purchased']) ? date('m-d-Y', strtotime((string) $row['date_purchased'])) : '',
             'type'        => $row['type_name'],
             'condition'   => $row['condition_name'] ?? '',
             'status'      => $status['label'],

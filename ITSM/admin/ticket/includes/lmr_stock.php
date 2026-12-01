@@ -103,6 +103,7 @@ if (!function_exists('lmr_stock_take')) {
         if ($missing && function_exists('log_system')) {
             log_system('error', 'schema_missing', 'IT LMR: could not create ' . implode(', ', $missing) . ': ' . $conn->error, [], 'it_lmr');
         }
+        lmr_old_unit_ready($conn);      // request_tb.old_item_id / old_date_purchased (bago rin ang transaction)
         $done = true;
     }
 

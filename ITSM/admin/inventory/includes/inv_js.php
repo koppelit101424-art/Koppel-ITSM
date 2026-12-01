@@ -177,6 +177,7 @@ $(document).ready(function() {
         $('#modalItemDesc').text($row.data('desc') || '—');
         $('#modalItemQty').text($row.data('qty') || '0');
         $('#modalItemReceived').text($row.data('received') || '—');
+        $('#modalItemPurchased').text($row.data('purchased') || '—');
         $('#modalItemType').text($row.data('type') || '—');
 
         var statusHtml = (parseInt($row.data('qty')) > 0)

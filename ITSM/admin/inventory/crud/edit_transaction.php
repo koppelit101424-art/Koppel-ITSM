@@ -5,7 +5,7 @@
  * ============================================================================
  *  ANO ITO : Sine-save ang "Edit Transaction" pop-up sa Issuance page nang
  *            hindi nagre-reload. Parehong tuntunin ng dating form:
- *              - Remarks, Action (issued/borrowed/returned), Quantity
+ *              - Reason (Issue; optional sa lumang record), Remarks (additional info), Action (issued/borrowed/returned), Quantity
  *              - Kapag ginawang "returned" at wala pang petsa ng balik,
  *                ngayong araw ang petsa
  *            Stock (item_tb.quantity) ay laging sumusunod:
@@ -16,7 +16,7 @@
  *            Ibinalik sa issued/borrowed: binubura ang petsa ng balik.
  *
  *  GAMIT   : POST index.php?ajax=update_transaction   (admin lang)
- *              transaction_id, remarks, action, quantity
+ *              transaction_id, reason, remarks, action, quantity
  *            GET  ?page=inventory/crud/edit_transaction&id=5 -> lumang link:
  *                 bubuksan ang Issuance at ang Edit pop-up
  *
@@ -33,6 +33,7 @@ require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissi
 perm_require($conn, 'tx.edit', true);
 require_once __DIR__ . '/../includes/item_action_helpers.php';
 require_once __DIR__ . '/../includes/trans_row.php';
+require_once __DIR__ . '/../includes/issuance_helpers.php';
 
 // Lumang link (GET): ilipat sa Issuance at buksan ang pop-up
 if (($_GET['ajax'] ?? '') !== 'update_transaction') {
@@ -64,6 +65,11 @@ if ($errors) {
     item_action_respond(['success' => false, 'message' => implode(' ', $errors)], 422);
 }
 $quantity = (int) $quantityRaw;
+
+// Reason: walang ipinadala = dati pa rin; Borrow = walang reason
+$reasonOk = issuance_reason_ready($conn);          // bago ang transaction (ALTER = kusang commit)
+$reason   = issuance_reason_post() ?: (string) ($old['reason'] ?? '');
+if ($action === 'borrowed') $reason = '';
 
 // Petsa ng balik: dati pa rin (hal. "0000-00-00 00:00:00" = hindi pa naibabalik;
 // NOT NULL ang column), maliban kung ginawang "returned" at wala pang petsa
@@ -110,6 +116,12 @@ try {
     $stmt->bind_param('ssisi', $remarks, $action, $quantity, $dateReturned, $id);
     $stmt->execute();
     $stmt->close();
+    if ($reasonOk) {
+        $stmt = $conn->prepare("UPDATE transaction_tb SET reason = NULLIF(?, ''), date_returned = date_returned WHERE transaction_id = ?");
+        $stmt->bind_param('si', $reason, $id);
+        $stmt->execute();
+        $stmt->close();
+    }
 
     $conn->commit();
 } catch (Throwable $e) {
@@ -122,9 +134,9 @@ item_action_db_strict(false);
 
 // Log: ano ang binago
 $changes = [];
-foreach (['remarks' => $remarks, 'action' => $action, 'quantity' => $quantity] as $field => $new) {
-    if ((string) $old[$field] !== (string) $new) {
-        $changes[$field] = ['from' => $old[$field], 'to' => $new];
+foreach (['reason' => $reason, 'remarks' => $remarks, 'action' => $action, 'quantity' => $quantity] as $field => $new) {
+    if ((string) ($old[$field] ?? '') !== (string) $new) {
+        $changes[$field] = ['from' => $old[$field] ?? null, 'to' => $new];
     }
 }
 log_activity('edit', 'inventory', 'updated transaction #' . $id . ' (' . ($old['item_name'] ?? 'item') . ')',

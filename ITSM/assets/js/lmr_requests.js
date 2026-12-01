@@ -462,6 +462,8 @@ jQuery(function ($) {
         setField('remarks', d.remarks);
         setField('purchaser', d.purchaser);
         setField('source', d.source_label || 'Not set');
+        setField('request_type', d.request_type_label);
+        setField('old_purchased', d.old_purchased);
         setField('created_by', '…');
 
         const hist = document.getElementById('lmrDHistory');
@@ -625,7 +627,7 @@ jQuery(function ($) {
     const userCombo = itsmCombo(userRoot, {
         source: cfg.users || [],
         emptyText: 'No matching requestor',
-        onChange: it => { deptInput.value = it ? (it.dept || '') : ''; }
+        onChange: it => { deptInput.value = it ? (it.dept || '') : ''; loadUnits(); }
     });
     // Purchaser: mga taga-Purchasing lang; optional
     const purchCombo = itsmCombo(purchRoot, {
@@ -785,6 +787,7 @@ jQuery(function ($) {
         });
 
         all.forEach(p => {
+            syncOldUnit(p);                            // nagbago ang Item -> ibang dating unit
             const name   = fieldOf(p, 'item').value.trim();
             const qtyEl  = fieldOf(p, 'quantity');
             const qty    = parseInt(qtyEl.value, 10) || 0;
@@ -900,6 +903,85 @@ jQuery(function ($) {
         scopeDescs(panel);
     }
 
+    /*
+     * ---------------------------------------------------------------------
+     *  REQUEST TYPE + DATE PURCHASED
+     * ---------------------------------------------------------------------
+     *  ANO ITO : Defective Return / Replacement -> kusang hinahanap ang dating
+     *            unit: ang NAG-IISANG asset na hawak ng requestor na kapareho
+     *            ng Item. May petsa ito = readonly; wala = ita-type ng IT (at
+     *            mase-save din sa asset). Wala o marami ang tugma = type lang.
+     *            New Request -> walang dating unit at petsa.
+     *  DATA    : GET ?ajax=get_lmr_units&user_id=12
+     *  OUTPUT  : hidden old_item_id, old_date_purchased, at hint sa ilalim
+     * ---------------------------------------------------------------------
+     */
+    const unitCache = new Map();                       // user_id -> [{ id, name, label, held, purchased }]
+    let units = [], unitsUser = 0;
+
+    const typeOf = panel => (panel.querySelector('.lmr-type:checked') || {}).value || '';
+
+    function syncOldUnit(panel) {
+        const type = typeOf(panel);
+        const idEl = fieldOf(panel, 'old_item_id');
+        const date = fieldOf(panel, 'old_date_purchased');
+        const hint = panel.querySelector('.lmr-old-hint');
+        const prev = parseInt(idEl.value, 10) || 0;
+        const name = fieldOf(panel, 'item').value.trim().toLowerCase();
+        const orig = panel._oldUnit;                   // naka-save na sa LMR
+        const needs = type === 'defective' || type === 'replacement';
+        const matches = needs && name ? units.filter(u => u.held && u.name.toLowerCase() === name) : [];
+
+        let unit = null;
+        if (needs && orig && orig.user === unitsUser && name === panel.dataset.origItem) {
+            unit = units.find(u => u.id === orig.id) || orig;
+        } else if (panel._autoUnit && matches.length === 1) {
+            unit = matches[0];
+        }
+
+        const id = unit ? unit.id : 0;
+        // Ibang unit / New Request: huwag iwan ang petsa ng dating unit
+        if (type === 'new' || (prev && prev !== id)) date.value = '';
+        idEl.value = id;
+        if (unit && unit.purchased) date.value = unit.purchased;
+        date.readOnly = !!(unit && unit.purchased);
+        date.disabled = type === 'new';
+
+        if (type === 'new') hint.textContent = 'Not needed for a new request.';
+        else if (unit && unit.purchased) hint.textContent = 'From Assets: ' + unit.label;
+        else if (unit) hint.textContent = 'No record in Assets. The date you type is also saved to ' + unit.label + '.';
+        else if (panel._autoUnit && matches.length > 1) hint.textContent = 'The requestor has ' + matches.length + ' of this item. Type the date.';
+        else hint.textContent = '';
+    }
+
+    function loadUnits() {
+        const uid = parseInt(form.elements.user_id.value, 10) || 0;
+        unitsUser = uid;
+        const apply = list => {
+            if (uid !== unitsUser) return;             // napalitan na ang requestor
+            units = list;
+            panels().forEach(syncOldUnit);
+        };
+        apply(unitCache.get(uid) || []);               // huwag iwan ang listahan ng dating requestor
+        if (!uid || unitCache.has(uid)) return;
+        fetch('?ajax=get_lmr_units&user_id=' + uid, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(r => r.json())
+            .then(res => {
+                if (!res.success) throw new Error(res.message);
+                unitCache.set(uid, res.units);
+                apply(res.units);
+            })
+            .catch(() => toast('Could not load the assets of the requestor.', 'warning'));
+    }
+    itemsBox.addEventListener('change', e => {
+        if (!e.target.matches('.lmr-type')) return;
+        const panel = e.target.closest('.lmr-item');
+        panel.querySelectorAll('.lmr-type').forEach(r => r.classList.remove('is-invalid'));
+        // Na-issue na: baka ang BAGONG unit na ang hawak; huwag nang hulaan
+        if (!(parseInt(panel.dataset.issued || '0', 10) > 0)) panel._autoUnit = true;
+        syncOldUnit(panel);
+    });
+
     /* Magdagdag ng isang item (d = laman, para sa Edit) */
     function addItem(d) {
         const panel = itemTpl.content.firstElementChild.cloneNode(true);
@@ -911,10 +993,27 @@ jQuery(function ($) {
             const lbl = input.parentElement.querySelector('.form-label');
             if (lbl) lbl.htmlFor = input.id;
         });
+        // Request Type: required sa bagong item; optional sa dating LMR
+        panel._autoUnit = !d;
+        panel.querySelectorAll('.lmr-type').forEach(r => {
+            r.name = 'items[' + idx + '][request_type]';
+            r.id = 'lmrItem' + idx + '_type_' + r.value;
+            r.nextElementSibling.htmlFor = r.id;
+            r.required = !(d && d.id);
+        });
+        panel.querySelector('.lmr-type-req').classList.toggle('d-none', !!(d && d.id));
         if (d) {
             const set = (f, v) => { const el = fieldOf(panel, f); if (el && v != null) el.value = v; };
             set('request_id', d.id); set('item', d.item); set('description', d.description);
             set('quantity', d.quantity); set('uom', d.uom); set('date_needed', d.date_needed); set('remarks', d.remarks);
+
+            // Lumang unit na naka-save
+            if (d.old_item_id) {
+                panel._oldUnit = { id: d.old_item_id, label: d.old_unit, user: d.user_id, purchased: d.old_asset_date };
+                fieldOf(panel, 'old_item_id').value = d.old_item_id;
+            }
+            panel.querySelectorAll('.lmr-type').forEach(r => { r.checked = r.value === d.request_type; });
+            set('old_date_purchased', d.old_date);
 
             // Lumang status (hal. "Received") na wala sa listahan: idagdag para hindi mapalitan
             const sel = fieldOf(panel, 'status');
@@ -989,7 +1088,8 @@ jQuery(function ($) {
         return v('item') !== '' || v('description') !== '' || v('remarks') !== ''
             || (v('quantity') !== '' && v('quantity') !== '1')
             || (v('uom') !== '' && v('uom').toLowerCase() !== 'pc')
-            || v('status') !== 'pending';
+            || v('status') !== 'pending'
+            || typeOf(panel) !== '' || v('old_date_purchased') !== '';
     }
 
     function removeItem(panel) {
@@ -1098,7 +1198,7 @@ jQuery(function ($) {
 
         let firstBad = null;
         panels().forEach((panel, i) => {
-            const bad = Array.from(panel.querySelectorAll('[required], [data-field="quantity"]')).filter(el => !el.checkValidity());
+            const bad = Array.from(panel.querySelectorAll('[required], [data-field="quantity"], [data-field="old_date_purchased"]')).filter(el => !el.checkValidity());
             panel.classList.toggle('has-error', bad.length > 0);
             bad.forEach(el => el.classList.add('is-invalid'));
             if (bad.length) {
@@ -1147,6 +1247,9 @@ jQuery(function ($) {
         form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
         itemsBox.innerHTML = '';
         itemSeq = 0;
+        unitCache.clear();                             // sariwang petsa galing sa Assets
+        units = [];
+        unitsUser = mode === 'edit' ? (parseInt(d.user_id, 10) || 0) : 0;   // bago ang addItem(): huwag matanggal ang naka-save na unit
         formModalEl.dataset.mode = mode;
         form.elements.mode.value = mode;
         form.elements.request_id.value = mode === 'edit' ? d.id : '';
@@ -1179,6 +1282,7 @@ jQuery(function ($) {
             deptInput.value = '';
             start = addItem();
         }
+        loadUnits();
         showItem(start || panels()[0], false);
         formModal.show();
     }

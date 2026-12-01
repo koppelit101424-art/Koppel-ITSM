@@ -13,7 +13,14 @@
  *              user_id      = requestor (user_tb)
  *              purchaser_id = Purchasing user (user_tb); optional, 0 = wala
  *              ticket_ref   = ticket number (TICKET-00725) o ticket id; optional
- *              items[i][request_id|item|description|quantity|uom|date_needed|remarks|status|source]
+ *              items[i][request_id|item|description|quantity|uom|date_needed|remarks|status|source|
+ *                       request_type|old_item_id|old_date_purchased]
+ *                request_type = defective | replacement | new (required sa bagong
+ *                    item; optional sa dati). new = walang lumang unit at petsa
+ *                old_item_id = lumang unit (asset ng requestor; kusang natutukoy)
+ *                old_date_purchased = ini-type ng IT; hindi sine-save kapag may
+ *                    Date Purchased na ang asset (doon kinukuha). Kapag wala pa,
+ *                    inilalagay din sa item_tb.date_purchased ng old_item_id
  *                source = stock    -> kukunin sa stock ng Assets (babawas sa item_tb;
  *                                     error kapag kulang - hindi mase-save)
  *                         purchase -> bibilhin (walang bawas)
@@ -170,7 +177,37 @@ foreach ($items as $i => $it) {
         $errors[] = "$label: invalid status.";
     }
 
+    // Lumang unit (optional). Walang ipinadala (lumang form) = huwag galawin
+    $hasOld  = isset($it['old_item_id']) && lmr_old_unit_ready($conn);
+    $oldItem = (int) ($it['old_item_id'] ?? 0);
+    $oldDate = trim((string) ($it['old_date_purchased'] ?? ''));
+    // Uri ng request: walang ipinadala = dati pa rin (o wala)
+    $type = (string) ($it['request_type'] ?? '');
+    if (!isset(request_types()[$type])) $type = (string) ($oldById[$rid]['request_type'] ?? '');
+    if ($hasOld && $rid === 0 && $type === '') $errors[] = "$label: choose the request type.";
+    if ($type === 'new') { $oldItem = 0; $oldDate = ''; }
+    if ($hasOld) {
+        $od = DateTime::createFromFormat('Y-m-d', $oldDate);
+        if ($oldDate !== '' && (!$od || $od->format('Y-m-d') !== $oldDate || $oldDate > date('Y-m-d') || $oldDate < '1990-01-01')) {
+            $errors[] = "$label: date purchased is not a valid date.";
+        }
+        if ($oldItem > 0) {
+            $same = $rid > 0 && (int) ($oldById[$rid]['old_item_id'] ?? 0) === $oldItem
+                    && (int) $oldById[$rid]['user_id'] === $userId;      // dati nang napili
+            $st = $conn->prepare('SELECT i.date_purchased, EXISTS (SELECT 1 FROM transaction_tb t WHERE t.item_id = i.item_id AND t.user_id = ?) AS own
+                                  FROM item_tb i WHERE i.item_id = ?');
+            $st->bind_param('ii', $userId, $oldItem);
+            $st->execute();
+            $unit = $st->get_result()->fetch_assoc();
+            if (!$same && (!$unit || !$unit['own'])) {
+                $errors[] = "$label: the old unit is not one of the requestor's assets.";
+            }
+            if (!empty($unit['date_purchased'])) $oldDate = '';          // ang petsa ay nasa asset
+        }
+    }
+
     $clean[] = [
+        'has_old' => $hasOld, 'type' => $type, 'old_item' => $oldItem, 'old_date' => $oldDate,
         'n'    => $n, 'i' => $i, 'label' => $label,
         'rid'  => $rid,
         'item' => $item, 'desc' => $desc, 'qty' => (int) $qty, 'uom' => $uom,
@@ -227,6 +264,38 @@ $failStock = static function () use ($conn, &$stockErrors, &$itemErrors, $clean)
     ], 422);
 };
 
+/*
+ * I-save ang lumang unit ng isang item (sa loob ng transaction).
+ * May napiling asset na WALANG Date Purchased: doon din ilalagay ang petsang
+ * ini-type ng IT. Hindi pinapalitan ang petsang nasa asset na.
+ */
+$assetDates = [];                                  // para sa User Logs at mensahe
+$saveOld = static function (array $c, int $requestId) use ($conn, &$assetDates) {
+    if (!$c['has_old']) return;
+    $st = $conn->prepare("UPDATE request_tb SET request_type = NULLIF(?, ''), old_item_id = NULLIF(?, 0), old_date_purchased = NULLIF(?, '') WHERE request_id = ?");
+    $st->bind_param('sisi', $c['type'], $c['old_item'], $c['old_date'], $requestId);
+    if (!$st->execute()) {
+        throw new RuntimeException($st->error);
+    }
+    if ($c['old_item'] > 0 && $c['old_date'] !== '') {
+        $st = $conn->prepare('UPDATE item_tb SET date_purchased = ? WHERE item_id = ? AND date_purchased IS NULL');
+        $st->bind_param('si', $c['old_date'], $c['old_item']);
+        if (!$st->execute()) {
+            throw new RuntimeException($st->error);
+        }
+        if ($st->affected_rows === 1) {
+            $assetDates[$c['old_item']] = $c['old_date'];
+        }
+    }
+};
+
+/* Dagdag sa log: alin asset ang nalagyan ng Date Purchased */
+$assetDateLog = static function () use (&$assetDates): string {
+    $t = [];
+    foreach ($assetDates as $id => $d) $t[] = "#$id = $d";
+    return $t ? '; Date Purchased saved in Assets: ' . implode(', ', $t) : '';
+};
+
 /* Bagong stock (para sa suggestion sa browser) ng mga item na nagalaw */
 $assetsFor = static fn(array $names) => lmr_asset_stock($conn, $names);
 
@@ -258,6 +327,7 @@ if ($mode === 'create') {
             }
             $newId = (int) $conn->insert_id;
             $newIds[] = $newId;
+            $saveOld($c, $newId);
             if ($wantsStock($c, $c['status'])) {
                 $takeStock($c, $newId);
             }
@@ -272,7 +342,7 @@ if ($mode === 'create') {
         lmr_json(['success' => false, 'message' => 'Could not save the LMR. Nothing was saved — please try again.'], 500);
     }
 
-    log_activity('create', 'it_lmr', "created IT LMR $lmrNo (" . count($newIds) . ' item' . (count($newIds) > 1 ? 's' : '') . ") for $requestor"
+    log_activity('create', 'it_lmr', "created IT LMR $lmrNo (" . count($newIds) . ' item' . (count($newIds) > 1 ? 's' : '') . ") for $requestor" . $assetDateLog()
         . ($stockLog ? '; taken from Assets stock: ' . implode(', ', $stockLog) : ''),
         ['lmr_no' => $lmrNo, 'request_ids' => $newIds, 'stock_taken' => $stockLog], 'success');
 
@@ -354,6 +424,7 @@ try {
             } elseif ($returned) {
                 $stockLog[] = 'returned ' . $returned . ' × ' . $prev['item'];
             }
+            $saveOld($c, $c['rid']);
             $touched[] = $c['rid'];
         } else {
             $statusLabel = $statuses[$c['status']]['label'];
@@ -364,6 +435,7 @@ try {
             }
             $newId = (int) $conn->insert_id;
             $touched[] = $newId;
+            $saveOld($c, $newId);
             $changes[] = 'added ' . $c['item'];
             if ($wantsStock($c, $c['status'])) {
                 $takeStock($c, $newId);
@@ -382,7 +454,7 @@ try {
 
 $added = count($changes);
 log_activity('update', 'it_lmr', "edited IT LMR $lmrNo (" . count($touched) . ' item' . (count($touched) > 1 ? 's' : '')
-    . ($added ? ", $added added" : '') . ')' . ($stockLog ? '; Assets stock: ' . implode(', ', $stockLog) : ''),
+    . ($added ? ", $added added" : '') . ')' . ($stockLog ? '; Assets stock: ' . implode(', ', $stockLog) : '') . $assetDateLog(),
     ['lmr_no' => $lmrNo, 'request_ids' => $touched, 'purchaser_id' => $purchaserId, 'stock' => $stockLog], 'success');
 
 // Lahat ng item ng LMR (nagbago ang Requestor / Ticket / Purchaser ng lahat)

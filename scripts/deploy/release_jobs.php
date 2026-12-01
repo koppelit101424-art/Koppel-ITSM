@@ -388,7 +388,6 @@ function job_preview(array $p): array
 {
     slot_need();
     $n = 3 - slot_active();
-    if (file_exists(slot_flag("drain$n"))) throw new DeployFail("Production $n still has users.");
     $t = bin2hex(random_bytes(16));
     slot_set_flag("preview-$t", true);
     return ['token' => $t, 'slot' => $n];

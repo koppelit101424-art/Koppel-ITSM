@@ -22,6 +22,7 @@
  */
 
 require_once __DIR__ . '/../../../shared/config/purchasing.php';   // purch_staff_sql()
+require_once __DIR__ . '/../../../shared/helpers/lmr_old_unit.php';   // lumang unit (date of purchase)
 
 if (!function_exists('lmr_statuses')) {
 
@@ -83,6 +84,9 @@ if (!function_exists('lmr_statuses')) {
     function lmr_rows(mysqli $conn, array $ids = []): array
     {
         lmr_stock_table($conn);             // kailangan ng JOIN sa ibaba
+        $old  = lmr_old_unit_ready($conn);   // lumang unit + date of purchase
+        $oldS = $old ? ', r.request_type, r.old_item_id, r.old_date_purchased, oi.item_code, oi.name, oi.brand, oi.model, oi.serial_number, oi.date_purchased' : '';
+        $oldJ = $old ? ' LEFT JOIN item_tb oi ON oi.item_id = r.old_item_id' : '';
         $sql = "SELECT r.request_id, r.lmr_no, r.user_id, r.requestor,
                        r.department AS request_department, r.item, r.description,
                        r.quantity, r.UoM, r.date_needed, r.remarks, r.status,
@@ -91,10 +95,10 @@ if (!function_exists('lmr_statuses')) {
                        p.fullname AS purchaser_name,
                        COALESCE(s.taken, 0) AS stock_taken, r.source,
                        COALESCE(iss.qty, 0) AS issued_qty, iss.trns AS issued_trns,
-                       COALESCE(iss.ret, 0) AS returned_qty
+                       COALESCE(iss.ret, 0) AS returned_qty$oldS
                 FROM request_tb r
                 LEFT JOIN ticket_tb t ON t.ticket_id = r.ticket_id
-                LEFT JOIN user_tb p   ON p.user_id = r.purchaser_id AND r.purchaser_id > 0
+                LEFT JOIN user_tb p   ON p.user_id = r.purchaser_id AND r.purchaser_id > 0$oldJ
                 LEFT JOIN (SELECT request_id, SUM(quantity) AS taken FROM request_stock_tb GROUP BY request_id) s
                        ON s.request_id = r.request_id
                 LEFT JOIN (SELECT ri.request_id,
@@ -115,6 +119,16 @@ if (!function_exists('lmr_statuses')) {
 
         $result = $conn->query($sql);
         return $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+    }
+
+    /* Label ng isang asset: "LAP123401 · Laptop Dell 3420 · SN ABC" (walang ulit at walang N/A) */
+    function lmr_unit_label(array $i): string
+    {
+        $clean = static fn($v) => ($v = trim((string) $v)) !== '' && strtoupper($v) !== 'N/A' ? $v : '';
+        $name  = implode(' ', array_unique(array_filter([$clean($i['name'] ?? ''), $clean($i['brand'] ?? ''), $clean($i['model'] ?? '')])));
+        $sn    = $clean($i['serial_number'] ?? '');
+        $label = implode(' · ', array_filter([$clean($i['item_code'] ?? ''), $name, $sn !== '' ? 'SN ' . $sn : '']));
+        return $label !== '' ? $label : 'Deleted asset';
     }
 
     /* Petsa para sa table: "2026-11-20" -> "11-20-2026" (blangko kapag wala) */
@@ -272,6 +286,14 @@ if (!function_exists('lmr_statuses')) {
             'issued_qty'  => (int) ($row['issued_qty'] ?? 0),
             'issued_trns' => array_map('intval', array_filter(explode(',', (string) ($row['issued_trns'] ?? '')))),
             'returned_qty'=> (int) ($row['returned_qty'] ?? 0),
+            // Lumang unit (sira / papalitan): petsa ng asset muna, saka ang ini-type ng IT
+            'request_type' => (string) ($row['request_type'] ?? ''),
+            'request_type_label' => request_type_label($row['request_type'] ?? ''),
+            'old_item_id' => (int) ($row['old_item_id'] ?? 0),
+            'old_unit'    => !empty($row['old_item_id']) ? lmr_unit_label($row) : '',
+            'old_asset_date' => (string) ($row['date_purchased'] ?? ''),
+            'old_date'    => (string) ($row['old_date_purchased'] ?? ''),
+            'old_purchased' => lmr_date(($row['date_purchased'] ?? '') ?: ($row['old_date_purchased'] ?? '')),
         ];
         $src = lmr_source_info($data);
         $data['source_key']   = $src['key'];

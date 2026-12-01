@@ -12,7 +12,9 @@
  *
  *  GAMIT   : POST index.php?ajax=issue_items
  *              action       issued | borrowed
- *              user_id, action_date (YYYY-MM-DD), remarks (sa issuance lang, hindi sa bawat item)
+ *              user_id, action_date (YYYY-MM-DD),
+ *              reason (Issue lang, REQUIRED: defective | replacement | new),
+ *              remarks = additional info (sa issuance lang, hindi sa bawat item)
  *              lmr_status   bagong status ng mga naka-link na IT LMR (Issue)
  *              lines[i][item_id|quantity|lmr_request_id]
  *
@@ -49,6 +51,7 @@ $verb    = $isIssue ? 'issued' : 'borrowed';
 $userId  = (int) ($_POST['user_id'] ?? 0);
 $date    = item_action_post('action_date');
 $remarks = item_action_post('remarks');
+$reason  = $isIssue ? issuance_reason_post() : '';
 $status  = (string) ($_POST['lmr_status'] ?? 'proceed request');
 
 $lines = [];
@@ -66,6 +69,7 @@ foreach ((array) ($_POST['lines'] ?? []) as $l) {
 $uc = hand_out_user_check($conn, $userId, $isIssue);
 $errors = $uc['error'] !== '' ? [$uc['error']] : [];
 if (!item_action_valid_date($date)) $errors[] = ($isIssue ? 'Date Issued' : 'Date') . ' is not a valid date.';
+if ($isIssue && $reason === '') $errors[] = 'Please choose the reason of issuance.';
 if (!$lines) $errors[] = 'Add at least one item.';
 if (count($lines) > ISSUE_MAX_LINES) $errors[] = 'Up to ' . ISSUE_MAX_LINES . ' items per issuance.';
 if ($errors) {
@@ -105,6 +109,7 @@ foreach ($perItem as $iid => $total) {
 $now        = new DateTime('now', new DateTimeZone('Asia/Manila'));
 $actionDate = $date . ' ' . $now->format('H:i:s');
 $ready      = issuance_ready($conn);
+issuance_reason_ready($conn);                        // bago ang transaction (ALTER = kusang commit)
 $issuance   = null;
 $written    = [];
 $lmrDone    = [];
@@ -113,13 +118,13 @@ item_action_db_strict(true);
 try {
     $conn->begin_transaction();
     if ($ready) {
-        $issuance = issuance_create($conn, ['user_id' => $userId, 'action' => $action, 'action_date' => $actionDate, 'remarks' => $remarks]);
+        $issuance = issuance_create($conn, ['user_id' => $userId, 'action' => $action, 'action_date' => $actionDate, 'remarks' => $remarks, 'reason' => $reason]);
     }
     foreach ($checks as $i => $c) {
         try {
             // Remarks: nasa issuance (iisang form) lang; walang header (luma) -> sa item
             $written[$i] = hand_out_line_write($conn, $c, $action, $userId, $issuance ? '' : $remarks, $actionDate,
-                $issuance['id'] ?? null, $lmrDone, $issuance['no'] ?? '');
+                $issuance['id'] ?? null, $lmrDone, $issuance['no'] ?? '', $issuance ? '' : $reason);
         } catch (HandOutError $e) {
             throw new HandOutError('Line ' . ($i + 1) . ': ' . $e->getMessage(), $e->getCode());
         }
@@ -162,7 +167,7 @@ log_activity($isIssue ? 'issue' : 'borrow', 'inventory',
         . ' to ' . itsm_log_label($user['fullname'], $userId)
         . ($changedLmr ? '; IT LMR ' . implode(', ', array_unique($changedLmr)) . ' set to "' . $statusLabel . '"' : ''),
     ['issuance_id' => $issuance['id'] ?? null, 'issuance_no' => $issuance['no'] ?? null, 'user_id' => $userId,
-     'transaction_ids' => array_column($out, 'transaction_id'), 'remarks' => $remarks], 'success');
+     'transaction_ids' => array_column($out, 'transaction_id'), 'reason' => issuance_reason_label($reason), 'remarks' => $remarks], 'success');
 
 item_action_respond([
     'success'  => true,

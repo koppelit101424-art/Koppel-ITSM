@@ -172,6 +172,10 @@ $aiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
               <label class="form-label req" for="addItemDate">Date Received</label>
               <input type="date" id="addItemDate" name="date_received" class="form-control" value="<?= date('Y-m-d') ?>" required>
             </div>
+            <div class="col-md-3">
+              <label class="form-label" for="addItemPurchased">Date Purchased</label>
+              <input type="date" id="addItemPurchased" name="date_purchased" class="form-control" max="<?= date('Y-m-d') ?>">
+            </div>
           </div>
 
           <!-- Group na mapupuntahan (lumalabas kapag may Item Type at Item) -->

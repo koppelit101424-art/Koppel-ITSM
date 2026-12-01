@@ -22,7 +22,7 @@
     let skew = 0;
     const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
     const NAMES = { commit: 'Commit and push', push: 'Push again', sync: 'Get latest from GitHub', merge: 'Merge pull request', db_copy: 'Copy production to staging', release: 'Release', switch: 'Switch production', transfer: 'Finish transfer', rollback: 'Roll back', tag: 'Create version tag', schedule: 'Schedule', unschedule: 'Cancel schedule', scheduled: 'Scheduled release', refresh: 'Refresh', preflight: 'Check the release' };
-    let G = {}, allHist = false, S = {}, W = {}, J = [], dirty = new Set(), alive = true;
+    let envHtml = '', G = {}, allHist = false, S = {}, W = {}, J = [], dirty = new Set(), alive = true;
     if (window.itsmNav && itsmNav.onLeave) itsmNav.onLeave(() => { alive = false; });
 
     /* ---------- AJAX ---------- */
@@ -91,15 +91,17 @@
         $('dpAlerts').innerHTML = al.join('');
 
         /* Environments */
-        const env = (cls, name, badge, ver, meta) => `<article class="dp-env ${cls}"><div class="dp-env-top"><b>${name}</b><span class="dp-badge">${badge}</span></div>${ver}<div class="dp-meta">${meta}</div></article>`;
-        let h = env('', 'Staging', 'Development', `<div class="dp-ver">${esc(g.head_subject || 'No data yet')}</div><div class="dp-sha">${esc((g.head || '').slice(0, 7))}</div>`, `<span><b>${(g.files || []).length}</b> changed files</span><span><b>${(g.ahead || []).length}</b> commits ahead</span>`);
+        const openMenu = (n, note) => `<div class="dropdown dp-open-menu"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-box-arrow-up-right me-1"></i> Open</button><ul class="dropdown-menu shadow"><li><button type="button" class="dropdown-item" data-dp="open" data-n="${n}" data-portal="user">User portal</button></li><li><button type="button" class="dropdown-item" data-dp="open" data-n="${n}" data-portal="admin">Admin portal</button></li></ul><span>${note}</span></div>`;
+        const env = (cls, name, badge, ver, meta, links) => `<article class="dp-env ${cls}"><div class="dp-env-top"><b>${name}</b><span class="dp-badge">${badge}</span></div>${ver}<div class="dp-meta">${meta}</div>${links || ''}</article>`;
+        let h = env('', 'Staging', 'Development', `<div class="dp-ver">${esc(g.head_subject || 'No data yet')}</div><div class="dp-sha">${esc((g.head || '').slice(0, 7))}</div>`, `<span><b>${(g.files || []).length}</b> changed files</span><span><b>${(g.ahead || []).length}</b> commits ahead</span>`, openMenu('s', '/Koppel-ITSM-staging/'));
         [1, 2].forEach(n => {
-            if (!s.setup) { h += env('empty', 'Production ' + n, 'Not set up', '<div class="dp-ver text-muted">' + (n === 1 ? 'The current production' : 'A copy for the next release') + '</div>', ''); return; }
+            if (!s.setup) { h += env('empty', 'Production ' + n, 'Not set up', '<div class="dp-ver text-muted">' + (n === 1 ? 'The current production' : 'A copy for the next release') + '</div>', '', n === 1 ? openMenu('live', '/Koppel-ITSM/') : ''); return; }
             const x = slot(n), B = { live: 'Live', draining: 'Transferring users', ready: 'Ready', standby: 'Standby' };
             h += env(x.state, 'Production ' + n, B[x.state], `<div class="dp-ver">${esc(x.version ? x.version + ' ' : '')}${esc(x.subject || 'Current version (v1)')}</div><div class="dp-sha">${esc((x.head || '').slice(0, 7))}</div>`,
-                `${x.state === 'live' || x.state === 'draining' ? (x.users === null ? '<span>Active users are not reported (v1)</span>' : `<span><b>${x.users}</b> active user${x.users === 1 ? '' : 's'}</span>`) : ''}${x.at ? `<span>${when(x.at)}</span>` : ''}${n === s.target && x.state === 'standby' ? '<span class="dp-target">Next release goes here</span>' : ''}`);
+                `${x.state === 'live' || x.state === 'draining' ? (x.users === null ? '<span>Active users are not reported (v1)</span>' : `<span><b>${x.users}</b> active user${x.users === 1 ? '' : 's'}</span>`) : ''}${x.at ? `<span>${when(x.at)}</span>` : ''}${n === s.target && x.state === 'standby' ? '<span class="dp-target">Next release goes here</span>' : ''}`,
+                n === s.active ? openMenu('live', '/Koppel-ITSM/ (users)') : D.can.release ? openMenu('p', '/Koppel-ITSM/ (only in your browser)') : '');
         });
-        $('dpEnvs').innerHTML = h;
+        if (envHtml !== h) { envHtml = h; $('dpEnvs').innerHTML = h; }          // huwag isara ang bukas na menu kung walang nagbago
 
         /* Daloy */
         const [step, txt, act, lab] = flow();
@@ -298,9 +300,18 @@
                 html: path(['GitHub main', `<span class="dp-sha">${esc(r.sha.slice(0, 7))}</span> ${esc(r.subject)}`], ['Production ' + r.slot, 'standby, no users']) + `<ul class="dp-ck">${li(r.block, 'block', 'bi-x-circle-fill')}${li(r.warn, 'warn', 'bi-exclamation-triangle-fill')}${li(r.ok, 'ok', 'bi-check-circle-fill')}</ul>` + list('New tables', r.db.create) + list('New columns, indexes and wider columns', r.db.changes)
                     + (r.block.length ? '<p class="small mb-0">Fix the items in red, then try again.</p>' : `<p class="small text-muted">Users are not affected by this step. The production database is backed up first.</p>` + `<div class="row g-3 mb-3"><div class="col-md-6"><label class="form-label" for="dpVer">Version tag</label><input class="form-control" id="dpVer" name="version" value="${esc(r.version)}" maxlength="8" autocomplete="off" spellcheck="false"${r.tag ? ' readonly' : ''}><div class="form-text">${r.tag ? 'Set when the pull request was merged.' : 'Main has no tag yet. It is created when this goes live.'}</div></div><div class="col-md-6"><span class="form-label d-block">Tags already used</span><div class="dp-tags">${r.tags.length ? r.tags.slice(-8).reverse().map(t => `<span>${esc(t)}</span>`).join('') : 'None'}</div></div></div>` + (r.content.length ? opt('checkbox', 'copy_content', '1', 'Bring the staging content of these new tables', esc(r.content.join(', ')), true) : '') + (r.warn.length ? opt('checkbox', 'ack', '1', 'I have read the warnings', 'Continue anyway.', false) : '') + sched('release')) });
         },
-        preview: async () => {
+        /* Iisang link (/Koppel-ITSM/): live = karaniwan ; iba = preview, sa browser na ito lang */
+        open: b => {
+            const go = '/ITSM/' + (b.dataset.portal === 'admin' ? 'admin' : 'user') + '/index.php';
+            if (b.dataset.n === 's') { window.open('/Koppel-ITSM-staging' + go, '_blank', 'noopener'); return; }
+            if (b.dataset.n === 'live') { document.cookie = 'ITSM_PREVIEW=; path=/Koppel-ITSM; max-age=0; SameSite=Lax'; window.open('/Koppel-ITSM' + go, '_blank', 'noopener'); return; }
+            if (!ready()) { toast('The worker is off.', 'danger'); return; }
+            H.preview(go);
+        },
+        preview: async go => {
+            go = typeof go === 'string' ? go : '/ITSM/admin/index.php';
             const w = window.open('', '_blank');
-            try { const r = await quiet('preview'); document.cookie = `ITSM_PREVIEW=${r.token}; path=/Koppel-ITSM; max-age=7200; SameSite=Lax`; if (w) w.location = '/Koppel-ITSM/ITSM/admin/index.php?page=login'; toast(`Preview of Production ${r.slot} is on in this browser for 2 hours. It uses the real production data.`, 'info'); }
+            try { const r = await quiet('preview'); document.cookie = `ITSM_PREVIEW=${r.token}; path=/Koppel-ITSM; max-age=7200; SameSite=Lax`; if (w) w.location = '/Koppel-ITSM' + go; toast(`Production ${r.slot} is open in this browser only, for up to 2 hours. It uses the real production data. Open the live production to go back.`, 'info'); }
             catch (e) { if (w) w.close(); toast(e.message, 'danger'); }
         },
         switch: () => { const s = S.slots, v2 = slot(s.active).v2; ask({ title: 'Switch users', action: 'switch', word: 'SWITCH', button: 'Switch', data: { slot: s.target },

@@ -477,12 +477,26 @@ jQuery(function ($) {
     setupForm(editForm, 'index.php?ajax=update_transaction');
     setupForm(returnForm, 'index.php?ajax=return_transaction');
 
+    // Reason of Issuance (radio): nakatago at hindi ipinapadala kapag Borrow
+    function setReason(form, value, action) {
+        const hide = action === 'borrowed';
+        form.querySelector('.issuance-reason').parentElement.classList.toggle('d-none', hide);
+        form.querySelectorAll('input[name="reason"]').forEach(r => {
+            r.disabled = hide;
+            if (value !== undefined) r.checked = r.value === (value || '');
+        });
+    }
+    [editForm, document.getElementById('trnEditIssForm')].forEach(f => {
+        f?.elements['action'].addEventListener('change', e => setReason(f, undefined, e.target.value));
+    });
+
     function openEdit(tr) {
         if (!editForm || !tr) return;
         const d = tr.dataset;
         editForm.elements['transaction_id'].value = d.transaction;
         editForm.elements['action'].value         = ['issued', 'borrowed', 'returned'].includes(d.status) ? d.status : 'issued';
         editForm.elements['quantity'].value       = d.qty || 1;
+        setReason(editForm, d.reason, editForm.elements['action'].value);
         editForm.elements['remarks'].value        = d.remarks || '';
         editForm.querySelector('[data-info]').innerHTML = infoHtml(d);
         bootstrap.Modal.getOrCreateInstance(editForm.closest('.modal')).show();
@@ -608,10 +622,10 @@ jQuery(function ($) {
     }
 
     // =========================================================================
-    //  4d. EDIT ISSUANCE (buong issuance: Issue/Borrow, petsa, remarks, qty)
+    //  4d. EDIT ISSUANCE (buong issuance: Issue/Borrow, petsa, reason, remarks, qty)
     // -------------------------------------------------------------------------
     //  DATA   : POST ?ajax=update_issuance  issuance_id, action, action_date,
-    //           remarks, lines[i][transaction_id|quantity] (hawak pa lang)
+    //           reason, remarks, lines[i][transaction_id|quantity] (hawak pa lang)
     //  OUTPUT : toast + refresh ng listahan
     // =========================================================================
     const eiForm = document.getElementById('trnEditIssForm');
@@ -623,6 +637,7 @@ jQuery(function ($) {
         eiForm.elements['issuance_id'].value = iss;
         eiForm.elements['action'].value      = d0.issuance_action === 'borrowed' ? 'borrowed' : 'issued';
         eiForm.elements['action_date'].value = d0.issuance_date || '';
+        setReason(eiForm, d0.issuance_reason, eiForm.elements['action'].value);
         eiForm.elements['remarks'].value     = d0.issuance_remarks || '';
         eiForm.querySelector('[data-info]').innerHTML =
             `<div class="fw-semibold">${esc(d0.issuance_no || '')} <span class="text-muted fw-normal">· ${all.length} item${all.length > 1 ? 's' : ''}</span></div>`

@@ -26,6 +26,8 @@
  * ============================================================================
  */
 
+require_once __DIR__ . '/issuance_helpers.php';      // reason ng issuance
+
 if (!function_exists('trans_base_sql')) {
 
     function trans_base_sql(): string
@@ -102,6 +104,9 @@ if (!function_exists('trans_base_sql')) {
             'remarks-view'   => trans_remarks_view($row),
             // Header ng issuance (Edit Issuance pop-up)
             'issuance_remarks' => $row['issuance_remarks'] ?? '',
+            'reason'           => $row['reason'] ?? '',                // Edit Transaction (radio)
+            'issuance_reason'  => $row['issuance_reason'] ?? '',       // Edit Issuance (radio)
+            'reason-view'      => issuance_reason_label(trans_reason($row)),
             'issuance_action'  => $row['issuance_action'] ?? '',
             'issuance_date'    => $row['issuance_date'] ?? '',
         ];
@@ -164,7 +169,14 @@ if (!function_exists('trans_base_sql')) {
         return $html . "</tr>\n";
     }
 
+    /* Reason ng isang item: ang sarili nito, o ang sa issuance */
+    function trans_reason(array $row): string
+    {
+        return (string) (($row['reason'] ?? '') ?: ($row['issuance_reason'] ?? ''));
+    }
+
     /*
+     * (May reason? Nauuna ito, saka ang remarks.)
      * Remarks na ipinapakita ng isang item: ang sarili nito; kung wala at kasama
      * sa isang issuance, ang iisang remarks ng issuance (at ng pagbalik, kapag
      * naibalik na).
@@ -172,8 +184,8 @@ if (!function_exists('trans_base_sql')) {
     function trans_remarks_view(array $row): string
     {
         $own = trim((string) ($row['remarks'] ?? ''));
-        if ($own !== '' || empty($row['issuance_no'])) return $own;
-        $iss = trim((string) ($row['issuance_remarks'] ?? ''));
+        if ($own !== '' || empty($row['issuance_no'])) return issuance_reason_text(trans_reason($row), $own);
+        $iss = issuance_reason_text(trans_reason($row), $row['issuance_remarks'] ?? '');
         $ret = ($row['action'] ?? '') === 'returned' ? trim((string) ($row['issuance_return_remarks'] ?? '')) : '';
         return trim($iss . ($iss !== '' && $ret !== '' ? "\n" : '') . ($ret !== '' ? 'Return: ' . $ret : ''));
     }
@@ -230,7 +242,7 @@ if (!function_exists('trans_base_sql')) {
         $dash = '<span class="inv-muted">—</span>';
         $iid = (int) $hdr['issuance_id'];
         $no  = (string) $hdr['issuance_no'];
-        $qty = 0; $maxId = 0; $count = []; $names = []; $search = [$no, $hdr['remarks'] ?? ''];
+        $qty = 0; $maxId = 0; $count = []; $names = []; $search = [$no, issuance_reason_text($hdr['reason'] ?? '', $hdr['remarks'] ?? '')];
         $codes = []; $brands = []; $models = []; $serials = [];
         foreach ($rows as $r) {
             $qty += (int) $r['quantity'];
@@ -247,7 +259,7 @@ if (!function_exists('trans_base_sql')) {
         }
         $short = static fn(array $l, int $max = 2) => $l ? implode(', ', array_slice(array_values($l), 0, $max)) . (count($l) > $max ? ' +' . (count($l) - $max) : '') : '';
         $n     = count($rows);
-        $hRem  = trim((string) ($hdr['remarks'] ?? ''));
+        $hRem  = issuance_reason_text($hdr['reason'] ?? '', $hdr['remarks'] ?? '');
         $rRem  = trim((string) ($hdr['return_remarks'] ?? ''));
         $search[] = $rRem;
         $ts    = strtotime((string) $hdr['action_date']);
@@ -272,7 +284,7 @@ if (!function_exists('trans_base_sql')) {
              . $td('inv-item trn-grp-item',
                    '<button type="button" class="inv-grp-toggle" aria-expanded="false" aria-label="Show the ' . $n . ' items of ' . $e($no) . '"><i class="bi bi-chevron-right"></i></button>'
                  . '<span class="inv-grp-badge">' . $n . '</span> <span class="trn-grp-names">' . $e($short($names, 3)) . '</span>' . $print
-                 . ($hRem !== '' ? '<div class="trn-sub trn-grp-remarks" title="' . $e($hRem) . '"><i class="bi bi-chat-left-text me-1"></i>' . $e($hRem) . '</div>' : ''))
+                 . ($hRem !== '' ? '<div class="trn-sub trn-grp-remarks" title="' . $e($hRem) . '"><i class="bi bi-chat-left-text me-1"></i>' . $e(str_replace("\n", ' · ', $hRem)) . '</div>' : ''))
              . $td('inv-ccol', '<span class="inv-v inv-v-code inv-code">' . ($e($short($codes, 1)) ?: $dash) . '</span>'
                  . '<span class="inv-v inv-v-brand">' . ($e($short($brands)) ?: $dash) . '</span>'
                  . '<span class="inv-v inv-v-model">' . ($e($short($models)) ?: $dash) . '</span>'

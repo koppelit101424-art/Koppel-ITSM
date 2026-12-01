@@ -7,7 +7,7 @@
  *              [Issue | Borrow]  Issue To: ____  Date: ____  IT LMR status: ____
  *              Scan / search:  [ code, serial, item, brand... ]  (Enter = idagdag)
  *              #  Item (code · brand model · serial)   Stock  Qty  IT LMR    ✕
- *              Remarks
+ *              Reason of Issuance (Issue lang)  Remarks (additional info)
  *            Issue: bawat linya ay naka-link sa IT LMR ng user (kusang
  *            napipili ang tugma); Borrow: kahit sinong aktibong user, walang LMR.
  *            Lahat o wala ang pag-save (crud/issue_items.php).
@@ -146,8 +146,9 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
             <div class="ii-empty" id="iiEmpty">No items yet. Scan or search above to add items.</div>
           </div>
 
-          <label class="form-label" for="iiRemarks">Remarks</label>
-          <textarea id="iiRemarks" name="remarks" class="form-control" rows="2" placeholder="One remark for the whole issuance (shown on the slip)"></textarea>
+          <div class="ii-issue-only mb-3"><?= issuance_reason_fields('iiReason', true) ?></div>
+          <label class="form-label" for="iiRemarks">Remarks <span class="text-muted small">(additional info)</span></label>
+          <textarea id="iiRemarks" name="remarks" class="form-control" rows="2" placeholder="Optional. One remark for the whole issuance (shown on the slip)"></textarea>
         </div>
 
         <div class="modal-footer px-4">
@@ -352,8 +353,9 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
         $('iiCount').textContent = n ? plural(n, 'item') + ' · ' + plural(units, 'unit') : '';
         const word = issue ? 'Issue' : 'Borrow';
         $('iiSaveLabel').textContent = n ? `${word} ${plural(n, 'item')}` : word;
-        $('iiSave').disabled = !n || bad > 0 || !$('iiUserId').value;
-        $('iiFooterNote').textContent = !$('iiUserId').value && n ? 'Choose who receives the items.' : (bad ? 'Check the highlighted items.' : '');
+        const noReason = issue && !form.querySelector('input[name="reason"]:checked');
+        $('iiSave').disabled = !n || bad > 0 || !$('iiUserId').value || noReason;
+        $('iiFooterNote').textContent = !$('iiUserId').value && n ? 'Choose who receives the items.' : (bad ? 'Check the highlighted items.' : (n && noReason ? 'Choose the reason of issuance.' : ''));
     }
     tbody.addEventListener('input', refresh);
     tbody.addEventListener('change', refresh);
@@ -375,10 +377,13 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
             ? 'Each item is linked to one of the user\'s pending IT LMR.'
             : 'Any active user; no IT LMR needed. Items are expected back.';
         modalEl.querySelectorAll('.ii-issue-only').forEach(x => x.classList.toggle('d-none', !issue));
+        // Reason: Issue lang (naka-disable = hindi ipinapadala at hindi required)
+        form.querySelectorAll('input[name="reason"]').forEach(r => { r.disabled = !issue; });
         setUsers();
         if (!$('iiUserId').value) { LMR = []; RES = {}; rows().forEach(tr => fillLmr(tr, false)); }
         refresh();
     }
+    form.querySelectorAll('input[name="reason"]').forEach(r => r.addEventListener('change', refresh));
     form.querySelectorAll('input[name="action"]').forEach(r => r.addEventListener('change', () => setMode(r.value === 'borrowed' ? 'borrow' : 'issue')));
 
     /*

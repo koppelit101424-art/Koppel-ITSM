@@ -6,14 +6,15 @@
  *  ANO ITO : Ang pag-edit ng issuance ay sa issuance mismo (iisang form):
  *              - Issue / Borrow      -> header + lahat ng item na hawak pa ng user
  *              - Date Issued         -> header + lahat ng item (oras ay hindi binabago)
- *              - Remarks             -> iisang remarks ng issuance
+ *              - Reason (Issue lang) -> iisang reason ng issuance
+ *              - Remarks             -> iisang remarks (additional info) ng issuance
  *              - Qty ng bawat item na hawak pa -> gumagalaw ang stock gaya ng
  *                dating Edit (dagdag = bawas sa stock; bawas = balik sa stock)
  *            Ang naibalik na ay hindi na binabago dito. Lahat o wala.
  *
  *  GAMIT   : POST index.php?ajax=update_issuance   (admin lang)
  *              issuance_id, action (issued|borrowed), action_date (YYYY-MM-DD),
- *              remarks, lines[i][transaction_id|quantity]
+ *              reason, remarks, lines[i][transaction_id|quantity]
  *
  *  DATA    : issuance_tb, transaction_tb, item_tb.quantity
  *  OUTPUT  : JSON { success, message, issuance_id }
@@ -42,6 +43,11 @@ if (!$hdr) {
 $action  = (string) ($_POST['action'] ?? '');
 $date    = trim((string) ($_POST['action_date'] ?? ''));
 $remarks = trim((string) ($_POST['remarks'] ?? ''));
+
+// Reason: walang ipinadala = dati pa rin; Borrow = walang reason
+$reasonOk = issuance_reason_ready($conn);              // bago ang transaction (ALTER = kusang commit)
+$reason   = issuance_reason_post() ?: (string) ($hdr['reason'] ?? '');
+if ($action === 'borrowed') $reason = '';
 
 $errors = [];
 if (!in_array($action, ['issued', 'borrowed'], true)) $errors[] = 'Please choose Issue or Borrow.';
@@ -86,6 +92,12 @@ try {
     $s->bind_param('sssi', $action, $when, $remarks, $id);
     $s->execute();
     $s->close();
+    if ($reasonOk) {
+        $s = $conn->prepare("UPDATE issuance_tb SET reason = NULLIF(?, '') WHERE issuance_id = ?");
+        $s->bind_param('si', $reason, $id);
+        $s->execute();
+        $s->close();
+    }
 
     // Petsa ng LAHAT ng item (date_returned ay hindi gagalaw: ON UPDATE)
     $s = $conn->prepare("UPDATE transaction_tb SET action_date = CONCAT(?, ' ', TIME(action_date)), date_returned = date_returned WHERE issuance_id = ?");
@@ -140,6 +152,7 @@ item_action_db_strict(false);
 $changes = [];
 if ($hdr['action'] !== $action) $changes['action'] = ['from' => $hdr['action'], 'to' => $action];
 if (substr((string) $hdr['action_date'], 0, 10) !== $date) $changes['date'] = ['from' => substr((string) $hdr['action_date'], 0, 10), 'to' => $date];
+if ((string) ($hdr['reason'] ?? '') !== $reason) $changes['reason'] = ['from' => issuance_reason_label($hdr['reason'] ?? ''), 'to' => issuance_reason_label($reason)];
 if ((string) $hdr['remarks'] !== $remarks) $changes['remarks'] = ['from' => $hdr['remarks'], 'to' => $remarks];
 foreach ($newQty as $tid => $qty) {
     if ((int) $rows[$tid]['quantity'] !== $qty) $changes['qty #' . $tid] = ['from' => (int) $rows[$tid]['quantity'], 'to' => $qty];

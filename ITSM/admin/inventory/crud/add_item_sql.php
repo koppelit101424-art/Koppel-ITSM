@@ -28,6 +28,7 @@ $type_result = $conn->query("SELECT type_id, type_name FROM item_type ORDER BY t
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     require_once __DIR__ . '/../includes/item_groups.php';
     require_once __DIR__ . '/../includes/item_insert.php';
+    item_purchased_ready($conn);
 
     $name   = trim((string) ($_POST['name'] ?? ''));
     $typeId = (int) ($_POST['type_id'] ?? 0);
@@ -52,6 +53,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         'description'   => $_POST['description'] ?? '',
         'quantity'      => (int) ($_POST['quantity'] ?? 1),
         'date_received' => $_POST['date_received'] ?? date('Y-m-d'),
+        'date_purchased'=> item_purchased_valid($_POST['date_purchased'] ?? '') ? trim((string) ($_POST['date_purchased'] ?? '')) : '',
         'type_id'       => $typeId,
         'group_id'      => $groupId,
         'specs'         => $specs,

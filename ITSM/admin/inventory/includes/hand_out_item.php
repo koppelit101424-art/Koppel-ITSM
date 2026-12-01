@@ -18,7 +18,8 @@
  *            hand_out_item($conn, 'borrowed');   // crud/borrow_item.php
  *            hand_out_item($conn, 'issued');     // crud/issue_item.php
  *
- *  DATA    : $_POST: item_id, user_id, quantity, remarks,
+ *  DATA    : $_POST: item_id, user_id, quantity, remarks (additional info),
+ *                    reason (Issue lang, REQUIRED; issuance_reason.php),
  *                    action_date (YYYY-MM-DD; Issue lang, optional sa Borrow),
  *                    lmr_request_id (Issue lang, REQUIRED): IT LMR item na
  *                    pinagbibigyan. Naka-link ang issuance sa LMR
@@ -156,7 +157,7 @@ if (!function_exists('hand_out_item')) {
      * ------------------------------------------------------------------------
      */
     function hand_out_line_write(mysqli $conn, array $chk, string $action, int $userId, string $remarks,
-                                 string $actionDate, ?int $issuanceId, array &$lmrDone, string $refNo = ''): array
+                                 string $actionDate, ?int $issuanceId, array &$lmrDone, string $refNo = '', string $reason = ''): array
     {
         $item     = $chk['item'];
         $itemId   = (int) $item['item_id'];
@@ -197,6 +198,12 @@ if (!function_exists('hand_out_item')) {
         $stmt->execute();
         $transactionId = (int) $stmt->insert_id;
         $stmt->close();
+        if ($reason !== '' && issuance_reason_ready($conn)) {        // walang issuance header: nasa record mismo
+            $stmt = $conn->prepare('UPDATE transaction_tb SET reason = ?, date_returned = date_returned WHERE transaction_id = ?');
+            $stmt->bind_param('si', $reason, $transactionId);
+            $stmt->execute();
+            $stmt->close();
+        }
 
         $changed = false;
         if ($lmr) {
@@ -245,6 +252,8 @@ if (!function_exists('hand_out_item')) {
         $qtyRaw  = item_action_post('quantity');
         $remarks = item_action_post('remarks');
         $date    = item_action_post('action_date');
+        $reason  = $isIssue ? issuance_reason_post() : '';
+        issuance_reason_ready($conn);                 // bago ang transaction (ALTER = kusang commit)
 
         if (!$itemId || !item_action_find($conn, $itemId)) {
             item_action_respond(['success' => false, 'message' => 'Item not found. It may have been deleted.'], 404);
@@ -255,6 +264,9 @@ if (!function_exists('hand_out_item')) {
         $errors = $uc['error'] !== '' ? [$uc['error']] : [];
         if (!preg_match('/^[1-9]\d*$/', $qtyRaw)) {
             $errors[] = 'Quantity must be at least 1.';
+        }
+        if ($isIssue && $reason === '') {
+            $errors[] = 'Please choose the reason of issuance.';
         }
         if ($isIssue && !item_action_valid_date($date)) {
             $errors[] = 'Date Issued is not a valid date.';
@@ -291,7 +303,7 @@ if (!function_exists('hand_out_item')) {
         $lmrDone = [];
         try {
             $conn->begin_transaction();
-            $w = hand_out_line_write($conn, $chk, $action, $userId, $remarks, $actionDate, null, $lmrDone);
+            $w = hand_out_line_write($conn, $chk, $action, $userId, $remarks, $actionDate, null, $lmrDone, '', $reason);
             $conn->commit();
         } catch (HandOutError $e) {
             $conn->rollback();
@@ -324,6 +336,7 @@ if (!function_exists('hand_out_item')) {
                 'quantity'       => $quantity,
                 'stock_left'     => $left,
                 'transaction_id' => $transactionId,
+                'reason'         => issuance_reason_label($reason),
                 'remarks'        => $remarks,
                 'lmr_request_id' => $lmr ? $lmrId : null,
                 'lmr_released'   => $released ?? [],

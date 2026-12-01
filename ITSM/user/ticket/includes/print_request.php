@@ -14,6 +14,7 @@ $fullname = $_SESSION['fullname'];
 // IT reco box (huling column): IT users lang
 require_once __DIR__ . '/../../../shared/helpers/it_user.php';
 $itBox = itsm_is_it_user($conn, (int) ($_SESSION['user_id'] ?? 0));
+require_once __DIR__ . '/../../../shared/helpers/lmr_old_unit.php';   // laman ng IT box: date of purchase + For purchase / For issuance
 // ✅ Get LMR No from URL (not request_id)
 $lmr_no = trim($_GET['lmr_no'] ?? '');
 
@@ -45,6 +46,8 @@ while ($row = $result->fetch_assoc()) {
     }
     $items[] = $row;
 }
+
+$itBoxText = $itBox ? lmr_print_box($conn, $lmr_no) : [];
 
 if (empty($items)) {
     die('No items found for LMR No: ' . htmlspecialchars($lmr_no));
@@ -202,6 +205,7 @@ $recStmt->close();
         <!-- <td style="white-space: pre-wrap;"></td> -->
         <td style="white-space: pre-wrap;"><?= htmlspecialchars($item['date_needed']) ?></td>
         <td style="white-space: pre-wrap; text-align: left; padding-left: 5px;"><?= htmlspecialchars($item['remarks']) ?></td>
+    <?php if ($itBox): ?><td style="border: none; white-space: pre-wrap; text-align: left; padding-left: 5px;"><?= htmlspecialchars($itBoxText[(int) $item['request_id']] ?? '') ?></td><?php endif; ?>
 
         </tr>
         <?php endforeach; ?>
