@@ -70,7 +70,7 @@ if ($act[1]) {
 // Isang gawain lang sa isang oras (maliban sa basa lang)
 if (!in_array($a, array_merge(DPW_QUIET, ['unschedule']), true)) foreach (dpw_jobs(3) as $j) if ($j['status'] === 'running') $fail('Another job is still running. Wait for it to finish.', 409);
 $params = [];
-foreach (['file', 'type', 'scope', 'subject', 'body', 'pr_title', 'pr_summary', 'pr_test', 'pr_db', 'pr_risk', 'ck_tested', 'ck_additive', 'ck_changelog', 'number', 'sha', 'keep_content', 'hide_email', 'keep_creds', 'ack', 'copy_content', 'mode', 'slot', 'kind', 'run_at', 'after', 'client_id', 'version', 'notes'] as $k)
+foreach (['file', 'type', 'scope', 'subject', 'body', 'pr_title', 'pr_summary', 'pr_test', 'pr_db', 'pr_risk', 'ck_tested', 'ck_additive', 'ck_changelog', 'number', 'sha', 'keep_content', 'hide_email', 'keep_creds', 'ack', 'copy_content', 'mode', 'slot', 'kind', 'run_at', 'made_at', 'after', 'client_id', 'version', 'notes'] as $k)
     if (isset($_POST[$k]) && is_string($_POST[$k])) $params[$k] = mb_substr($_POST[$k], 0, 5000);
 if (isset($_POST['files'])) $params['files'] = array_values(array_filter((array) json_decode((string) $_POST['files'], true), 'is_string'));
 $id = dpw_queue($a, $params, $me, $name);

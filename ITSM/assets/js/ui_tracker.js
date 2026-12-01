@@ -32,7 +32,7 @@
     const SECRET = /pass|pwd|token|secret|otp|csrf|api_?key|hash|salt/i;
     const queue = [];
     const params = new URLSearchParams(location.search);
-    const pageKey = params.get('page') || '';
+    const pageKey = itsmPageOf();
 
     const clean = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n || 200);
     /* "inventory/credentials" -> "Inventory › Credentials" */

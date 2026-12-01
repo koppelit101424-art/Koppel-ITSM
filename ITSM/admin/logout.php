@@ -10,13 +10,11 @@ if (!isset($conn)) { include __DIR__ . '/../includes/db.php'; }
 require_once __DIR__ . '/../shared/helpers/permissions.php';
 perm_view_as_set($conn, null);
 
-// Clear all session variables
+// Isang login = isang log out: burahin ang session ng dalawang portal
 $_SESSION = [];
-
-// Destroy session
 session_destroy();
+itsm_session_kill('admin');
+itsm_session_kill('user');
 
-// Redirect to login page
-header("Location: index.php?page=login");
+header('Location: ' . itsm_url('login') . '?msg=signed_out');
 exit;
-?>

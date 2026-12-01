@@ -40,42 +40,8 @@ $initials = strtoupper(
 <!-- NOTIFICATION BELL (shared/notifications/bell.php) -->
 <?php include __DIR__ . '/../shared/notifications/bell.php'; ?>
 
-<!-- USER DROPDOWN -->
-<div class="dropdown">
-
-<button class="btn user-dropdown d-flex align-items-center gap-2" data-bs-toggle="dropdown">
-
-<div class="avatar-circle">
-<?= htmlspecialchars($initials, ENT_QUOTES, 'UTF-8') ?>
-</div>
-
-<span class="user-name">
-<?= htmlspecialchars($fullname, ENT_QUOTES, 'UTF-8') ?>
-</span>
-
-<!-- <i class="bi bi-chevron-down small user-arrow"></i> -->
-
-</button>
-
-<!-- <ul class="dropdown-menu dropdown-menu-end shadow">
-
-<li>
-<a class="dropdown-item" href="?page=profile">
-<i class="bi bi-person me-2"></i> Profile
-</a>
-</li>
-
-<li><hr class="dropdown-divider"></li>
-
-<li>
-<a class="dropdown-item text-danger" href="logout.php">
-<i class="bi bi-box-arrow-right me-2"></i> Logout
-</a>
-</li>
-
-</ul> -->
-
-</div>
+<!-- USER MENU: pangalan -> Log out (shared/user_menu.php) -->
+<?php include __DIR__ . '/../shared/user_menu.php'; ?>
 
 
 

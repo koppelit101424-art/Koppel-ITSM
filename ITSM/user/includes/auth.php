@@ -31,21 +31,8 @@ require_once __DIR__ . '/../../shared/helpers/logger.php';
 // Production 1 / 2 (shared/deploy/slot.php): hiwalay ang session ng bawat isa,
 // kaya kailangang mag-login ulit para makapasok sa bagong release.
 require_once __DIR__ . '/../../shared/deploy/slot.php';
-if (session_status() === PHP_SESSION_NONE) {
-    ini_set('session.gc_maxlifetime', 28800); // 8 hours, dapat mas mahaba sa $timeout
-    $env = (strpos(__DIR__, 'staging') !== false) ? 'STG' : 'PRD';
-    if ($env === 'STG') {
-        session_save_path('/var/lib/php/session/staging');
-    }
-    session_name("ITSM_{$env}" . itsm_slot_suffix() . "_USER");         // cookie name: ITSM_STG_USER
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path'     => '/',
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_start();
-}
+require_once __DIR__ . '/../../shared/helpers/portal.php';
+itsm_session_start('user');
 
 /*
  * VIEW AS USER (tunay na POV, read-only): ?imp=<token> mula sa Permissions page,
@@ -54,43 +41,22 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../../shared/helpers/impersonate.php';
 itsm_imp_boot();
 
-$timeout = 3600; // 15 minutes
-
 itsm_slot_boot();
 
-$currentPage = $_GET['page'] ?? '';
-
-/* ALLOW LOGIN PAGE */
-if ($currentPage == 'login') {
-    return;
+/* HINDI NAKA-LOGIN (bookmark, link sa email, lumang URL) -> iisang login page */
+if (empty($_SESSION['user_id'])) {
+    itsm_to_login();
 }
 
-/* USER NOT LOGGED IN */
-if (!isset($_SESSION['user_id'])) {
-    header("Location: index.php?page=login");
-    exit;
-}
-
-/* CHECK INACTIVITY */
-if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY']) > $timeout) {
+/* MATAGAL NA WALANG GINAGAWA (itsm_portal_timeout) */
+if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY']) > itsm_portal_timeout('user')) {
 
     log_activity('session_timeout', 'auth', 'was logged out of the User portal for inactivity', [], 'warning');
 
     session_unset();
     session_destroy();
-
-    header("Location: index.php?page=login&msg=timeout");
-    exit;
+    itsm_to_login('timeout');
 }
 
 /* UPDATE ACTIVITY */
 $_SESSION['LAST_ACTIVITY'] = time();
-
-/* ROLE CHECK */
-// if ($_SESSION['user_type'] !== 'user') {
-
-//     session_unset();
-//     session_destroy();
-//     header("Location: index.php?page=login");
-//     exit;
-// }

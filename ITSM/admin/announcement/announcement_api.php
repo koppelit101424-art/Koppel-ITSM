@@ -11,7 +11,8 @@
  *              POST save   (multipart)         -> id (0 = bago), title, body (HTML ng editor), note,
  *                                                 category, pinned, files[], remove[] (attachment id),
  *                                                 poll_on, poll_question, poll_answers[], poll_emojis[],
- *                                                 poll_hours, poll_multi, poll_remove
+ *                                                 poll_hours, poll_multi, poll_remove,
+ *                                                 send_email (bago lang: email sa lahat)
  *              POST pin    { id, pinned }
  *              POST delete { id }
  *  DATA    : announcement_tb, announcement_attachments (shared/helpers/announcements.php)
@@ -224,6 +225,28 @@ if ($action === 'save') {
     if (empty($in['id'])) {
         require_once __DIR__ . '/../../shared/helpers/notifications.php';
         notif_announcement_new($conn, $id, $title, (int) $uid);
+    }
+    // BAGONG announcement + naka-check ang "Email everyone": ipadala PAGKATAPOS sumagot (hindi naghihintay ang nag-post)
+    if (empty($in['id']) && !empty($in['send_email'])) {
+        require_once __DIR__ . '/../../shared/helpers/announcement_email.php';
+        $to = ann_email_to($conn, $uid);
+        $n  = ann_email_count($to);
+        $msg = $n ? 'Announcement posted. Sending email to ' . $n . ($n === 1 ? ' person.' : ' people.') : 'Announcement posted. No email was sent: no one has a valid email.';
+        ignore_user_abort(true);
+        set_time_limit(0);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(['success' => true, 'message' => $msg, 'id' => $id, 'html' => $feed()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        session_write_close();
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        if ($n) {
+            [$sent, $failed] = ann_email_send($to, ['id' => $id, 'title' => $title, 'body' => $body, 'note' => $note,
+                'category' => an_categories()[$category][0], 'by' => an_utf((string) ($_SESSION['fullname'] ?? 'IT')),
+                'poll' => $poll['q'] ?? '', 'files' => count($uploads)]);
+            log_activity('email', 'announcement', 'emailed the announcement "' . $title . '" to ' . $sent . ' people' . ($failed ? "; $failed were not sent" : ''),
+                ['announcement_id' => $id, 'sent' => $sent, 'failed' => $failed], $failed ? 'warning' : 'success');
+        }
+        exit;
     }
     an_json(['success' => true, 'message' => !empty($in['id']) ? 'Announcement updated.' : 'Announcement posted.', 'id' => $id, 'html' => $feed()]);
 }

@@ -21,8 +21,8 @@
     const left = s => { const m = Math.max(0, Math.round(s / 60)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return [d ? d + 'd' : '', h ? h + 'h' : '', !d ? m % 60 + 'm' : ''].filter(Boolean).join(' '); };
     let skew = 0;
     const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-    const NAMES = { commit: 'Commit and push', push: 'Push again', sync: 'Get latest from GitHub', merge: 'Merge pull request', db_copy: 'Copy production to staging', release: 'Release', switch: 'Switch production', transfer: 'Finish transfer', rollback: 'Roll back', tag: 'Create version tag', schedule: 'Schedule', unschedule: 'Cancel schedule', scheduled: 'Scheduled release', refresh: 'Refresh', preflight: 'Check the release' };
-    let envHtml = '', G = {}, allHist = false, S = {}, W = {}, J = [], dirty = new Set(), alive = true;
+    const NAMES = { commit: 'Commit and push', push: 'Push again', sync: 'Get latest from GitHub', merge: 'Merge pull request', db_copy: 'Copy production to staging', release: 'Release', switch: 'Switch production', transfer: 'Finish transfer', rollback: 'Roll back', tag: 'Create version tag', schedule: 'Schedule', unschedule: 'Cancel schedule', reschedule: 'Change schedule', schedule_now: 'Go live now', scheduled: 'Scheduled release', refresh: 'Refresh', preflight: 'Check the release' };
+    let envHtml = '', relHtml = '', G = {}, allHist = false, S = {}, W = {}, J = [], dirty = new Set(), alive = true;
     if (window.itsmNav && itsmNav.onLeave) itsmNav.onLeave(() => { alive = false; });
 
     /* ---------- AJAX ---------- */
@@ -53,18 +53,10 @@
     }
     const slot = n => (S.slots && S.slots.slots || {})[n] || {}, ready = () => W.setup && W.on, running = () => J.some(j => j.status === 'running');
     const gitOk = () => S.git && !S.git.error && S.git.files;
-    function blockRelease() {
-        const s = S.slots || {};
-        if (!D.can.release) return "You don't have permission to release.";
-        if (!s.setup) return 'Set up Production 1 and 2 first.';
-        if (running()) return 'Another job is running.';
-        if (S.schedule) return 'A release is scheduled. Cancel it first to make changes.';
-        if (slot(s.target).state === 'draining') return `Production ${s.target} still has users. Finish the transfer first.`;
-        return '';
-    }
-    const schedLabel = s => ({ release: `Release to Production ${s.slot}`, release_switch: `Release to Production ${s.slot}, then move ${s.mode === 'gradual' ? 'users gradually' : 'everyone'}`, switch: `Switch to Production ${s.slot} and move ${s.mode === 'gradual' ? 'users gradually' : 'everyone'}` }[s.kind]);
+    const schedLabel = s => ({ release: `Release to Production ${s.slot} only`, release_switch: `Release to Production ${s.slot}, then make it live (${s.mode === 'gradual' ? 'users move gradually' : 'everyone moves'})`, switch: `Switch to Production ${s.slot} and move ${s.mode === 'gradual' ? 'users gradually' : 'everyone'}` }[s.kind]);
     function flow() {                                                    // [kasalukuyang hakbang 0-5, text, button]
         const g = S.git || {}, s = S.slots || {}, pr = S.pr && S.pr.number ? S.pr : null, t = slot(s.target), base = g.base || {};
+        if (S.schedule) return [S.schedule.kind === 'switch' ? 3 : 2, schedLabel(S.schedule) + ' on ' + whenY(S.schedule.run_at) + '.', 'sched_edit', 'Change schedule'];
         if (s.setup && t.state === 'draining') return [4, t.users === null ? 'Users are moving to the new version.' : plural(t.users, 'user') + ` still on Production ${s.target}.`, 'transfer', 'Finish transfer'];
         if (s.setup && t.state === 'ready') return [3, `Production ${s.target} is ready.`, 'switch', 'Switch users'];
         if (pr) return [1, `Pull request #${pr.number} is open.`, 'merge', 'Review and merge'];
@@ -74,6 +66,43 @@
         return [5, 'Everything is up to date.', '', ''];
     }
     function btn(act, label, cls, why, icon) { return `<button type="button" class="btn btn-sm ${cls || 'btn-outline-secondary'}" data-dp="${act}"${why ? ` disabled title="${esc(why)}"` : ''}>${icon ? `<i class="bi ${icon} me-1"></i> ` : ''}${label}</button>`; }
+    /* Button ng Release ayon sa hakbang: isang susunod na pipindutin, isang kapalit (schedule), at ang iba ay nasa "Other actions".
+       Ang hindi puwede sa hakbang na ito ay hindi ipinapakita. next = susunod na hakbang ng buong page (flow) */
+    function relActs(next) {
+        const s = S.slots || {}, g = S.git || {}, base = g.base || {}, n = s.target, t = slot(n), a = slot(s.active);
+        const why = !ready() ? 'The worker is off.' : !D.can.release ? "You don't have permission to release." : running() ? 'Another job is running.' : '';
+        let txt = '', main = null, alt = null, more = [];                  // main / alt: [gawain, label, icon] ; more: + [paliwanag, delikado]
+        const back = s.rollback === n, v = esc(t.version || 'the new version');
+        const mBack = ['rollback', 'Roll back', 'bi-arrow-counterclockwise', `Make Production ${n} live again.`, true];
+        const mPrev = ['preview', 'Preview', 'bi-eye', `Open Production ${n} in your browser only.`];
+        if (!s.setup) txt = 'Set up Production 1 and 2 first.';
+        else if (S.schedule) {
+            txt = `<b>Nothing to press.</b> It starts by itself on ${esc(whenY(S.schedule.run_at))}. Change or cancel it at the top of this page.`;
+            if (t.state === 'ready') more = [mPrev];
+        } else if (t.state === 'draining') {
+            txt = t.users === null ? `Some users may still be on Production ${n}.` : t.users ? `${plural(t.users, 'user')} still on Production ${n}. You can wait, or finish now.` : `Nobody is left on Production ${n}.`;
+            main = ['transfer', 'Finish transfer', 'bi-check2-circle'];
+            if (back) more = [mBack];
+        } else if (t.state === 'ready') {
+            const newer = base.sha && base.sha !== t.head;
+            txt = `${v} is in Production ${n}. Make it live now, or set a time.` + (newer ? ' <b>A newer merge is on GitHub.</b> To include it, use Other actions.' : '');
+            main = ['switch', 'Switch users', 'bi-shuffle']; alt = ['sched_switch', 'Schedule switch', 'bi-calendar-event'];
+            more = [mPrev, ['release', newer ? 'Release the newer version' : 'Release again', 'bi-rocket-takeoff', `Replaces ${v} in Production ${n}. Users are not affected.`],
+                ['sched_release', newer ? 'Schedule the newer version' : 'Schedule a new release', 'bi-calendar-plus', 'Release again and make it live at a set time.']];
+        } else if (base.sha && base.sha !== a.head) {
+            txt = `Merged code is not in production yet. Release puts it in Production ${n}; users are not affected.`;
+            main = ['release', 'Release to Production ' + n, 'bi-rocket-takeoff']; alt = ['sched_release', 'Schedule release', 'bi-calendar-event'];
+            if (back) more = [mBack];
+        } else {
+            txt = base.sha ? 'Production has the newest merge. Nothing to release.' : 'No data yet.';
+            if (base.sha) more = [['release', 'Release again', 'bi-rocket-takeoff', `Put the same version in Production ${n}.`]];
+            if (back) more.push(mBack);
+        }
+        const menu = more.length ? `<div class="dropdown dp-more"><button type="button" class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false"${why ? ` disabled title="${esc(why)}"` : ''}>Other actions</button><ul class="dropdown-menu dropdown-menu-end shadow">${more.map(m => `<li><button type="button" class="dropdown-item${m[4] ? ' text-danger' : ''}" data-dp="${m[0]}"><i class="bi ${m[2]}"></i><span>${m[1]}<small>${m[3]}</small></span></button></li>`).join('')}</ul></div>` : '';
+        return `<div class="dp-stepbox"><p>${txt}</p>${main || alt || menu ? `<div class="dp-acts">${main ? btn(main[0], main[1], !next || next === main[0] ? 'btn-primary' : 'btn-outline-primary', why, main[2]) : ''}${alt ? btn(alt[0], alt[1], '', why, alt[2]) : ''}${menu}</div>` : ''}${why && (main || menu) ? `<span class="dp-why">${esc(why)}</span>` : ''}</div>`;
+    }
+    const t0 = s => slot(s.target);
+    const seenSched = () => { try { return localStorage.getItem('dpSchedSeen') || ''; } catch (_) { return ''; } };
     function draw() {
         const w = $('dpWorker'), g = S.git || {}, s = S.slots || {}, db = S.db || {}, pr = S.pr && S.pr.number ? S.pr : null;
         const run1 = J.find(j => j.status === 'running');
@@ -84,7 +113,17 @@
         const al = [];
         if (!ready()) al.push(`<div class="dp-alert bad"><i class="bi bi-exclamation-octagon"></i><div><b>The worker is off.</b> Buttons will not work until it is on. On the server, run this once as administrator:<br><code>${esc(D.cmd)}</code></div></div>`);
         if (G.private === false) al.push('<div class="dp-alert"><i class="bi bi-globe"></i><div><b>The repository is public.</b> Anyone can read the code and the pull requests. The owner can change it in GitHub: Settings, General, Change visibility.</div></div>');
-        if (S.schedule) al.push(`<div class="dp-alert info"><i class="bi bi-calendar-check"></i><div><b>Scheduled: ${esc(schedLabel(S.schedule))}</b> ${esc(S.schedule.version || '')} <span class="dp-sha">${esc(S.schedule.sha)}</span><br>${esc(whenY(S.schedule.run_at))} Manila time, in ${left(S.schedule.run_at - now() / 1000)}. Set by ${esc(S.schedule.by_name)}.</div>${btn('unschedule', 'Cancel schedule', 'btn-outline-danger', !ready() || !D.can.release ? 'Not available now.' : '')}</div>`);
+        const noSched = !ready() || running() || !D.can.release ? 'Not available now.' : '';
+        if (S.schedule) {
+            const c = S.schedule, due = c.run_at * 1000 <= now();
+            al.push(`<div class="dp-alert info"><i class="bi bi-calendar-check"></i><div><b>Scheduled: ${esc(schedLabel(c))}</b> ${esc(c.version || '')} <span class="dp-sha">${esc(c.sha)}</span><br>${esc(whenY(c.run_at))} Manila time, ${due ? 'starting now' : 'in ' + left(c.run_at - now() / 1000)}. Set by ${esc(c.by_name)}.${c.kind === 'release' ? '<br><b>This will not go live by itself.</b> Use Change to make it live after the release.' : ''}</div><div class="dp-alert-acts">${btn('sched_now', 'Go live now', 'btn-primary', noSched, 'bi-lightning-charge')}${btn('sched_edit', 'Change', '', noSched, 'bi-pencil')}${btn('unschedule', 'Cancel schedule', 'btn-outline-danger', noSched)}</div></div>`);
+        }
+        /* Resulta ng huling naka-schedule (hanggang may bagong gawain o isara) */
+        const last = J.find(j => ['scheduled', 'switch', 'release', 'rollback', 'schedule', 'transfer'].includes(j.action) && j.status !== 'running');
+        if (last && last.action === 'scheduled' && !S.schedule && now() / 1000 - last.at < 259200 && seenSched() !== last.id) {
+            const ok = last.status === 'done';
+            al.push(`<div class="dp-alert ${ok ? 'good' : 'bad'}" role="status"><i class="bi ${ok ? 'bi-check-circle' : 'bi-exclamation-octagon'}"></i><div><b>${ok ? 'The scheduled release is done.' : 'The scheduled release did not go live.'}</b> ${esc(last.message)}<br>${esc(whenY(last.at))} Manila time.</div><div class="dp-alert-acts"><button type="button" class="btn btn-sm btn-outline-secondary" data-dp="sched_log" data-id="${esc(last.id)}">View log</button>${s.setup && t0(s).state === 'ready' ? btn('switch', 'Switch users', 'btn-primary', noSched, 'bi-shuffle') + btn('sched_switch', 'Schedule again', '', noSched, 'bi-calendar-event') : !ok ? btn('release', 'Release again', 'btn-primary', noSched, 'bi-rocket-takeoff') : ''}${ok && s.rollback === s.target ? btn('rollback', 'Roll back', 'btn-outline-danger', noSched) : ''}<button type="button" class="btn btn-sm btn-light" data-dp="sched_hide" data-id="${esc(last.id)}">Dismiss</button></div></div>`);
+        }
         if (g.busy) al.push(`<div class="dp-alert bad"><i class="bi bi-exclamation-octagon"></i><div>A ${esc(g.busy)} is not finished in the staging folder.</div></div>`);
         if ((g.behind || []).length) al.push(`<div class="dp-alert${(g.conflicts || []).length ? ' bad' : ''}"><i class="bi bi-cloud-arrow-down"></i><div><details><summary>GitHub has ${plural(g.behind.length, 'commit')} that staging does not have${(g.conflicts || []).length ? ', with conflicts in ' + plural(g.conflicts.length, 'file') : ''}.</summary><ul>${g.behind.map(c => `<li><span class="dp-sha">${esc(c.sha)}</span> ${esc(c.subject)} <small>(${esc(c.who)}, ${when(c.at)})</small></li>`).join('')}</ul>${(g.conflicts || []).length ? `<div class="mt-2"><b>Conflicts to fix in the editor:</b><ul>${g.conflicts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>` : ''}</details></div>${(g.conflicts || []).length ? '' : btn('sync', 'Get latest', 'btn-outline-secondary', !ready() || running() ? 'Not available now.' : '')}</div>`);
         if (S.slots && !s.setup) al.push(`<div class="dp-alert"><i class="bi bi-hdd-stack"></i><div><b>Production 1 and 2 are not set up.</b> Commit, pull request and database copy already work. To set them up, run this on the server (it shows the plan first, add <code>--apply</code> to do it):<br><code>${esc(s.cmd || '')}</code></div></div>`);
@@ -106,7 +145,7 @@
         /* Daloy */
         const [step, txt, act, lab] = flow();
         $('dpFlow').innerHTML = ['Commit', 'Merge', 'Release', 'Switch', 'Transfer'].map((l, i) => `<li class="${i < step ? 'done' : i === step ? 'now' : ''}"${i === step ? ' aria-current="step"' : ''}><span>${i < step ? '<i class="bi bi-check-lg"></i>' : i + 1}</span>${l}</li>`).join('');
-        $('dpNext').innerHTML = S.git ? `<small>${esc(txt)}</small>${act ? btn(act, lab, 'btn-primary', !ready() ? 'The worker is off.' : running() ? 'Another job is running.' : S.schedule && ['merge', 'release', 'switch'].includes(act) ? 'A release is scheduled. Cancel it first.' : '') : ''}` : '<small>No data yet. Turn on the worker, then refresh.</small>';
+        $('dpNext').innerHTML = S.git ? `<small>${esc(txt)}</small>${act ? btn(act, lab, act === 'sched_edit' ? '' : 'btn-primary', !ready() ? 'The worker is off.' : running() ? 'Another job is running.' : S.schedule && ['merge', 'release', 'switch'].includes(act) ? 'A release is scheduled. Cancel it first.' : '') : ''}` : '<small>No data yet. Turn on the worker, then refresh.</small>';
 
         /* Git */
         const nope = !ready() ? 'The worker is off.' : running() ? 'Another job is running.' : !D.can.commit ? "You don't have permission." : !gitOk() ? 'No data yet.' : '';
@@ -116,17 +155,17 @@
             <li><span>Pull request</span><span>${pr ? `<a href="${esc(/^https:\/\//.test(pr.url) ? pr.url : '#')}" target="_blank" rel="noopener">#${pr.number} ${esc(pr.title)}</a>` : S.pr && S.pr.error ? 'Not available' : 'None open'}</span></li>
             ${pr ? `<li><span>Can be merged</span><span class="${(pr.mergeable === 'MERGEABLE' ? 'good' : pr.mergeable === 'CONFLICTING' ? 'bad' : '')}">${({ MERGEABLE: 'Yes', CONFLICTING: 'No, conflicts', BLOCKED: 'Needs review on GitHub' }[pr.mergeable] || 'Checking')}</span></li>` : `<li><span>Commits to include</span><span>${(g.ahead || []).length}</span></li>`}
             <li><span>GitHub</span><span class="${g.error ? 'bad' : (g.behind || []).length ? 'warn' : 'good'}">${g.error ? 'Offline' : (g.behind || []).length ? plural(g.behind.length, 'commit') + ' behind' : 'Up to date'}</span></li></ul>
-            <div class="dp-acts">${btn('commit', pr ? 'Commit to this PR' : 'Commit and push', 'btn-primary', nope || (!(g.files || []).length ? 'No changes to commit.' : ''), 'bi-git')}${(g.ahead || []).length && !(g.files || []).length && (!pr || pr.headRefOid !== g.head) ? btn('push', pr ? 'Push to this PR' : 'Create pull request', '', nope) : ''}${btn('merge', 'Review and merge', '', nope || (S.schedule ? 'A release is scheduled. Cancel it first.' : !pr ? 'No open pull request.' : pr.mergeable !== 'MERGEABLE' ? 'It cannot be merged yet.' : ''), 'bi-sign-merge-right')}${S.tags && g.base && !S.base_tag ? btn('tag', 'Add version tag', '', nope, 'bi-tag') : ''}</div>`;
+            <div class="dp-acts">${(g.files || []).length ? btn('commit', pr ? 'Commit to this PR' : 'Commit and push', act === 'commit' ? 'btn-primary' : 'btn-outline-primary', nope, 'bi-git') : ''}${(g.ahead || []).length && !(g.files || []).length && (!pr || pr.headRefOid !== g.head) ? btn('push', pr ? 'Push to this PR' : 'Create pull request', act === 'push' ? 'btn-primary' : 'btn-outline-primary', nope) : ''}${pr ? btn('merge', 'Review and merge', act === 'merge' ? 'btn-primary' : 'btn-outline-primary', nope || (S.schedule ? 'A release is scheduled. Cancel it first.' : pr.mergeable !== 'MERGEABLE' ? 'It cannot be merged yet.' : ''), 'bi-sign-merge-right') : ''}${S.tags && g.base && !S.base_tag ? btn('tag', 'Add version tag', '', nope, 'bi-tag') : ''}${!(g.files || []).length && !(g.ahead || []).length && !pr ? '<span class="dp-why">No changes to commit or merge.</span>' : ''}</div>`;
 
         /* Database */
         const R = db.prod && db.staging ? Object.keys(db.prod.rows).map(k => `<tr><td>${esc(k)}</td><td>${db.prod.rows[k].toLocaleString()}</td><td>${db.staging.rows[k].toLocaleString()}</td></tr>`).join('') : '';
         $('dpDb').innerHTML = `<div class="dp-sec"><h6>Database</h6></div>${R ? `<table class="dp-mini"><thead><tr><th></th><th>Production</th><th>Staging</th></tr></thead><tbody>${R}</tbody></table>
             <ul class="dp-rows"><li><span>Added on staging</span><span>${plural(db.create.length, 'table')}, ${plural(db.changes.length, 'change')}</span></li><li><span>Needs review</span><span class="${db.review.length ? 'bad' : 'good'}">${db.review.length || 'None'}</span></li></ul>` : `<p class="text-muted small">${esc(db.error || 'No data yet.')}</p>`}
-            <div class="dp-acts">${btn('db_copy', 'Copy production to staging', 'btn-primary', !ready() ? 'The worker is off.' : running() ? 'Another job is running.' : !D.can.db ? "You don't have permission." : !R ? 'No data yet.' : '', 'bi-database-down')}${R ? btn('structure', 'View structure', '') : ''}</div>`;
+            <div class="dp-acts">${btn('db_copy', 'Copy production to staging', 'btn-outline-primary', !ready() ? 'The worker is off.' : running() ? 'Another job is running.' : !D.can.db ? "You don't have permission." : !R ? 'No data yet.' : '', 'bi-database-down')}${R ? btn('structure', 'View structure', '') : ''}</div>`;
 
         /* Release */
-        const t = slot(s.target), br = !ready() ? 'The worker is off.' : blockRelease();
-        $('dpRel').innerHTML = `<div class="dp-sec"><h6>Release</h6></div><ul class="dp-rows">
+        const t = slot(s.target);
+        const relNew = `<div class="dp-sec"><h6>Release</h6></div><ul class="dp-rows">
             <li><span>Live now</span><span>${s.setup ? 'Production ' + s.active : 'Current production'}</span></li>
             <li><span>Next release</span><span>${s.setup ? 'Production ' + s.target : 'Not set up'}</span></li>
             <li><span>On GitHub</span><span>${g.base ? `<span class="dp-sha">${esc(g.base.sha.slice(0, 7))}</span> ${esc(g.base.subject)}` : 'No data yet'}</span></li>
@@ -135,7 +174,8 @@
             <li><span>Transfer</span><span>${s.setup ? (t.state === 'draining' ? (t.users === null ? 'In progress' : plural(t.users, 'user') + ' left') : 'None') : 'Not set up'}</span></li>
             <li><span>Schedule</span><span>${S.schedule ? esc(whenY(S.schedule.run_at)) : 'None'}</span></li>
             <li><span>Last switch</span><span>${s.switched_at ? when(s.switched_at) : 'None'}</span></li></ul>
-            <div class="dp-acts">${btn('release', s.setup ? 'Release to Production ' + s.target : 'Release', 'btn-primary', br, 'bi-rocket-takeoff')}${s.setup ? btn('preview', 'Preview', '', br || (t.state !== 'ready' ? 'Release first.' : ''), 'bi-eye') + btn('switch', 'Switch users', '', br || (t.state !== 'ready' ? 'Release first.' : ''), 'bi-shuffle') + btn('transfer', 'Finish transfer', '', !ready() || running() || !D.can.release ? 'Not available now.' : t.state !== 'draining' ? 'No transfer in progress.' : '') + btn('rollback', 'Roll back', 'btn-outline-danger', !ready() || running() || S.schedule || !D.can.release ? 'Not available now.' : s.rollback !== s.target ? 'No earlier version.' : '') : ''}${br ? `<span class="dp-why">${esc(br)}</span>` : ''}</div>`;
+            ${relActs(act)}`;
+        if (relHtml !== relNew) { relHtml = relNew; $('dpRel').innerHTML = relNew; }      // huwag isara ang bukas na menu kung walang nagbago
 
         /* History */
         $('dpMore').classList.toggle('d-none', J.length <= 8); $('dpMore').textContent = allHist ? 'Show less' : `Show all (${J.length})`;
@@ -262,14 +302,23 @@
     /* ---------- MGA HANDLER ---------- */
     const list = (t, a) => a && a.length ? `<details class="dp-dbl mb-2"><summary>${t} (${a.length})</summary><ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
     const opt = (type, name, val, title, sub, on, off) => `<label class="dp-opt"><input type="${type}" class="form-check-input" name="${name}" value="${val}"${on ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${title}</b><small>${sub}</small></span></label>`;
+    /* Pagkatapos ng release: magiging live (default) */
+    const afterOpts = v => [['now', 'Make it live: move everyone'], ...(slot(S.slots.active).v2 ? [['gradual', 'Make it live: move users gradually']] : []), ['', 'Release only, not live yet']].map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join('');
+    const pickInput = q => { const r = $('dpDoBody').querySelector(q); if (r) { r.checked = true; r.dispatchEvent(new Event('input', { bubbles: true })); } };
+    /* Susunod na 12 MN sa Manila (d = ilang gabi pa). 12:00 AM = simula ng bagong araw, kaya ang gabi ng kahapon ang nakasulat. */
+    const midnight = d => Date.parse(manila(now()).slice(0, 10) + 'T00:00:00+08:00') + 864e5 * (d + 1 + (manila(now()).slice(11) >= '23:55' ? 1 : 0));
+    const night = t => new Date(t - 36e5).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', weekday: 'long' }) + ' night';
+    const nights = () => `<div class="col-12 order-first dp-nights" role="group" aria-label="Quick choices">${[0, 1, 2].map(d => `<button type="button" class="btn btn-sm btn-outline-secondary" data-at="${manila(midnight(d))}"><b>12:00 AM midnight</b><small>${night(midnight(d))}</small></button>`).join('')}</div>`;
     const sched = kind => `<div class="dp-when"><div class="dp-seg" role="radiogroup" aria-label="When"><label><input type="radio" name="when" value="now" checked><span>${kind === 'release' ? 'Release now' : 'Switch now'}</span></label><label><input type="radio" name="when" value="later"><span><i class="bi bi-calendar-event me-1"></i>Schedule</span></label></div>
-        <div class="dp-later d-none"><div class="row g-3"><div class="col-md-6"><label class="form-label" for="dpRunAt">Date and time (Asia/Manila)</label><input type="datetime-local" class="form-control" id="dpRunAt" name="run_at" min="${manila(now() + 300000)}" max="${manila(now() + 5184e6)}" value="${manila(now() + 3600000)}"><div class="form-text" id="dpRunTxt"></div></div>
-        ${kind === 'release' ? `<div class="col-md-6"><label class="form-label" for="dpAfter">After the release</label><select class="form-select" id="dpAfter" name="after"><option value="">Do not move users yet</option>${slot(S.slots.active).v2 ? '<option value="gradual">Move users gradually</option>' : ''}<option value="now">Move everyone</option></select></div>` : ''}</div>
+        <div class="dp-later d-none"><div class="row g-3"><div class="col-md-6"><label class="form-label" for="dpRunAt">Date and time (Asia/Manila)</label><input type="datetime-local" class="form-control" id="dpRunAt" name="run_at" min="${manila(now() + 300000)}" max="${manila(now() + 5184e6)}" value="${manila(midnight(0))}"><div class="form-text" id="dpRunTxt"></div></div>
+        ${nights()}
+        ${kind === 'release' ? `<div class="col-md-6"><label class="form-label" for="dpAfter">After the release</label><select class="form-select" id="dpAfter" name="after">${afterOpts('now')}</select></div>` : ''}</div>
         <p class="small text-muted mt-2 mb-0">Everything is checked again at that time. It will not continue if GitHub has a newer merge or a check fails. If the server is off, it runs only within 15 minutes of the time you set. Merge, release and roll back are locked until it is done or cancelled.</p></div></div>`;
+    $('dpDo').addEventListener('click', e => { const q = e.target.closest('[data-at]'); if (!q) return; $('dpRunAt').value = q.dataset.at; $('dpRunAt').dispatchEvent(new Event('input', { bubbles: true })); });
     $('dpDo').addEventListener('input', e => {
         if (e.target.name === 'when' && todo) { const l = e.target.value === 'later'; $('dpDoBody').querySelector('.dp-later').classList.toggle('d-none', !l); $('dpDoGo').textContent = l ? 'Schedule' : todo.button; }
         const t = $('dpRunTxt'), v = ($('dpRunAt') || {}).value;
-        if (t) { const x = v ? Date.parse(v + ':00+08:00') : NaN; t.textContent = isNaN(x) ? '' : x < now() + 120000 ? 'Choose a time at least 2 minutes from now.' : 'In ' + left((x - now()) / 1000) + '. Manila time now: ' + new Date(now()).toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }); }
+        if (t) { const x = v ? Date.parse(v + ':00+08:00') : NaN; $('dpDoBody').querySelectorAll('[data-at]').forEach(q => { const on = q.dataset.at === v; q.classList.toggle('active', on); q.setAttribute('aria-pressed', on); }); t.textContent = isNaN(x) ? '' : x < now() + 120000 ? 'Choose a time at least 2 minutes from now.' : whenY(x / 1000) + ', in ' + left((x - now()) / 1000) + '. Manila time now: ' + new Date(now()).toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }); }
     });
     /* Form ng version tag (merge at Add version tag): puwedeng i-edit */
     const verOk = v => /^v\d{1,3}\.\d{1,3}$/.test((v || '').trim()), usedTags = () => Object.keys(S.tags || {});
@@ -292,6 +341,7 @@
                 + list('Start empty or rebuilt from production', d.reset) + (d.review.length ? `<ul class="dp-ck">${d.review.map(x => `<li class="block"><i class="bi bi-x-circle-fill"></i>${esc(x)}</li>`).join('')}</ul>` : '') }); },
         structure: () => { const d = S.db; ask({ title: 'Structure: staging and production', noAuth: true, noGo: true, html: (list('New tables on staging', d.create) + list('New columns, indexes and wider columns', d.changes) + list('Needs review', d.review) + list('Only in production', d.extra)).replace(/<details /g, '<details open ') || '<p>The structure is the same.</p>' }); },
         release: async b => {
+            if (b.closest('.dropdown-menu')) toast('Checking the release…', 'info');          // nakasara na ang menu
             b.disabled = true; const old = b.innerHTML; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Checking';
             let r; try { r = await quiet('preflight'); } catch (e) { toast(e.message, 'danger'); return; } finally { b.disabled = false; b.innerHTML = old; }
             const li = (a, c, i) => a.map(x => `<li class="${c}"><i class="bi ${i}"></i><span>${esc(x)}</span></li>`).join('');
@@ -318,6 +368,17 @@
             html: path(['Production ' + s.active, 'live now'], ['Production ' + s.target, esc(slot(s.target).version || 'new version')])
                 + opt('radio', 'mode', 'gradual', 'Gradual', v2 ? 'New logins open the new version. People who are logged in finish their work, see a message, and move when they log in again.' : 'Not available for this release. The version that is live now (v1) cannot tell its users to log in again.', v2, !v2)
                 + opt('radio', 'mode', 'now', 'Everyone now', 'Everyone has to log in again right away. Unsaved work in open pages can be lost.', !v2) + sched('switch') }); },
+        sched_switch: () => { H.switch(); $('dpDoT').lastElementChild.textContent = 'Schedule the switch'; pickInput('[name=when][value=later]'); pickInput('[name=mode][value=now]'); },
+        sched_release: async b => { await H.release(b); if (todo && todo.action === 'release' && $('dpRunAt')) { $('dpDoT').lastElementChild.textContent = 'Schedule the release'; pickInput('[name=when][value=later]'); } },
+        sched_edit: () => { const c = S.schedule; if (!c) return; ask({ title: 'Change the schedule', action: 'reschedule', word: 'CHANGE', button: 'Save changes', data: { made_at: c.made_at },
+            check: d => { const x = Date.parse((d.run_at || '') + ':00+08:00'); return isNaN(x) || x < now() + 120000 ? 'Choose a time at least 2 minutes from now.' : ''; },
+            html: `<p class="small">${esc(c.version || '')} <span class="dp-sha">${esc(c.sha)}</span> stays the same. To use a different version, cancel the schedule and make a new one.</p><div class="row g-3"><div class="col-md-6"><label class="form-label" for="dpRunAt">Date and time (Asia/Manila)</label><input type="datetime-local" class="form-control" id="dpRunAt" name="run_at" min="${manila(now() + 300000)}" max="${manila(now() + 5184e6)}" value="${manila(c.run_at * 1000)}"><div class="form-text" id="dpRunTxt"></div></div>${nights()}
+                <div class="col-md-6"><label class="form-label" for="dpMode">${c.kind === 'switch' ? 'How to move users' : 'After the release'}</label><select class="form-select" id="dpMode" name="mode">${c.kind === 'switch' ? `<option value="now"${c.mode === 'now' ? ' selected' : ''}>Everyone now</option>${slot(S.slots.active).v2 ? `<option value="gradual"${c.mode === 'gradual' ? ' selected' : ''}>Gradual</option>` : ''}` : afterOpts(c.mode)}</select></div></div>` });
+            $('dpRunAt').dispatchEvent(new Event('input', { bubbles: true })); },
+        sched_now: () => { const c = S.schedule; if (!c) return; ask({ title: 'Go live now', action: 'schedule_now', word: 'GO LIVE', button: 'Go live now', danger: true, data: { made_at: c.made_at },
+            html: path(['Production ' + S.slots.active, 'live now'], ['Production ' + c.slot, esc(c.version || 'new version')]) + `<p class="small mb-0">This runs now instead of ${esc(whenY(c.run_at))}. ${c.mode === 'gradual' ? 'Users move when they log in again.' : 'Everyone has to log in again right away. Unsaved work in open pages can be lost.'}</p>` }); },
+        sched_log: b => { shown = b.dataset.id; api({ do: 'job', id: shown }).then(r => { drawJob(r.job); modal('dpJob').show(); }).catch(x => toast(x.message, 'danger')); },
+        sched_hide: b => { try { localStorage.setItem('dpSchedSeen', b.dataset.id); } catch (_) {} draw(); },
         transfer: () => { const s = S.slots, t = slot(s.target); ask({ title: 'Finish transfer', action: 'transfer', word: 'TRANSFER', button: 'Finish transfer',
             html: path(['Production ' + s.target, t.users === null ? '' : plural(t.users, 'active user')], ['Production ' + s.active, 'live']) + `<p class="small">Anyone still on Production ${s.target} has to log in again. After this, Production ${s.target} is free for the next release.</p>` }); },
         rollback: () => { const s = S.slots; ask({ title: 'Roll back', action: 'rollback', word: 'ROLL BACK', button: 'Roll back', danger: true,

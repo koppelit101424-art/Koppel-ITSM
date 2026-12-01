@@ -14,7 +14,7 @@
 #  PAANO I-TEST : curl -I http://<server>/<folder>/.git/config   -> 404
 # ============================================================================
 
-DirectoryIndex login.php index.php
+DirectoryIndex index.php
 Options -Indexes
 
 RewriteEngine On
@@ -38,9 +38,29 @@ RewriteRule ^(.*)$ /Koppel-ITSM/$1 [R=302,L]
 #  (kung hindi: 403, o dumadaan muna sa /Koppel-ITSM-1/)
 # ----------------------------------------------------------------------------
 RewriteCond %{THE_REQUEST} \s/+(Koppel-ITSM(?:-staging)?)/(?:ITSM/?)?[\s?]
-RewriteRule ^(?:ITSM/?)?$ /%1/ITSM/user/ [R=302,L]
+RewriteRule ^(?:ITSM/?)?$ /%1/login [R=302,L]
 RewriteCond %{THE_REQUEST} \s/+(Koppel-ITSM(?:-staging)?)/ITSM/(user|admin)[\s?]
-RewriteRule ^ITSM/(?:user|admin)$ /%1/ITSM/%2/ [R=302,L]
+RewriteRule ^ITSM/(?:user|admin)$ /%1/%2/ [R=302,L]
+# Lumang login pages (bookmark) -> iisang login page
+RewriteCond %{THE_REQUEST} \s/+(Koppel-ITSM(?:-staging)?)/ITSM/(?:user|admin)/login\.php[\s?]
+RewriteRule ^ITSM/(?:user|admin)/login\.php$ /%1/login [R=302,L]
+
+# ----------------------------------------------------------------------------
+#  MAIIKLING URL (v2.05)   listahan ng pages: ITSM/shared/helpers/portal.php
+#     /login /logout /forgot-password /reset-password   -> iisang login
+#     /admin/assets , /user/tickets                     -> index.php ng portal
+#     /admin/... , /assets/... (files)                  -> ITSM/...
+#  Internal lang ito (hindi nagbabago ang URL). Dumadaan pa rin sa mga harang
+#  sa ibaba dahil inuulit ng Apache ang file na ito para sa ITSM/...
+# ----------------------------------------------------------------------------
+RewriteRule ^(login|logout)/?$ ITSM/$1.php [L,QSA]
+RewriteRule ^forgot-password/?$ ITSM/forgot_password.php [L,QSA]
+RewriteRule ^reset-password/?$ ITSM/reset_password.php [L,QSA]
+RewriteRule ^(admin|user)/?$ ITSM/$1/index.php [L,QSA]
+RewriteRule ^(admin|user)/logout$ ITSM/$1/logout.php [L,QSA]
+RewriteRule ^(admin|user)/([a-z0-9-]+)$ ITSM/$1/index.php?_r=$2 [L,QSA]
+RewriteRule ^(admin|user|assets|uploads|rt|sign)/(.*)$ ITSM/$1/$2 [L,QSA]
+RewriteRule ^ping\.php$ ITSM/ping.php [L,QSA]
 
 # ----------------------------------------------------------------------------
 #  REALTIME (scripts/realtime_hub.php)

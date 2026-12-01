@@ -2,12 +2,16 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+require_once __DIR__ . '/shared/helpers/logger.php';
+require_once __DIR__ . '/shared/helpers/portal.php';
+require_once __DIR__ . '/shared/auth/layout.php';
 include 'includes/db.php';
 
 // Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
 require_once __DIR__ . '/shared/helpers/mailer.php';
 
 $message = "";
+$kind = 'error';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
@@ -35,7 +39,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $update->bind_param("sss", $token, $expiry, $email);
         $update->execute();
 
-        $resetLink = "http://115.88.1.63/koppel-itsm/ITSM/reset_password.php?token=" . $token;
+        $resetLink = itsm_full_url('reset-password') . '?token=' . $token;
 
 
         // SEND EMAIL
@@ -60,18 +64,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             $mail->send();
 
-            $message = "<div class='alert alert-success'>
-                        Reset link sent to your email.
-                        </div>";
+            $message = 'The reset link was sent to your email. It works for 1 hour.';
+            $kind = 'ok';
 
             log_activity('password_reset_request', 'auth', 'requested a password reset link',
                 ['email' => $email], 'success', ['id' => $user['user_id'], 'name' => $user['fullname']]);
 
         } catch (Exception $e) {
 
-            $message = "<div class='alert alert-danger'>
-                        Email could not be sent.
-                        </div>";
+            $message = 'The email could not be sent. Try again, or contact IT.';
 
             log_activity('password_reset_request', 'auth', 'requested a password reset link, but the email could not be sent',
                 ['email' => $email], 'error', ['id' => $user['user_id'], 'name' => $user['fullname']]);
@@ -79,45 +80,25 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     } else {
 
-        $message = "<div class='alert alert-danger'>
-                    Email not found.
-                    </div>";
+        $message = 'No account uses this email. Check the spelling, or contact IT.';
 
         log_activity('password_reset_request', 'auth', 'requested a password reset for unknown email "' . $email . '"',
             ['email' => $email], 'warning', ['id' => null, 'name' => null]);
     }
 }
+
+auth_page_start('Forgot password');
 ?>
-
-<!DOCTYPE html>
-<html>
-<head>
-
-<link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-
-</head>
-
-<body class="bg-light">
-
-<div class="container mt-5">
-
-<div class="card p-4">
-
-<h4>Forgot Password</h4>
-
-<?= $message ?>
-
-<form method="POST">
-
-<input type="email" name="email" class="form-control mb-3" placeholder="Enter your email" required>
-
-<button class="btn btn-primary">Send Reset Link</button>
-
+<h1>Forgot your password?</h1>
+<p class="au-text">Enter the email on your account and we will send a link to set a new password.</p>
+<?php auth_note($message, $kind); ?>
+<form method="post" action="<?= itsm_url('forgot-password') ?>" id="auForm" data-busy="Sending">
+    <div class="au-field">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="<?= auth_h($_POST['email'] ?? '') ?>" autocomplete="email" maxlength="150" required>
+    </div>
+    <button type="submit" class="au-btn">Send reset link</button>
 </form>
-
-</div>
-
-</div>
-
-</body>
-</html>
+<p class="au-help"><a href="<?= itsm_url('login') ?>">Back to sign in</a></p>
+<?php
+auth_page_end();

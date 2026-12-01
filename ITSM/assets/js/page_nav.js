@@ -365,7 +365,7 @@
     // =====================================================================
     function portalDir(path) { return path.replace(/[^\/]*$/, ''); }
     function pageOf(href) {
-        try { return new URL(href, location.href).searchParams.get('page') || ''; } catch (e) { return ''; }
+        return itsmPageOf(href);
     }
     function hardPages() {
         // { page: oras }: 10 minuto lang, para hindi habang-buhay na nagre-reload dahil sa isang error
@@ -389,9 +389,9 @@
         if (u.origin !== location.origin || !/^https?:$/.test(u.protocol)) return null;
         if (portalDir(u.pathname) !== portalDir(location.pathname)) return null;
         var file = u.pathname.split('/').pop();
-        if (file && file !== 'index.php') return null;
+        if (file && file !== 'index.php' && !(window.ITSM_ROUTES || {})[file]) return null;
         if (u.searchParams.has('ajax')) return null;
-        var p = u.searchParams.get('page') || '';
+        var p = itsmPageOf(u.href);
         if (SKIP_PAGE.test(p)) return null;
         if (hardPages().indexOf(p || 'dashboard') >= 0) return null;
         // #hash lang sa parehong page: hayaan ang browser

@@ -18,6 +18,11 @@
  * ============================================================================
  */
 
+// Maiikling URL (/admin/tickets) at redirect ng mga lumang ?page= link
+require_once __DIR__ . '/../shared/deploy/slot.php';
+require_once __DIR__ . '/../shared/helpers/portal.php';
+itsm_route_boot('admin');
+
 $page = $_GET['page'] ?? 'dashboard';
 
 include "../includes/auth.php";
@@ -89,6 +94,7 @@ $ajax_endpoints = [
     'about'                 => '../shared/about/api.php',                    // About ITSM: contributors
     'feedback'              => '../shared/feedback/api.php',                 // Issues (feedback ng users) + GitHub
     'help'                  => '../shared/help/api.php',                     // Help Center: tanong, articles, AI, insights
+    'get_welcome'           => '../shared/welcome/api.php',                  // Welcome / Quick view pop-up
     'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
     'fetch_subject_details' => 'ticket/includes/fetch_subject_details.php', // options ng napiling subject
     'update_status_lmr'     => 'ticket/includes/update_status_lmr.php',     // status ng IT LMR (isa o marami)
@@ -231,6 +237,7 @@ if (in_array($page, $print_pages)) {
 <link rel="icon" type="image/x-icon" href="../assets/img/Koppel_bip.ico">
 <!-- Walang "pangit muna" pagka-reload: nakatago ang laman hanggang handa -->
 <link rel="stylesheet" href="../assets/css/page_boot.css">
+<?= itsm_routes_script('admin') ?>
 <script src="../assets/js/page_boot.js"></script>
 <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
@@ -320,9 +327,6 @@ if (perm_allowed($conn, 'logs.view', (($_SESSION['user_type'] ?? '') === 'admin'
         <div class="content">
             <?php
                 switch($page){
-                        case "login":
-                        include "login.php";
-                        break;
                     case "feedback":
                         include "feedback/feedback.php";
                         break;
