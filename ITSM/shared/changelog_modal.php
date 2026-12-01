@@ -17,18 +17,24 @@
  *            binabasa ng shared/helpers/changelog.php. Kusang nade-detect
  *            ang bagong file (tingnan ang README.txt sa folder na iyon).
  *
- *  OUTPUT  : HTML ng #changelogModal + maliit na JavaScript. Lahat ng text
- *            ay dumadaan sa htmlspecialchars.
+ *  OUTPUT  : HTML ng #changelogModal + maliit na JavaScript. Ang laman ay
+ *            galing sa changelog_view.php (ligtas na HTML).
  * ============================================================================
  */
 require_once __DIR__ . '/helpers/changelog.php';
+require_once __DIR__ . '/changelog_view.php';
 $clPortal  = ($clPortal ?? 'admin') === 'user' ? 'user' : 'admin';
 $clName    = $clPortal === 'user' ? "What's New" : 'Change Logs';
 $changelog = changelog_load($clPortal);     // pinakabago muna; users: para sa kanila lang
 
+// New version / Edit: staging admin lang (changelog_form.php)
+$clCan = false;
+if ($clPortal === 'admin' && isset($conn) && strpos(__DIR__, 'staging') !== false) {
+    require_once __DIR__ . '/deploy/lib.php';
+    $clCan = dpw_can($conn, 'deploy.commit');
+}
+
 $clE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
-// Petsa: may oras kapag may oras sa file (o galing sa oras ng pag-save)
-$clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $dt);
 ?>
 <style>
 /* ------------------------------------------------------------------------
@@ -79,6 +85,18 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
 .cl-removed  { background: #fee2e2; color: #991b1b; }
 .cl-other    { background: #f1f5f9; color: #475569; }
 .cl-badge    { text-transform: capitalize; }
+.cl-pane li > p { margin: 0; }
+.cl-pane li ul, .cl-pane li ol { margin: .2rem 0 .2rem; }
+.cl-block { font-size: .9rem; color: #374151; margin: .4rem 0 .8rem; overflow-wrap: anywhere; }
+.cl-block > * { margin: 0; }
+.cl-block h4 { font-size: .95rem; font-weight: 700; color: #334155; }
+.cl-block blockquote, .cl-pane li blockquote { font-size: inherit; margin: 0; padding: .15em 0 .15em .8em; border-left: 3px solid #c7d2fe; color: #475569; font-style: italic; }
+.cl-block ol, .cl-block ul { padding-left: 1.2rem; }
+.cl-pane mark { background: #fef08a; color: inherit; padding: 0 .15em; border-radius: .2em; }
+.cl-pane a   { color: #1E3A8A; font-weight: 600; }
+.cl-for      { display: inline-block; font-size: .65rem; font-weight: 600; padding: 0 .4rem; margin-right: .35rem; border-radius: 999px; vertical-align: middle; }
+.cl-for-all  { background: #dcfce7; color: #166534; }
+.cl-for-user { background: #e0f2fe; color: #075985; }
 .cl-empty    { color: #94a3b8; padding: 2rem; text-align: center; width: 100%; }
 
 /* Maliit na screen: listahan sa itaas, laman sa ibaba */
@@ -97,47 +115,15 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
       </div>
 
       <div class="modal-body">
-        <div class="cl-layout">
-
-          <!-- KALIWA: versions (pinakabago sa itaas) -->
-          <div class="cl-side" role="tablist" aria-label="Versions">
-            <?php foreach ($changelog as $i => $entry): ?>
-              <button type="button" class="cl-ver<?= $i === 0 ? ' active' : '' ?>" role="tab"
-                      data-cl="<?= $i ?>" aria-selected="<?= $i === 0 ? 'true' : 'false' ?>">
-                <span class="cl-ver-no"><?= $clE($entry['version']) ?></span><?php if ($i === 0): ?><span class="cl-ver-latest">Latest</span><?php endif; ?><?php if ($entry['update'] !== ''): ?><span class="cl-upd cl-upd-<?= strtolower($entry['update']) ?>"><?= $clE($entry['update']) ?></span><?php endif; ?>
-                <span class="cl-ver-title"><?= $clE($entry['title']) ?></span>
-                <span class="cl-ver-date"><?= $clE($clDate($entry, 'M j, Y', 'M j, Y g:i A')) ?></span>
-              </button>
-            <?php endforeach; ?>
-          </div>
-
-          <!-- KANAN: laman ng napiling version -->
-          <div class="cl-main">
-            <?php if (!$changelog): ?>
-              <div class="cl-empty"><?= $clPortal === 'user' ? 'Nothing new yet.' : 'No change logs yet. Add a changelog-vX.XX.txt file in shared/changelogs/.' ?></div>
-            <?php endif; ?>
-            <?php foreach ($changelog as $i => $entry): ?>
-              <div class="cl-pane<?= $i === 0 ? ' active' : '' ?>" role="tabpanel" data-cl="<?= $i ?>">
-                <h5><?= $clE($entry['title']) ?></h5>
-                <div class="cl-pane-meta"><?= $clE($entry['version']) ?> &middot; <?= $clE($clDate($entry, 'F j, Y', 'F j, Y g:i A')) ?><?php if ($entry['update'] !== ''): ?> &middot; <span class="cl-upd cl-upd-<?= strtolower($entry['update']) ?> ms-0"><?= $clE($entry['update']) ?> update</span><?php endif; ?></div>
-                <?php foreach ($entry['sections'] as $section): ?>
-                  <?php [$class, $icon] = changelog_badge($section['label']); ?>
-                  <span class="cl-badge <?= $class ?>"><i class="fas <?= $icon ?>"></i><?= $clE($section['label']) ?></span>
-                  <ul>
-                    <?php foreach ($section['items'] as $item): ?>
-                      <li><?= $clE($item) ?></li>
-                    <?php endforeach; ?>
-                  </ul>
-                <?php endforeach; ?>
-              </div>
-            <?php endforeach; ?>
-          </div>
-
-        </div>
+        <?= changelog_view_html($changelog, $clPortal, $clCan) ?>
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-outline-secondary<?= $clCan ? ' me-auto' : '' ?>" data-bs-dismiss="modal">Close</button>
+        <?php if ($clCan): ?>
+        <button type="button" class="btn btn-outline-secondary" data-cl-act="edit"><i class="fas fa-pen me-1"></i>Edit</button>
+        <button type="button" class="btn btn-primary" data-cl-act="new"><i class="fas fa-plus me-1"></i>New version</button>
+        <?php endif; ?>
       </div>
     </div>
   </div>
@@ -168,15 +154,18 @@ $clDate = static fn(array $e, string $d, string $dt) => changelog_date($e, $d, $
         modal.querySelector('.cl-main').scrollTop = 0;
     }
 
-    modal.querySelector('.cl-side').addEventListener('click', function (e) {
+    modal.addEventListener('click', function (e) {
         const btn = e.target.closest('.cl-ver');
         if (btn) show(btn.dataset.cl);
     });
 
-    // Tuwing bubuksan: pinakabago ang nakabukas
+    // Tuwing bubuksan: pinakabago ang nakabukas (o ang kaka-save, galing sa form)
     modal.addEventListener('show.bs.modal', function () {
-        show(0);
+        const want = modal.dataset.clOpen ? modal.querySelector('.cl-ver[data-version="' + modal.dataset.clOpen + '"]') : null;
+        delete modal.dataset.clOpen;
+        show(want ? want.dataset.cl : 0);
         modal.querySelector('.cl-side').scrollTop = 0;
     });
 })();
 </script>
+<?php if ($clCan) include __DIR__ . '/changelog_form.php'; ?>

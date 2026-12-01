@@ -4,9 +4,6 @@ version: v2.00
 update: Major
 date & time: 2026-12-02
 new:
-- Issuance: Reason of Issuance (Defective Return, Replacement or New Request) in Issue Items, Edit Transaction and Edit Issuance. Remarks is now additional info. The reason is printed on the Issuance Form.
-- Assets: Date Purchased in Add, Copy and Edit Item, and in the item details.
-- IT LMR (admin): Request Type (Defective Return, Replacement or New Request) and Date Purchased for each item. The date comes from the requestor's asset; if there is no record, IT can type it in the LMR and it is also saved in Assets. The IT column of the printed LMR always shows Date of purchase (a blank line if there is no record, N/A for a new request) and For purchase, For issuance or Issued.
 - [all] Feedback: send problems, ideas and questions about this system, add screenshots, and follow the status and replies.
 - Issues (admin): triage the feedback of users with type, severity, priority, component, assignee, duplicate, replies and internal notes, and create or link a GitHub issue. Nothing is sent to GitHub automatically; names, contacts and internal addresses are removed first.
 - [all] About ITSM: what the system is, its version, and the portfolio of the people who built it (portrait, about, skills and GitHub).

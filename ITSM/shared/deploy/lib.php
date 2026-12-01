@@ -12,7 +12,7 @@
  */
 require_once __DIR__ . '/../helpers/permissions.php';
 
-if (!defined('DPW_QUIET')) define('DPW_QUIET', ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check']);
+if (!defined('DPW_QUIET')) define('DPW_QUIET', ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check', 'changelog_save', 'changelog_delete']);
 if (!function_exists('dpw_dir')) {
     function dpw_dir(): string { return (getenv('ITSM_DEPLOY_ROOT') ?: dirname(__DIR__, 3)) . '/.deploy'; }
     function dpw_staging(): bool { return basename(itsm_config_dir()) === 'staging'; }
