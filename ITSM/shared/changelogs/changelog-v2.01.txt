@@ -1,0 +1,20 @@
+title: Reason of Issuance, Date Purchased, LMR Request Type & Production Preview
+users title: Shorter link to the system
+version: v2.01
+update: Minor
+date & time: 2026-12-02
+new:
+- Issuance: Reason of Issuance (Defective Return, Replacement or New Request) in Issue Items, Edit Transaction and Edit Issuance. Remarks is now additional info. The reason is printed on the Issuance Form.
+- Assets: Date Purchased in Add, Copy and Edit Item, and in the item details.
+- IT LMR (admin): Request Type (Defective Return, Replacement or New Request) and Date Purchased for each item. The date comes from the requestor's asset; if there is no record, IT can type it in the LMR and it is also saved in Assets. The IT column of the printed LMR always shows Date of purchase (a blank line if there is no record, N/A for a new request) and For purchase, For issuance or Issued.
+- IT LMR (admin): a hint under Date Purchased shows if the date came from Assets or needs to be typed in.
+- Control Panel: an Open menu on Staging, Production 1 and Production 2, to open the user or admin portal of each one.
+- Control Panel: a bar at the bottom shows when you are looking at the production that is not live, with Exit preview.
+
+improve:
+- Issuance: the reason is shown with the remarks in the Issuance list, in Transaction Details and on the printed forms.
+- Control Panel: the production that is not live can now be opened while it still has users. A preview is not counted as an active user and is for your browser only.
+- [all] Shorter link: /Koppel-ITSM/ now opens the login page of the user portal.
+
+fix:
+- [all] A link without the last "/" (for example /Koppel-ITSM/ITSM/user) now opens the right portal instead of an error.

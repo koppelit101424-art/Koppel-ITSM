@@ -1,0 +1,14 @@
+title: Change Log Form
+users title: Formatted text in What's New
+version: v2.02
+update: Minor
+date & time: 2026-12-02
+new:
+- Change Logs: New version and Edit form on the staging admin portal, for admins with the Control Panel permission "Commit and pull request". Includes version, Major / Minor, date, title, title for users, and sections (New, Improve, Fix, Security, Removed).
+- Change Logs: formatting toolbar like Announcements (bold, italic, underline, strikethrough, highlight, lists, quote, link and divider).
+- Change Logs: choose who sees each line (Admin only, Everyone or Users only). The tag is shown beside the line on staging.
+- Change Logs: a version that is not committed yet can be deleted. If someone else changed a version while you were editing it, your save is stopped so their changes are not replaced.
+
+improve:
+- [user] What's New can now show formatted text, such as bold, highlights and links.
+- Announcements and Change Logs now use the same text editor.

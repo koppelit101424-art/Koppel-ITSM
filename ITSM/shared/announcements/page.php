@@ -22,6 +22,7 @@
  */
 if (!isset($conn)) { http_response_code(403); exit('Forbidden.'); }
 require_once __DIR__ . '/../helpers/announcements.php';
+require_once __DIR__ . '/../helpers/rich_toolbar.php';
 
 $anCanManage = !empty($anCanManage);
 $anItems = an_list($conn);
@@ -109,30 +110,7 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                     <div class="d-flex justify-content-between align-items-end"><label class="an-label" id="anFBodyLbl">Message <span class="text-danger">*</span></label><small class="text-muted"><span id="anFCount">0</span> / 10,000</small></div>
                     <!-- ===== EDITOR (formatting toolbar) ===== -->
                     <div class="an-rte-wrap">
-                        <div class="an-tb" role="toolbar" aria-label="Formatting" id="anTb">
-                            <select class="an-tb-block" data-rte="block" aria-label="Text style" title="Text style">
-                                <option value="p">Normal text</option>
-                                <option value="h3">Heading</option>
-                                <option value="h4">Subheading</option>
-                            </select>
-                            <span class="an-tb-sep"></span>
-                            <button type="button" data-rte="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i class="fa-solid fa-bold"></i></button>
-                            <button type="button" data-rte="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i class="fa-solid fa-italic"></i></button>
-                            <button type="button" data-rte="underline" title="Underline (Ctrl+U)" aria-label="Underline"><i class="fa-solid fa-underline"></i></button>
-                            <button type="button" data-rte="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><i class="fa-solid fa-strikethrough"></i></button>
-                            <button type="button" data-rte="mark" title="Highlight" aria-label="Highlight"><i class="fa-solid fa-highlighter"></i></button>
-                            <span class="an-tb-sep"></span>
-                            <button type="button" data-rte="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list"><i class="fa-solid fa-list-ul"></i></button>
-                            <button type="button" data-rte="insertOrderedList" title="Numbered list" aria-label="Numbered list"><i class="fa-solid fa-list-ol"></i></button>
-                            <button type="button" data-rte="quote" title="Quote" aria-label="Quote"><i class="fa-solid fa-quote-left"></i></button>
-                            <span class="an-tb-sep"></span>
-                            <button type="button" data-rte="link" title="Link (Ctrl+K)" aria-label="Insert link"><i class="fa-solid fa-link"></i></button>
-                            <button type="button" data-rte="insertHorizontalRule" title="Divider" aria-label="Insert divider"><i class="fa-solid fa-minus"></i></button>
-                            <button type="button" data-rte="clear" title="Clear formatting" aria-label="Clear formatting"><i class="fa-solid fa-text-slash"></i></button>
-                            <span class="an-tb-sep"></span>
-                            <button type="button" data-rte="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><i class="fa-solid fa-rotate-left"></i></button>
-                            <button type="button" data-rte="redo" title="Redo (Ctrl+Y)" aria-label="Redo"><i class="fa-solid fa-rotate-right"></i></button>
-                        </div>
+                        <?= rich_toolbar('anTb') ?>
                         <div class="an-rte" id="anFBody" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="anFBodyLbl"
                              data-placeholder="What do people need to know? When, who is affected, and what should they do?"></div>
                     </div>
@@ -192,6 +170,7 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 
 <script>window.AN_CFG = { canManage: <?= $anCanManage ? 'true' : 'false' ?>, portal: '<?= defined('ITSM_PORTAL') && ITSM_PORTAL === 'admin' ? 'admin' : 'user' ?>',
     me: <?= json_encode(['id' => (int) ($_SESSION['user_id'] ?? 0), 'name' => (string) ($_SESSION['fullname'] ?? '')], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?> };</script>
+<script src="../assets/js/rich_editor.js"></script>
 <script src="../assets/js/announcements.js"></script>
 <script>
 /* Galing sa notification (bell): ?ann=ID -> ipakita at i-highlight ang announcement na iyon */

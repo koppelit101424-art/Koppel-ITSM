@@ -17,11 +17,12 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 date_default_timezone_set('Asia/Manila');
 error_reporting(E_ALL);
 set_error_handler(static function ($n, $m, $f, $l) { if (!(error_reporting() & $n)) return false; throw new ErrorException($m, 0, $n, $f, $l); });
-foreach (['lib', 'git_jobs', 'db_jobs', 'release_jobs', 'schedule_jobs', 'github_jobs'] as $f) require __DIR__ . "/$f.php";
+foreach (['lib', 'git_jobs', 'db_jobs', 'release_jobs', 'schedule_jobs', 'github_jobs', 'changelog_jobs'] as $f) require __DIR__ . "/$f.php";
 
-const DP_QUIET = ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check'];      // wala sa History
+const DP_QUIET = ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check', 'changelog_save', 'changelog_delete'];      // wala sa History
 const DP_ACTIONS = ['refresh' => 'job_refresh', 'diff' => 'job_diff', 'commit' => 'job_commit', 'push' => 'job_push', 'sync' => 'job_sync', 'merge' => 'job_merge', 'db_copy' => 'job_db_copy',
     'preflight' => 'job_preflight', 'release' => 'job_release', 'switch' => 'job_switch', 'transfer' => 'job_transfer', 'rollback' => 'job_rollback', 'preview' => 'job_preview', 'tag' => 'job_tag',
+    'changelog_save' => 'job_changelog_save', 'changelog_delete' => 'job_changelog_delete',
     'schedule' => 'job_schedule', 'unschedule' => 'job_unschedule',
     'gh_config' => 'job_gh_config', 'gh_login' => 'job_gh_login', 'gh_cancel' => 'job_gh_cancel', 'gh_logout' => 'job_gh_logout', 'gh_check' => 'job_gh_check'];
 

@@ -9,6 +9,11 @@ PAANO MAGDAGDAG : Gumawa ng bagong file dito. Kusa itong lalabas sa pop-up;
           walang code na babaguhin. Ang pinakamataas na version ang "Latest"
           at siyang unang nakabukas.
 
+FORM   : Sa staging admin, Change Logs pop-up > New version o Edit (kailangan ang
+          permission na Control Panel: Commit and pull request). Ang worker ng
+          Control Panel ang sumusulat ng file; lalabas ito sa Changed files at
+          kasama sa susunod na commit / release. Puwede pa ring isulat nang mano-mano.
+
 PANGALAN NG FILE (dapat eksakto):
 
     changelog-vX.XX.txt        hal. changelog-v1.11.txt, changelog-v2.00.txt
@@ -60,6 +65,10 @@ MGA TUNTUNIN :
                       dev na termino, at walang detalye ng security
     "users title:" sa itaas ng file = title na nakikita ng users (optional).
     Ang version na walang [all] o [user] ay hindi lalabas sa user portal.
+  - "format: html" sa itaas ng file = galing sa form; puwede ang bold, italic,
+    highlight, link, atbp. (<strong>, <em>, <mark>, <a>). Ang linyang nagsisimula
+    sa "| " ay hindi bullet (talata, quote, numbered list). Nililinis ang HTML
+    bago ipakita. Kapag wala ang linyang ito, plain text ang buong file.
   - Ang version na sinusunod ay ang nasa PANGALAN NG FILE.
 
 Binabasa ng : ITSM/shared/helpers/changelog.php

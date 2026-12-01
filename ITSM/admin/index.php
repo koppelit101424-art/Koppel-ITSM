@@ -169,7 +169,7 @@ $ajax_endpoints = [
 ];
 
 // Control Panel: sa staging lang (wala ang files nito sa production)
-if (strpos(__DIR__, 'staging') !== false) { $ajax_endpoints['deploy'] = '../shared/deploy/api.php'; }
+if (strpos(__DIR__, 'staging') !== false) { $ajax_endpoints['deploy'] = '../shared/deploy/api.php'; $ajax_endpoints['changelog'] = '../shared/changelog_api.php'; }
 
 $ajax = $_GET['ajax'] ?? '';
 
