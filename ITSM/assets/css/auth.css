@@ -1,0 +1,72 @@
+/*
+ * ============================================================================
+ *  LOGIN / FORGOT / RESET PASSWORD
+ * ============================================================================
+ *  ANO ITO : Itsura ng mga page bago mag-login.
+ *  GAMIT   : shared/auth/layout.php
+ *  DATA    : kulay = eksaktong asul ng Koppel logo (#003DA5); font = Hanken
+ *            Grotesk (lokal, OFL: assets/vendor/hanken-grotesk)
+ *  OUTPUT  : CSS lang.
+ * ============================================================================
+ */
+@font-face {
+    font-family: "Hanken Grotesk";
+    src: url("../vendor/hanken-grotesk/hanken_grotesk.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+:root { --koppel: #003DA5; --deep: #00266B; --ink: #101B33; --soft: #52607A; --line: #8794AD; --bad: #B42318; --ok: #146C43; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 400 1rem/1.5 "Hanken Grotesk", "Segoe UI", sans-serif; color: var(--ink); background: #fff; }
+.au { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(26rem, 1fr); }
+
+/* ---------- KALIWA: logo at pangalan ng system ----------
+   Pareho ang asul ng panel at
+   ng logo, kaya ang puting titik lang ang nakikita. */
+.au-brand { display: flex; align-items: center; justify-content: center; padding: 2rem; background: var(--koppel); color: #fff; }
+.au-id { width: min(24rem, 78%); text-align: center; }
+.au-logo { display: block; width: 100%; height: auto; }
+.au-name { margin: 1.25rem 0 0; font-size: clamp(1.25rem, 1.75vw, 1.6rem); line-height: 1.25; font-weight: 500; }
+
+/* ---------- KANAN: form ---------- */
+.au-main { position: relative; display: flex; flex-direction: column; padding: clamp(1.5rem, 4vw, 4rem); }
+.au-box { width: 100%; max-width: 24rem; margin: auto; }
+h1 { margin: 0 0 1.75rem; font-size: 2rem; line-height: 1.15; font-weight: 680; letter-spacing: -.02em; }
+.au-field { margin-bottom: 1.25rem; }
+.au-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+label { display: block; margin-bottom: .4rem; font-weight: 600; }
+input { width: 100%; height: 3.25rem; padding: 0 1rem; font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: .5rem; }
+input:hover { border-color: var(--soft); }
+input:focus { outline: 2px solid var(--koppel); outline-offset: 0; border-color: var(--koppel); }
+input[aria-invalid="true"] { border-color: var(--bad); }
+.au-pass { position: relative; }
+.au-pass input { padding-right: 5rem; }
+.au-show { position: absolute; right: .375rem; top: .375rem; height: 2.5rem; padding: 0 .75rem; border: 0; border-radius: .35rem; background: none; font: inherit; font-weight: 600; color: var(--koppel); cursor: pointer; }
+.au-show:hover { background: #EAF1FC; }
+.au-caps { margin: .4rem 0 0; font-weight: 600; color: #8A4B00; }
+.au-btn { width: 100%; height: 3.25rem; margin-top: .25rem; border: 0; border-radius: 999px; background: var(--koppel); color: #fff; font: inherit; font-size: 1.0625rem; font-weight: 650; cursor: pointer; }
+.au-btn:hover { background: var(--deep); }
+.au-btn[disabled] { background: #5877AE; cursor: progress; }
+a { color: var(--koppel); font-weight: 600; text-underline-offset: .2em; }
+a:hover { color: var(--deep); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--koppel); outline-offset: 2px; }
+.au-note { margin: -.5rem 0 1.5rem; padding: .75rem 1rem; border-radius: .5rem; background: #EAF1FC; color: #0B2C6B; }
+.au-note.is-error { background: #FDECEA; color: #8C1D13; }
+.au-note.is-ok { background: #E6F4EC; color: var(--ok); }
+.au-text { margin: -1rem 0 1.5rem; color: var(--soft); }
+.au-help, .au-foot { color: var(--soft); font-size: .9375rem; }
+.au-help { margin: 1.5rem 0 0; text-wrap: balance; }
+.au-foot { position: absolute; top: 1.5rem; right: 1.5rem; margin: 0; }
+.au-stg { padding: .1rem .6rem; border-radius: 999px; background: #FFE9B8; color: #5C3B00; font-weight: 600; }
+
+/* ---------- TABLET / PHONE: logo sa itaas, form agad ---------- */
+@media (max-width: 860px) {
+    .au { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .au-brand { padding: 1.75rem 1.5rem 2rem; }
+    .au-id { width: 13rem; }
+    .au-foot { top: 1.6rem; }
+    .au-name { margin-top: .6rem; font-size: 1.0625rem; }
+    .au-box { margin: 0 auto auto; }
+    h1 { font-size: 1.75rem; margin-bottom: 1.25rem; }
+}

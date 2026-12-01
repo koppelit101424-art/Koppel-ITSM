@@ -32,7 +32,7 @@
         b.setAttribute('role', 'status');
         b.style.cssText = 'position:fixed;left:50%;bottom:1.25rem;transform:translateX(-50%);z-index:1080;display:flex;align-items:center;gap:.9rem;max-width:calc(100vw - 2rem);padding:.6rem .7rem .6rem 1rem;border-radius:.8rem;background:#92400e;color:#fff;font-size:.86rem;box-shadow:0 12px 32px rgba(15,23,42,.28)';
         b.innerHTML = '<span><b>Production ' + slot + ' preview.</b> Only you see this version. The data is real.</span><button type="button" class="btn btn-sm btn-light" style="white-space:nowrap">Exit preview</button>';
-        b.querySelector('button').addEventListener('click', () => { document.cookie = 'ITSM_PREVIEW=; path=/Koppel-ITSM; max-age=0; SameSite=Lax'; location.href = 'index.php?page=login'; });
+        b.querySelector('button').addEventListener('click', () => { document.cookie = 'ITSM_PREVIEW=; path=/Koppel-ITSM; max-age=0; SameSite=Lax'; location.href = '/Koppel-ITSM/ITSM/user/index.php?page=login'; });
         document.body.appendChild(b);
     }
     async function check() {

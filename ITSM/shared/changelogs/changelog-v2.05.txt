@@ -1,0 +1,24 @@
+title: One Login Page & Short Links
+users title: New login page and shorter links
+version: v2.05
+update: Minor
+date & time: 2026-12-02
+new:
+- [all] One login page for everyone. The system opens the right portal for your account.
+- [all] New design for the login, forgot password and reset password pages.
+- [all] Shorter links, for example /login and /user/tickets. Old bookmarks still work.
+- [all] A welcome pop-up after you sign in, with the things that need your attention. Open it again anytime: your name (upper right) > Quick view.
+- [all] New announcements are also sent by email. The person posting can turn this off for a post.
+
+improve:
+- [all] If you open a bookmark while signed out, you go to the login page first, then back to the page you wanted.
+- [all] Log out is now in the menu under your name (upper right), and asks you to confirm first.
+- [all] Logging out signs you out of both portals.
+- If several accounts share an email or Employee ID, the password decides which one opens. If that is not enough, the login page asks for the other one.
+
+fix:
+- The password reset link now opens the site where it was requested (it always opened production before).
+
+security:
+- Opening a page with ?page=login no longer skips the login check.
+- A new session ID is made at every login.

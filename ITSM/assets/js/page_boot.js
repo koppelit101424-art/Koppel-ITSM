@@ -49,6 +49,23 @@
     window.addEventListener('beforeprint', show);        // window.print() habang naglo-load
     setTimeout(show, 3000);                              // huwag maiwang blangko
 
+    /*
+     * Alin ang page ng URL: /admin/assets -> 'inventory/all_assets'; ?page=x -> 'x'
+     * Listahan: window.ITSM_ROUTES (shared/helpers/portal.php)
+     */
+    window.itsmPageOf = function (href) {
+        try {
+            var u = new URL(href || location.href, location.href);
+            return u.searchParams.get('page') || (window.ITSM_ROUTES || {})[u.pathname.split('/').pop()] || '';
+        } catch (e) { return ''; }
+    };
+    /* Kabaligtaran: 'inventory/all_assets' -> 'assets' (o ?page= kung walang maikli) */
+    window.itsmHref = function (page) {
+        var r = window.ITSM_ROUTES || {}, k;
+        for (k in r) if (r[k] === page) return k;
+        return 'index.php?page=' + page;
+    };
+
     window.itsmBoot = {
         show: show,
 

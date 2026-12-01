@@ -50,6 +50,11 @@ font-size:14px;
 white-space:nowrap;
 }
 
+/* USER MENU (shared/user_menu.php) */
+.user-menu{ min-width:220px; max-width:300px; }
+.user-menu .dropdown-item{ padding:.55rem 1rem; }
+.user-arrow{ color:#6b7280; }
+
 /* NOTIFICATION BADGE */
 .notification-badge{
 position:absolute;

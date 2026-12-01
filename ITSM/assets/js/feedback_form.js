@@ -84,7 +84,7 @@
         }
         document.addEventListener('itsm:open-link', e => {
             let u; try { u = new URL(e.detail.url, location.href).searchParams; } catch (_) { return; }
-            if (u.get('page') !== 'feedback' || !u.get('open') || !form.isConnected) return;
+            if (itsmPageOf(e.detail.url) !== 'feedback' || !u.get('open') || !form.isConnected) return;
             e.preventDefault();
             load();
             open(u.get('open'));

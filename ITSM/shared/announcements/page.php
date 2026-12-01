@@ -157,6 +157,10 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                     <div class="an-err"></div>
                 </div>
                 <div class="an-emoji-pop d-none" id="anEmojiPop" role="dialog" aria-label="Pick an emoji"></div>
+                <?php /* Email sa lahat: bagong post lang (nakatago kapag Edit; announcements.js) */
+                require_once __DIR__ . '/../helpers/announcement_email.php';
+                $anMailN = ann_email_count(ann_email_to($conn, (int) ($_SESSION['user_id'] ?? 0))); ?>
+                <label class="an-pin-opt mb-2" id="anMailOpt"><input class="form-check-input" type="checkbox" name="send_email" value="1" checked> <span><b>Email everyone</b><small>Sends this to <?= $anMailN ?> <?= $anMailN === 1 ? 'person' : 'people' ?> with a valid email<?= strpos(__DIR__, 'staging') !== false ? ' (staging: admins only, because the other emails are hidden)' : '' ?>.</small></span></label>
                 <label class="an-pin-opt"><input class="form-check-input" type="checkbox" name="pinned" value="1"> <span><b>Pin to the top</b><small>Shows as the featured announcement until unpinned.</small></span></label>
             </div>
             <div class="modal-footer an-c-foot">

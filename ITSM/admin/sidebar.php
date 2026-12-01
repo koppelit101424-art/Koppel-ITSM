@@ -56,57 +56,52 @@ $navGroup = function (string $icon, string $label, bool $open, string $inner) {
     <div class="sb-scroll">
         <!-- OVERVIEW -->
         <div class="menu-group-title">Overview</div>
-        <?= $navLink('?page=dashboard', 'bi bi-grid-1x2', 'Dashboard', $page == 'dashboard', 'dashboard.view') ?>
-        <?= $navLink('?page=announcement/announcements', 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', 'aannounce.view', ' data-nb="announce"') ?>
+        <?= $navLink(itsm_href('admin', 'dashboard'), 'bi bi-grid-1x2', 'Dashboard', $page == 'dashboard', 'dashboard.view') ?>
+        <?= $navLink(itsm_href('admin', 'announcement/announcements'), 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', 'aannounce.view', ' data-nb="announce"') ?>
 
         <!-- SERVICE DESK -->
         <div class="menu-group-title">Service desk</div>
         <?= $navGroup('bi bi-ticket-perforated', 'Tickets', in_array($page, $tickets_pages),
-                $navLink('?page=ticket/all_tickets', 'bi bi-inbox', 'All Tickets', $page == 'ticket/all_tickets', 'atickets.view_all', ' data-nb="ticket"')
-              . $navLink('?page=ticket/assigned_tickets', 'bi bi-person-check', 'Assigned Tickets', $page == 'ticket/assigned_tickets', 'atickets.view_assigned')
-              . $navLink('?page=ticket/sla', 'bi bi-stopwatch', 'SLA', $page == 'ticket/sla', 'sla.view')) ?>
-        <?= $navLink('?page=ticket/requests', 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', 'aitlmr.view', ' data-nb="it_lmr"') ?>
-        <?= $navLink('?page=ticket/purch_lmr', 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', 'apurch.view', ' data-nb="purch"') ?>
+                $navLink(itsm_href('admin', 'ticket/all_tickets'), 'bi bi-inbox', 'All Tickets', $page == 'ticket/all_tickets', 'atickets.view_all', ' data-nb="ticket"')
+              . $navLink(itsm_href('admin', 'ticket/assigned_tickets'), 'bi bi-person-check', 'Assigned Tickets', $page == 'ticket/assigned_tickets', 'atickets.view_assigned')
+              . $navLink(itsm_href('admin', 'ticket/sla'), 'bi bi-stopwatch', 'SLA', $page == 'ticket/sla', 'sla.view')) ?>
+        <?= $navLink(itsm_href('admin', 'ticket/requests'), 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', 'aitlmr.view', ' data-nb="it_lmr"') ?>
+        <?= $navLink(itsm_href('admin', 'ticket/purch_lmr'), 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', 'apurch.view', ' data-nb="purch"') ?>
 
-        <?= $navLink('?page=feedback', 'bi bi-bug', 'Issues', $page == 'feedback', 'afeedback.view', ' data-nb="feedback"') ?>
+        <?= $navLink(itsm_href('admin', 'feedback'), 'bi bi-bug', 'Issues', $page == 'feedback', 'afeedback.view', ' data-nb="feedback"') ?>
 
         <!-- ASSETS -->
         <div class="menu-group-title">Assets</div>
         <?= $navGroup('bi bi-box-seam', 'Inventory', in_array($page, $inventory_pages),
                 // Assets: naka-highlight din sa lumang ?page=inventory/asset_listing
-                $navLink('?page=inventory/all_assets', 'bi bi-hdd-stack', 'Assets', $page == 'inventory/all_assets' || $page == 'inventory/asset_listing', 'assets.view', ' data-nb="asset"')
-              . $navLink('?page=inventory/desktops', 'bi bi-pc-display', 'Desktops', $page == 'inventory/desktops', 'desktops.view')
-              . $navLink('?page=inventory/transactions', 'bi bi-receipt', 'Issuance', $page == 'inventory/transactions', 'tx.view', ' data-nb="issued"')) ?>
-        <?= $navLink('?page=inventory/credentials', 'bi bi-key', 'Credentials', $page == 'inventory/credentials', 'creds.view') ?>
+                $navLink(itsm_href('admin', 'inventory/all_assets'), 'bi bi-hdd-stack', 'Assets', $page == 'inventory/all_assets' || $page == 'inventory/asset_listing', 'assets.view', ' data-nb="asset"')
+              . $navLink(itsm_href('admin', 'inventory/desktops'), 'bi bi-pc-display', 'Desktops', $page == 'inventory/desktops', 'desktops.view')
+              . $navLink(itsm_href('admin', 'inventory/transactions'), 'bi bi-receipt', 'Issuance', $page == 'inventory/transactions', 'tx.view', ' data-nb="issued"')) ?>
+        <?= $navLink(itsm_href('admin', 'inventory/credentials'), 'bi bi-key', 'Credentials', $page == 'inventory/credentials', 'creds.view') ?>
 
         <!-- ADMINISTRATION -->
         <div class="menu-group-title">Administration</div>
         <?= $navGroup('bi bi-diagram-3', 'Organization', in_array($page, $organization_pages),
-                $navLink('?page=organization/company', 'bi bi-building', 'Company', $page == 'organization/company', 'org.company')
-              . $navLink('?page=organization/departments', 'bi bi-buildings', 'Departments', $page == 'organization/departments', 'org.departments')
-              . $navLink('?page=organization/users', 'bi bi-people', 'Users', $page == 'organization/users', 'users.view')) ?>
+                $navLink(itsm_href('admin', 'organization/company'), 'bi bi-building', 'Company', $page == 'organization/company', 'org.company')
+              . $navLink(itsm_href('admin', 'organization/departments'), 'bi bi-buildings', 'Departments', $page == 'organization/departments', 'org.departments')
+              . $navLink(itsm_href('admin', 'organization/users'), 'bi bi-people', 'Users', $page == 'organization/users', 'users.view')) ?>
         <?php if ($isAdminUser): ?>
             <?php /* Permissions: kung sino ang puwedeng gumawa ng ano (perm_rule_tb) */ ?>
-            <?= $navLink('?page=organization/permissions', 'bi bi-shield-check', 'Permissions', $page == 'organization/permissions', 'perms.manage') ?>
+            <?= $navLink(itsm_href('admin', 'organization/permissions'), 'bi bi-shield-check', 'Permissions', $page == 'organization/permissions', 'perms.manage') ?>
             <?php /* Logs: User Logs + System Logs (activity_logs) */ ?>
-            <?= $navLink('?page=logs', 'bi bi-journal-text', 'Logs', $page == 'logs', 'logs.view') ?>
-            <?= $navLink('?page=settings', 'bi bi-gear', 'Settings', $page == 'settings', 'settings.manage') ?>
+            <?= $navLink(itsm_href('admin', 'logs'), 'bi bi-journal-text', 'Logs', $page == 'logs', 'logs.view') ?>
+            <?= $navLink(itsm_href('admin', 'settings'), 'bi bi-gear', 'Settings', $page == 'settings', 'settings.manage') ?>
             <?php /* Control Panel: PR, kopya ng database, release (sa staging lang) */ ?>
-            <?= strpos(__DIR__, 'staging') !== false ? $navLink('?page=deploy', 'bi bi-rocket-takeoff', 'Control Panel', $page == 'deploy', 'deploy.view') : '' ?>
+            <?= strpos(__DIR__, 'staging') !== false ? $navLink(itsm_href('admin', 'deploy'), 'bi bi-rocket-takeoff', 'Control Panel', $page == 'deploy', 'deploy.view') : '' ?>
         <?php endif; ?>
 
         <!-- ACCOUNT -->
         <div class="menu-group-title">Account</div>
-        <?= $navLink('?page=help/center', 'bi bi-question-circle', 'Help Center', $page == 'help/center') ?>
-        <?= $navLink('?page=signature', 'bi bi-pen', 'My Signatures', $page == 'signature') ?>
-        <?= $navLink('?page=about', 'bi bi-info-circle', 'About ITSM', $page == 'about') ?>
+        <?= $navLink(itsm_href('admin', 'help/center'), 'bi bi-question-circle', 'Help Center', $page == 'help/center') ?>
+        <?= $navLink(itsm_href('admin', 'signature'), 'bi bi-pen', 'My Signatures', $page == 'signature') ?>
+        <?= $navLink(itsm_href('admin', 'about'), 'bi bi-info-circle', 'About ITSM', $page == 'about') ?>
     </div>
 
-    <!-- FOOTER -->
-    <div class="sidebar-footer">
-        <a class="sb-logout" href="logout.php" data-title="Log out"><i class="bi bi-box-arrow-right"></i><span class="menu-text">Log out</span></a>
-        <div class="sb-credit">Developed by <strong class="footer-text">Aljon Cardeno</strong></div>
-    </div>
 </nav>
 <script src="../assets/js/sidebar.js"></script>
 

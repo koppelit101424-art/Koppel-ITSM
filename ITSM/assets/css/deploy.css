@@ -15,6 +15,9 @@
 .dp-alert { display: flex; gap: .7rem; align-items: flex-start; padding: .75rem 1rem; border-radius: .75rem; margin-bottom: .75rem; font-size: .87rem; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
 .dp-alert.bad { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
 .dp-alert.info { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+.dp-alert.good { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
+.dp-alert > div:first-of-type { min-width: 0; flex: 1; }
+.dp-alert-acts { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; max-width: 100%; } .dp-alert .dp-alert-acts .btn { margin-left: 0; }
 .dp-alert code { color: inherit; background: rgba(255, 255, 255, .7); padding: .1rem .35rem; border-radius: .3rem; word-break: break-all; }
 .dp-alert details summary { cursor: pointer; font-weight: 600; }
 .dp-alert ul { margin: .35rem 0 0; padding-left: 1.1rem; }
@@ -59,6 +62,8 @@
 .dp-rows li > :last-child { color: #0f172a; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .dp-rows .bad { color: #b91c1c; } .dp-rows .warn { color: #b45309; } .dp-rows .good { color: #15803d; }
 .dp-acts { margin-top: auto; display: flex; flex-wrap: wrap; gap: .5rem; }
+.dp-stepbox { margin-top: auto; padding: .8rem .9rem; border-radius: .7rem; background: #f8fafc; border: 1px solid #e5e7eb; } .dp-stepbox p { margin: 0; font-size: .83rem; color: #475569; } .dp-stepbox .dp-acts { margin-top: .65rem; padding-top: 0; } .dp-stepbox .dp-why { display: block; margin-top: .4rem; }
+.dp-more .dropdown-menu { max-width: min(310px, calc(100vw - 32px)); } .dp-more .dropdown-item { display: flex; gap: .65rem; white-space: normal; font-size: .86rem; padding: .5rem .9rem; } .dp-more .dropdown-item small { display: block; color: #64748b; font-size: .76rem; } .dp-more .dropdown-item:active small { color: inherit; }
 .dp-why { width: 100%; font-size: .78rem; color: #64748b; }
 .dp-mini { width: 100%; font-size: .82rem; margin-bottom: .6rem; } .dp-mini th { font-weight: 600; color: #64748b; padding: .3rem 0; border-bottom: 1px solid #e5e7eb; } .dp-mini td { padding: .34rem 0; border-bottom: 1px solid #f1f5f9; } .dp-mini td:not(:first-child), .dp-mini th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -100,6 +105,8 @@
 .dp-when { border-top: 1px solid #e5e7eb; padding-top: 1rem; margin-top: 1rem; }
 .dp-seg { display: inline-flex; padding: 3px; border-radius: .6rem; background: #f1f5f9; margin-bottom: .9rem; } .dp-seg label { position: relative; } .dp-seg input { position: absolute; opacity: 0; inset: 0; } .dp-seg span { display: block; padding: .35rem .9rem; border-radius: .45rem; font-size: .85rem; font-weight: 600; color: #475569; cursor: pointer; } .dp-seg input:checked + span { background: #fff; color: #1E3A8A; box-shadow: 0 1px 3px rgba(15, 23, 42, .14); } .dp-seg input:focus-visible + span { outline: 2px solid #1E3A8A; }
 
+.dp-nights { display: flex; flex-wrap: wrap; gap: .5rem; } .dp-nights .btn { text-align: left; line-height: 1.3; } .dp-nights b, .dp-nights small { display: block; font-size: .82rem; } .dp-nights small { font-size: .76rem; opacity: .8; }
+
 /* ---------- JOB ---------- */
 .dp-result { display: none; padding: .75rem 1rem; border-radius: .7rem; margin-bottom: 1rem; font-size: .88rem; font-weight: 500; } .dp-result.done { display: block; background: #f0fdf4; color: #166534; } .dp-result.failed { display: block; background: #fef2f2; color: #991b1b; } .dp-result.queued { display: block; background: #eff6ff; color: #1e40af; }
 .dp-steps { list-style: none; margin: 0 0 1rem; padding: 0; }
@@ -121,3 +128,4 @@
 .dp-setup { font-size: .88rem; color: #334155; padding-left: 1.2rem; } .dp-setup li { margin-bottom: .45rem; }
 .dp-tags { display: flex; flex-wrap: wrap; gap: .3rem; font-size: .8rem; color: #64748b; } .dp-tags span { padding: .12rem .5rem; border-radius: 999px; background: #f1f5f9; color: #334155; font-weight: 600; }
 .dp-open-menu { display: flex; align-items: center; gap: .6rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #f1f5f9; } .dp-open-menu > span { font-size: .78rem; color: #64748b; }
+@media (max-width: 767px) { .dp-alert:has(.dp-alert-acts) { flex-wrap: wrap; } .dp-alert .dp-alert-acts { width: 100%; justify-content: flex-start; } }

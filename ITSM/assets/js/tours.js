@@ -92,7 +92,7 @@
     };
 
     let d = null, cur = null, stopWait = null;
-    const page = () => new URLSearchParams(location.search).get('page') || '';
+    const page = () => itsmPageOf() || '';
     const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch (_) { return null; } };
     const save = s => { try { s ? sessionStorage.setItem(KEY, JSON.stringify(s)) : sessionStorage.removeItem(KEY); } catch (_) {} };
     const visible = e => !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
@@ -103,7 +103,7 @@
         if (d) { try { d.destroy(); } catch (_) {} d = null; }
     }
     function end() { clear(); cur = null; save(null); }
-    function goTo(p) { const u = '?page=' + p; if (window.itsmNav) itsmNav.go(u); else location.href = u; }
+    function goTo(p) { const u = itsmHref(p); if (window.itsmNav) itsmNav.go(u); else location.href = u; }
 
     /* Hintayin ang elemento (pop-up / page) hanggang 9 segundo */
     function waitFor(sel, cb, fail, max) {
@@ -157,7 +157,7 @@
         const s = t.steps[cur.i];
         if (s.menu) {
             if (page() === s.menu) { step(cur.i + 1); return; }
-            const a = find('#sidebar a[href="?page=' + s.menu + '"]');
+            const a = find('#sidebar a[href="' + itsmHref(s.menu) + '"]');
             if (a && !a.classList.contains('perm-locked')) show(a, s); else { cur.i++; save(cur); goTo(s.menu); }
             return;
         }

@@ -18,6 +18,11 @@
  * ============================================================================
  */
 
+// Maiikling URL (/user/tickets) at redirect ng mga lumang ?page= link
+require_once __DIR__ . '/../shared/deploy/slot.php';
+require_once __DIR__ . '/../shared/helpers/portal.php';
+itsm_route_boot('user');
+
 $page = $_GET['page'] ?? 'announcements';
 
 include "includes/auth.php";
@@ -100,6 +105,7 @@ $ajax_endpoints = [
     'announcement_feedback' => '../shared/announcements/feedback_api.php',  // Announcements: Acknowledge + comments
     'feedback'              => '../shared/feedback/api.php',                 // Feedback: submit, mga report ko, usapan
     'help'                  => '../shared/help/api.php',                     // Help Center: tanong, articles, AI, insights
+    'get_welcome'           => '../shared/welcome/api.php',                  // Welcome / Quick view pop-up
     'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
 
     // Logs: bawat click / input / validation (assets/js/ui_tracker.js)
@@ -128,6 +134,7 @@ $print_pages = [
 <link rel="icon" type="image/x-icon" href="../assets/img/Koppel_bip.ico">
 <!-- Walang "pangit muna" pagka-reload: nakatago ang laman hanggang handa -->
 <link rel="stylesheet" href="../assets/css/page_boot.css">
+<?= itsm_routes_script('user') ?>
 <script src="../assets/js/page_boot.js"></script>
 <link href="../assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
 <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
@@ -152,7 +159,6 @@ $print_pages = [
 <?php endif; ?>
 
 <link rel="stylesheet" href="../assets/css/main.css">
-<!-- <link rel="stylesheet" href="../assets/css/login.css"> -->
 <link rel="stylesheet" href="../assets/css/mobile_sidebar.css">
 <link rel="stylesheet" href="../assets/css/header.css">
 <link rel="stylesheet" href="../assets/css/ticket.css">
@@ -208,9 +214,6 @@ $isPrintPage = in_array($page, $print_pages);
         <div class="content">
             <?php
                 switch($page){
-                        case "login":
-                        include "login.php";
-                        break;
                     case "feedback":
                         include "feedback/feedback.php";
                         break;

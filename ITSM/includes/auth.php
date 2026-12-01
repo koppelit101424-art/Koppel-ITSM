@@ -30,18 +30,8 @@ require_once __DIR__ . '/../shared/helpers/logger.php';
 // Production 1 / 2 (shared/deploy/slot.php): hiwalay ang session ng bawat isa,
 // kaya kailangang mag-login ulit para makapasok sa bagong release.
 require_once __DIR__ . '/../shared/deploy/slot.php';
-if (session_status() === PHP_SESSION_NONE) {
-    ini_set('session.gc_maxlifetime', 28800);
-    $env = (strpos(__DIR__, 'staging') !== false) ? 'STG' : 'PRD';
-    session_name("ITSM_{$env}" . itsm_slot_suffix() . "_ADMIN");        // cookie name: ITSM_STG_ADMIN
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path'     => '/',
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_start();
-}
+require_once __DIR__ . '/../shared/helpers/portal.php';
+itsm_session_start('admin');
 
 /*
  * VIEW AS USER (tunay na POV, read-only): ?imp=<token> mula sa Permissions page,
@@ -51,46 +41,30 @@ require_once __DIR__ . '/../shared/helpers/impersonate.php';
 itsm_imp_boot();
 
 
-$timeout = 19000000; // 15 minutes
-
 itsm_slot_boot();
 
-$currentPage = $_GET['page'] ?? '';
-
-/* ALLOW LOGIN PAGE */
-if ($currentPage == 'login') {
-    return;
+/* HINDI NAKA-LOGIN (bookmark, link sa email, lumang URL) -> iisang login page */
+if (empty($_SESSION['user_id'])) {
+    itsm_to_login();
 }
 
-/* USER NOT LOGGED IN */
-if (!isset($_SESSION['user_id'])) {
-    header("Location: index.php?page=login");
-    exit;
-}
-
-/* CHECK INACTIVITY */
-if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY']) > $timeout) {
+/* MATAGAL NA WALANG GINAGAWA (itsm_portal_timeout) */
+if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY']) > itsm_portal_timeout('admin')) {
 
     log_activity('session_timeout', 'auth', 'was logged out of the Admin portal for inactivity', [], 'warning');
 
     session_unset();
     session_destroy();
-
-    header("Location: index.php?page=login&msg=timeout");
-    exit;
+    itsm_to_login('timeout');
 }
 
 /* UPDATE ACTIVITY */
 $_SESSION['LAST_ACTIVITY'] = time();
 
-/* ROLE CHECK */
-if (!in_array($_SESSION['user_type'] ?? '', ['admin','agent','manager'], true)) {
-
-                                                                                                                                                                                                                                           log_activity('access_denied', 'auth', 'was blocked from the Admin portal (not admin / agent / manager)', [], 'warning');
-
-    //session_unset();
-    //session_destroy();
-
-    header("Location: index.php?page=login");
-    exit;
+/* ROLE CHECK: admin / agent / manager lang */
+if (itsm_portal_of($_SESSION['user_type'] ?? null) !== 'admin') {
+    log_activity('access_denied', 'auth', 'was blocked from the Admin portal (not admin / agent / manager)', [], 'warning');
+    $_SESSION = [];
+    session_destroy();
+    itsm_to_login();
 }

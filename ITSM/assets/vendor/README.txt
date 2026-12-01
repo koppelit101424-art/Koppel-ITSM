@@ -24,6 +24,8 @@
            https://cdn.datatables.net/<ver>/
            https://cdnjs.cloudflare.com/ajax/libs/font-awesome/<ver>/
 
+           hanken-grotesk (font ng login): npm @fontsource-variable/hanken-grotesk (OFL)
+
  KAUGNAY : assets/css/page_boot.css + assets/js/page_boot.js -> nakatago
            ang laman hanggang handa (walang "pangit muna" pagka-reload).
 ============================================================================

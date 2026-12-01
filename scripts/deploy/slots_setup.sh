@@ -94,6 +94,7 @@ RewriteCond %{HTTP_COOKIE} (?:^|;\s*)ITSM_SLOT=([12])(?:;|\$)
 RewriteCond $S/drain%1 -f
 RewriteCond %{QUERY_STRING} !(?:^|&)page=login(?:&|\$)
 RewriteCond %{REQUEST_URI} !/login\.php\$
+RewriteCond %{REQUEST_URI} !/(?:login|logout|forgot-password|reset-password)/?\$
 RewriteCond %{HTTP_COOKIE} (?:^|;\s*)ITSM_SLOT=([12])(?:;|\$)
 RewriteRule ^ - [E=ITSM_TO:%1]
 RewriteCond %{HTTP_COOKIE} (?:^|;\s*)ITSM_PREVIEW=([0-9a-f]{32})(?:;|\$)

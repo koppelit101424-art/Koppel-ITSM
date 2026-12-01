@@ -38,26 +38,21 @@ $navLink = function (string $href, string $icon, string $label, bool $active, st
 
     <div class="sb-scroll">
         <div class="menu-group-title">Overview</div>
-        <?= $navLink('?page=announcement/announcements', 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', ' data-perm="announce.view" data-nb="announce"') ?>
+        <?= $navLink(itsm_href('user', 'announcement/announcements'), 'bi bi-megaphone', 'Announcements', $page == 'announcement/announcements', ' data-perm="announce.view" data-nb="announce"') ?>
 
         <div class="menu-group-title">My work</div>
-        <?= $navLink('?page=ticket/all_tickets', 'bi bi-ticket-perforated', 'My Tickets', $page == 'ticket/all_tickets', ' data-perm="tickets.view_own" data-nb="ticket"') ?>
-        <?= $navLink('?page=transaction/transactions', 'bi bi-laptop', 'Issued Assets', $page == 'transaction/transactions', ' data-perm="mytx.view" data-nb="issued"') ?>
+        <?= $navLink(itsm_href('user', 'ticket/all_tickets'), 'bi bi-ticket-perforated', 'My Tickets', $page == 'ticket/all_tickets', ' data-perm="tickets.view_own" data-nb="ticket"') ?>
+        <?= $navLink(itsm_href('user', 'transaction/transactions'), 'bi bi-laptop', 'Issued Assets', $page == 'transaction/transactions', ' data-perm="mytx.view" data-nb="issued"') ?>
 
         <div class="menu-group-title">Requests</div>
-        <?= $navLink('?page=ticket/requests', 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', ' data-perm="itlmr.view_own" data-nb="it_lmr"') ?>
-        <?= $navLink('?page=ticket/purch_lmr', 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', ' data-perm-any="purch.view_own purch.view_dept purch.view_group purch.view_all" data-nb="purch"') ?>
+        <?= $navLink(itsm_href('user', 'ticket/requests'), 'bi bi-file-earmark-text', 'IT LMR', $page == 'ticket/requests', ' data-perm="itlmr.view_own" data-nb="it_lmr"') ?>
+        <?= $navLink(itsm_href('user', 'ticket/purch_lmr'), 'bi bi-cart3', 'Purchasing LMR', $page == 'ticket/purch_lmr', ' data-perm-any="purch.view_own purch.view_dept purch.view_group purch.view_all" data-nb="purch"') ?>
 
         <div class="menu-group-title">Support</div>
-        <?= $navLink('?page=feedback', 'bi bi-chat-square-text', 'Feedback', $page == 'feedback', ' data-nb="feedback"') ?>
-        <?= $navLink('?page=help/center', 'bi bi-question-circle', 'Help Center', $page == 'help/center') ?>
-        <?= $navLink('?page=about', 'bi bi-info-circle', 'About ITSM', $page == 'about') ?>
+        <?= $navLink(itsm_href('user', 'feedback'), 'bi bi-chat-square-text', 'Feedback', $page == 'feedback', ' data-nb="feedback"') ?>
+        <?= $navLink(itsm_href('user', 'help/center'), 'bi bi-question-circle', 'Help Center', $page == 'help/center') ?>
+        <?= $navLink(itsm_href('user', 'about'), 'bi bi-info-circle', 'About ITSM', $page == 'about') ?>
     </div>
 
-    <!-- FOOTER -->
-    <div class="sidebar-footer">
-        <a class="sb-logout" href="logout.php" data-title="Log out"><i class="bi bi-box-arrow-right"></i><span class="menu-text">Log out</span></a>
-        <div class="sb-credit">Developed by <strong class="footer-text">Aljon Cardeno</strong></div>
-    </div>
 </nav>
 <script src="../assets/js/sidebar.js"></script>

@@ -101,7 +101,7 @@ function slot_health(int $n, bool $preview): string
     try {
         $seen = [];
         foreach (['user', 'admin'] as $p) {
-            $a = ['curl', '-sk', '-m', '20', '-D', '-', '-o', '/dev/null', dp_conf('url') . "/ITSM/$p/index.php?page=login"];
+            $a = ['curl', '-skL', '--max-redirs', '4', '-m', '20', '-D', '-', '-o', '/dev/null', dp_conf('url') . "/ITSM/$p/index.php?page=login"];
             if ($cookie !== '') array_splice($a, 1, 0, ['-H', "Cookie: $cookie"]);
             $h = dp_run($a, ['fail' => 'The site did not answer.'])[0];
             if (!preg_match('~^HTTP/\S+ 200~m', $h)) throw new DeployFail("The $p login page did not open: " . trim(strtok($h, "\n")));
@@ -251,7 +251,13 @@ function job_release(array $p): array
     $pf = DeployJob::step('Check the release', static fn() => release_preflight(true));
     if ($pf['block']) throw new DeployFail(implode(' ', $pf['block']));
     if (($p['sha'] ?? '') !== $pf['sha']) throw new DeployFail('GitHub has a newer commit than the one you reviewed. Check the release again.');
-    if ($pf['warn'] && empty($p['ack'])) throw new DeployFail('Confirm the warnings first.');
+    if (isset($p['_sched_warn'])) {
+        // Naka-schedule: walang pipindot. Bagong edit sa live production lang ang humaharang; ang iba ay nakatala lang.
+        foreach ($pf['warn'] as $w) {
+            DeployJob::log("   warning: $w");
+            if (strpos($w, 'edited directly in Production') !== false && !in_array($w, $p['_sched_warn'], true)) throw new DeployFail("This is new since it was scheduled: $w Nothing was changed.");
+        }
+    } elseif ($pf['warn'] && empty($p['ack'])) throw new DeployFail('Confirm the warnings first.');
     $n = $pf['slot']; $dir = slot_dir($n); $sha = $pf['sha'];
     $ver = trim((string) ($p['version'] ?? ''));
     DeployJob::step('Check the version', static function () use ($ver, $sha) {

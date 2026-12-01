@@ -26,7 +26,7 @@
     if (window.__itsmLive) return;
     window.__itsmLive = true;
 
-    const page = () => new URLSearchParams(location.search).get('page') || '';
+    const page = () => itsmPageOf() || '';
     const isDT = id => window.jQuery && jQuery.fn.dataTable && jQuery.fn.dataTable.isDataTable('#' + id);
     const PAGES = {
         'ticket/requests':            { m: 'it_lmr',   run: syncLmr },

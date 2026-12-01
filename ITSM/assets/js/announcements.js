@@ -869,6 +869,8 @@
         F('note').value = d ? d.note : '';
         (form.querySelector(`input[name="category"][value="${d ? d.category : 'general'}"]`) || {}).checked = true;
         F('pinned').checked = !!(d && d.pinned);
+        F('send_email').checked = !d;                                   // email: bagong post lang, hindi sa Edit
+        $('anMailOpt').classList.toggle('d-none', !!d);
         countUp();
         $('anCTitle').textContent = d ? 'Edit announcement' : 'New announcement';
         $('anSave').querySelector('span').textContent = d ? 'Save changes' : 'Post';

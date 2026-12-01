@@ -77,15 +77,6 @@
 .sidebar.collapsed a::after { display: none !important; }
 .sidebar.collapsed a.active:not(.dropdown-btn)::before { left: -.65rem; }
 
-/* ---------- FOOTER ---------- */
-.sidebar .sidebar-footer { margin-top: 0; padding: .6rem 0 .8rem; border-top: 1px solid var(--sb-line); display: block !important; font-size: .72rem; color: var(--sb-muted); }
-.sidebar .sb-logout { color: #fca5a5 !important; }
-.sidebar .sb-logout > i:first-child { color: #fca5a5 !important; }
-.sidebar .sb-logout:hover { background: rgba(239, 68, 68, .15) !important; color: #fecaca !important; }
-.sb-credit { padding: .4rem 1.4rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sb-credit strong { color: #c7d2fe !important; font-weight: 600; }
-.sidebar.collapsed .sb-credit { display: none; }
-
 /* ---------- TOOLTIP (collapsed) ---------- */
 .sb-tip { position: fixed; z-index: 2000; pointer-events: none; padding: .35rem .7rem; border-radius: .45rem; background: #0f172a; color: #fff;
     font: 500 .78rem/1.2 Inter, system-ui, sans-serif; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); opacity: 0; transform: translateX(-4px); transition: opacity .12s, transform .12s; }

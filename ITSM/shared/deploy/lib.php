@@ -31,7 +31,7 @@ if (!function_exists('dpw_dir')) {
                 'preview' => ['deploy.release', false, ''], 'tag' => ['deploy.commit', true, ''], 'release' => ['deploy.release', true, 'RELEASE'], 'switch' => ['deploy.release', true, 'SWITCH'],
                 'transfer' => ['deploy.release', true, 'TRANSFER'], 'rollback' => ['deploy.release', true, 'ROLL BACK'],
                 // schedule: RELEASE o SWITCH ang ita-type (api.php)
-                'schedule' => ['deploy.release', true, ''], 'unschedule' => ['deploy.release', false, ''],
+                'schedule' => ['deploy.release', true, ''], 'reschedule' => ['deploy.release', true, 'CHANGE'], 'schedule_now' => ['deploy.release', true, 'GO LIVE'], 'unschedule' => ['deploy.release', false, ''],
                 // GitHub account (puwede kahit wala pang sign-in)
                 'gh_config' => ['deploy.release', true, ''], 'gh_login' => ['deploy.view', false, ''], 'gh_cancel' => ['deploy.view', false, ''], 'gh_logout' => ['deploy.view', false, ''], 'gh_check' => ['deploy.view', false, '']];
     }

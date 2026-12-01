@@ -973,7 +973,7 @@ jQuery(function ($) {
         let q;
         try { q = new URL(e.detail.url, location.href).searchParams; } catch (_) { return; }
         const id = q.get('request_id');
-        if (!id || q.get('page') !== pageParam || !listEl.isConnected) return;
+        if (!id || itsmPageOf(e.detail.url) !== pageParam || !listEl.isConnected) return;
         e.preventDefault();
         if (viewOpen && (saving || !okToLeave())) return;
         const open = () => { if (viewOpen) { showTab('details'); fillDetails(id, 'lmr'); setUrl(false); window.scrollTo(0, 0); markOpened(); } else openDetails(id); };
@@ -1009,7 +1009,7 @@ jQuery(function ($) {
         markOpened();
     }
     window.addEventListener('popstate', () => {
-        const page = new URLSearchParams(location.search).get('page');
+        const page = itsmPageOf();
         if (page !== pageParam) return;                      // ibang page: page_nav.js na ang bahala
         if (viewOpen && !skipAsk && (saving || !okToLeave())) {
             setUrl(true);                                    // ayaw umalis: ibalik ang URL
@@ -1018,7 +1018,7 @@ jQuery(function ($) {
         skipAsk = false;
         applyUrl();
     });
-    const pageParam = new URLSearchParams(location.search).get('page');
+    const pageParam = itsmPageOf();
     // Link palabas ng page (sidebar atbp.) o pagsara ng tab habang may hindi pa naka-save
     let leaving = false;
     document.addEventListener('click', e => {
