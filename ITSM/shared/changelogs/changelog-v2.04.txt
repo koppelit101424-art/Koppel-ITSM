@@ -1,0 +1,12 @@
+title: Connection Check & Latest Files
+users title: Fewer false "No internet" messages
+version: v2.04
+update: Minor
+date & time: 2026-12-02
+improve:
+- [all] "No internet connection" appears only after 3 failed checks in a row, and it goes away faster once the connection is back.
+- [all] When the server answers with an error, the message now says the server has a problem instead of "No internet connection".
+
+fix:
+- [all] After an update, pages could still use old files saved in the browser. The latest files are now always used.
+- [all] A sleeping computer or a change of Wi-Fi no longer shows "No internet connection" when the server can be reached.
