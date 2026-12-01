@@ -99,3 +99,18 @@ RewriteRule ^ITSM/uploads/signatures(/|$) - [F,L,NC]
     AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml text/javascript
     AddOutputFilterByType DEFLATE application/javascript application/x-javascript application/json application/xml image/svg+xml
 </IfModule>
+
+# ----------------------------------------------------------------------------
+#  7. JS AT CSS: LAGING ANG TAMANG VERSION
+#     Bakit: iisang link ang Production 1 at 2, at walang version ang mga link
+#     ng JS / CSS, kaya nagagamit ng browser ang LUMANG kopya pagkatapos ng
+#     release. no-cache = itatanong muna sa server kung nagbago (304 kapag
+#     hindi; mabilis, hindi dina-download ulit).
+# ----------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    <FilesMatch "\.(js|css)$">
+        Header set Cache-Control "no-cache"
+        # Ang gzip ay nagdadagdag ng "-gzip" sa ETag; kung hindi aalisin, hindi nagiging 304
+        RequestHeader edit* If-None-Match "-gzip\"" "\""
+    </FilesMatch>
+</IfModule>

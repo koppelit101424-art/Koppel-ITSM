@@ -9,6 +9,10 @@
  *              - "Reconnecting..."         (dilaw)  - bumabalik na, tinitiyak pa
  *              - "Connected"               (berde)  - ok na, kusang nawawala
  *              - "Slow connection"         (dilaw)  - mabagal sumagot ang server
+ *            Hindi agad-agad: 3 sunod na palyang check bago sabihing wala.
+ *            Ang "offline" ng browser ay tinitiyak muna sa server (puwedeng
+ *            walang internet pero abot pa ang server, o nag-iba lang ng Wi-Fi).
+ *            Sumagot ng 5xx ang server = "server problem", hindi internet.
  *            Habang WALANG koneksyon, natatakpan ang buong website at hindi
  *            ito mapipindot / ma-type-an (para walang data na mawala o
  *            ma-submit nang kalahati). Bumabalik lang kapag 2 sunod na
@@ -39,12 +43,14 @@
     const PROBE_TIMEOUT  = 8000;   // ilang ms bago ituring na palya ang isang check
     const SLOW_MS        = 3000;   // mas mabagal dito = "Slow connection"
     const RETRY_MIN      = 2000;   // unang retry habang offline
-    const RETRY_MAX      = 15000;  // pinakamatagal na pagitan ng retry
+    const RETRY_MAX      = 8000;   // pinakamatagal na pagitan ng retry
+    const FAIL_NEEDED    = 3;      // ilang sunod na palya bago sabihing walang koneksyon
     const STABLE_NEEDED  = 2;      // ilang sunod na ok bago ituring na stable
 
     let state     = 'online';      // online | checking | offline | reconnecting
     let okStreak  = 0;
     let failCount = 0;
+    let lastStatus = 0;            // HTTP status ng huling palya (0 = walang sagot)
     let timer     = null;
     let probing   = false;
     let retryIn   = RETRY_MIN;
@@ -160,13 +166,15 @@
     function probe() {
         const ctrl = new AbortController();
         const kill = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT);
-        const started = performance.now();
+        const started = performance.now(), t0 = Date.now(), wasHidden = document.hidden;
+        // Natulog ang computer / tab habang naghihintay: hindi ito tunay na palya
+        const stale = () => wasHidden || document.hidden || Date.now() - t0 > PROBE_TIMEOUT + 2000;
 
         return nativeFetch(PING_URL + '?t=' + Date.now(), {
             cache: 'no-store', credentials: 'same-origin', signal: ctrl.signal
         })
-            .then(res => ({ ok: res.status < 500, ms: performance.now() - started }))
-            .catch(() => ({ ok: false, ms: performance.now() - started }))
+            .then(res => ({ ok: res.status < 500, status: res.status, ms: performance.now() - started }))
+            .catch(() => ({ ok: false, status: 0, stale: stale(), ms: performance.now() - started }))
             .finally(() => clearTimeout(kill));
     }
 
@@ -178,7 +186,7 @@
         // Offline: ipakita ang bilang ng segundo bago ang susunod na try
         if (state === 'offline' && ms > 0) {
             let left = Math.ceil(ms / 1000);
-            const tick = () => render('offline', 'No internet connection. Retrying in ' + left + 's…');
+            const tick = () => render('offline', (lastStatus ? 'The server has a problem (' + lastStatus + ').' : 'No internet connection.') + ' Retrying in ' + left + 's…');
             tick();
             countdown = setInterval(() => { left--; if (left > 0) tick(); else clearInterval(countdown); }, 1000);
         }
@@ -193,13 +201,7 @@
         if (probing) return;
         if (document.hidden && state === 'online') { schedule(HEARTBEAT); return; }
 
-        // Sabi ng browser walang network: hindi na kailangang mag-ping
-        if (navigator.onLine === false) {
-            goOffline();
-            return;
-        }
-
-        if (state === 'offline') render('reconnecting', 'Reconnecting…');
+        if (state === 'offline') { clearInterval(countdown); render('reconnecting', 'Reconnecting…'); }
 
         probing = true;
         const r = await probe();
@@ -242,15 +244,18 @@
             return;
         }
 
-        // Palya
+        if (r.stale) { schedule(document.hidden ? HEARTBEAT : 500); return; }
+
+        // Palya: 1 = tahimik na ulitin ; 2 = "Connecting…" ; 3 = wala nga
         okStreak = 0;
         failCount++;
-
-        if (state === 'online' && failCount < 2) {
-            // Isang palya pa lang: baka sandali lang; tingnan ulit agad
-            setState('checking');
-            render('checking', 'Connecting… checking your connection');
-            schedule(1500);
+        lastStatus = r.status;
+        if ((state === 'online' || state === 'checking') && failCount < FAIL_NEEDED) {
+            if (failCount === FAIL_NEEDED - 1) {
+                setState('checking');
+                render('checking', 'Connecting… checking your connection');
+            }
+            schedule(failCount * 1000);
             return;
         }
         goOffline();
@@ -267,7 +272,7 @@
     // ---------------------------------------------------------------------
     //  EVENTS NG BROWSER
     // ---------------------------------------------------------------------
-    window.addEventListener('offline', () => { failCount = 2; goOffline(); });
+    window.addEventListener('offline', () => schedule(0));       // tiyakin muna sa server
     window.addEventListener('online',  () => {
         retryIn = RETRY_MIN;
         if (state !== 'online') { render('reconnecting', 'Reconnecting…'); setState('reconnecting'); }
@@ -278,8 +283,7 @@
     // Kapag binuksan ang page habang offline na
     document.addEventListener('DOMContentLoaded', () => {
         build();
-        if (navigator.onLine === false) goOffline();
-        else schedule(HEARTBEAT);
+        schedule(navigator.onLine === false ? 0 : HEARTBEAT);
     });
 
     window.itsmNet = {
