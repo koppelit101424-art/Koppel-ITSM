@@ -125,6 +125,11 @@
               </div>
 
               <div class="mb-2">
+                <label class="text-muted small">Date Purchased</label>
+                <p id="modalItemPurchased" class="fw-semibold mb-0">—</p>
+              </div>
+
+              <div class="mb-2">
                 <label class="text-muted small">Type</label>
                 <p id="modalItemType" class="fw-semibold mb-0">—</p>
               </div>

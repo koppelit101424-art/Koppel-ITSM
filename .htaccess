@@ -34,6 +34,15 @@ RewriteCond %{THE_REQUEST} \s/+Koppel-ITSM-[12]/
 RewriteRule ^(.*)$ /Koppel-ITSM/$1 [R=302,L]
 
 # ----------------------------------------------------------------------------
+#  MAIKLING LINK: /Koppel-ITSM/ o kulang ang huling "/" -> tamang portal
+#  (kung hindi: 403, o dumadaan muna sa /Koppel-ITSM-1/)
+# ----------------------------------------------------------------------------
+RewriteCond %{THE_REQUEST} \s/+(Koppel-ITSM(?:-staging)?)/(?:ITSM/?)?[\s?]
+RewriteRule ^(?:ITSM/?)?$ /%1/ITSM/user/ [R=302,L]
+RewriteCond %{THE_REQUEST} \s/+(Koppel-ITSM(?:-staging)?)/ITSM/(user|admin)[\s?]
+RewriteRule ^ITSM/(?:user|admin)$ /%1/ITSM/%2/ [R=302,L]
+
+# ----------------------------------------------------------------------------
 #  REALTIME (scripts/realtime_hub.php)
 #     /ITSM/rt/sub -> realtime hub sa 127.0.0.1 (Server-Sent Events).
 #     Bawat environment ay may sariling port (tingnan ang .realtime/config.php):

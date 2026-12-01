@@ -35,6 +35,7 @@ $iamUsers = $conn->query("SELECT u.user_id, u.fullname, u.department, u.area
 $iamE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 // Mga group (Edit > Group): ilipat ang item sa group / gawing mag-isa
 require_once __DIR__ . '/item_groups.php';
+require_once __DIR__ . '/issuance_helpers.php';      // issuance_reason_fields()
 $iamGroups = item_group_list($conn);
 require_once __DIR__ . '/../../ticket/includes/lmr_helpers.php';
 // Mga LMR No ng bawat user (siya ang requestor) na Pending pa at HINDI consumable
@@ -203,13 +204,17 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
             <!-- ============ 3. RECEIVING ============ -->
             <div class="section-title"><i class="fas fa-boxes-stacked me-1"></i> Receiving</div>
             <div class="row g-3">
-              <div class="col-md-6">
+              <div class="col-md-4">
                 <label class="form-label req" for="editItemQty">Quantity</label>
                 <input type="number" id="editItemQty" name="quantity" class="form-control" min="0" step="1" required>
               </div>
-              <div class="col-md-6">
+              <div class="col-md-4">
                 <label class="form-label req" for="editItemDate">Date Received</label>
                 <input type="date" id="editItemDate" name="date_received" class="form-control" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="editItemPurchased">Date Purchased</label>
+                <input type="date" id="editItemPurchased" name="date_purchased" class="form-control" max="<?= date('Y-m-d') ?>">
               </div>
               <div class="col-12">
                 <label class="form-label" for="editItemDesc">Description / Notes</label>
@@ -312,8 +317,9 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
                 <label class="form-label req" for="handOutDate" id="handOutDateLabel">Date Issued</label>
                 <input type="date" id="handOutDate" name="action_date" class="form-control" required>
               </div>
+              <div class="col-12" id="handOutReasonWrap"><?= issuance_reason_fields('handOutReason', true) ?></div>
               <div class="col-12">
-                <label class="form-label" for="handOutRemarks">Remarks</label>
+                <label class="form-label" for="handOutRemarks">Remarks <span class="text-muted small">(additional info)</span></label>
                 <textarea id="handOutRemarks" name="remarks" class="form-control" rows="3"></textarea>
               </div>
             </div>
@@ -450,6 +456,7 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
             el('editItemSerial').value    = item.serial_number;
             el('editItemQty').value       = item.quantity;
             el('editItemDate').value      = (item.date_received || '').slice(0, 10);
+            el('editItemPurchased').value = (item.date_purchased || '').slice(0, 10);
             el('editItemDesc').value      = item.description;
             if (el('editItemGroup')) { el('editItemGroup').value = item.group_id ? String(item.group_id) : ''; syncEditGroup(); }
             const s = specs || {};
@@ -515,6 +522,8 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
         el('handOutDate').required = mode === 'issue';
         el('handOutLmrStatus').classList.toggle('d-none', mode !== 'issue');   // IT LMR + Request Status: Issue lang
         el('handOutLmrPickWrap').classList.toggle('d-none', mode !== 'issue');
+        el('handOutReasonWrap').classList.toggle('d-none', mode !== 'issue');            // Reason: Issue lang
+        document.querySelectorAll('#handOutForm input[name="reason"]').forEach(r => { r.disabled = mode !== 'issue'; });
         setUserOptions(mode);
         el('handOutDateLabel').classList.toggle('req', mode === 'issue');
     }

@@ -12,7 +12,7 @@
  *                 bubuksan ang All Assets at ang Edit pop-up ng item na iyon
  *
  *  DATA    : $_POST: item_id, item_code, name, brand, model, serial_number,
- *            description, quantity, date_received, type_id, condition,
+ *            description, quantity, date_received, date_purchased (optional), type_id, condition,
  *            at specs (cpu, ram, rom, motherboard, os, key, antivirus,
  *            comp_name). Tables: item_tb, laptop_pc_specs.
  *
@@ -58,6 +58,9 @@ $serial      = item_normalize_serial(item_action_post('serial_number'));   // bl
 $description = item_action_post('description');
 $quantityRaw = item_action_post('quantity');
 $dateRecv    = item_action_post('date_received');
+require_once __DIR__ . '/../includes/item_purchased.php';
+$hasPurch    = isset($_POST['date_purchased']) && item_purchased_ready($conn);   // lumang form = huwag galawin
+$purchased   = item_action_post('date_purchased');
 $typeId      = (int) item_action_post('type_id');
 $conditionId = (int) item_action_post('condition');
 
@@ -68,6 +71,7 @@ if ($model === '') { $errors[] = 'Model is required.'; }
 if (!preg_match('/^\d+$/', $quantityRaw)) { $errors[] = 'Quantity must be 0 or more.'; }
 if (!item_action_valid_date($dateRecv))   { $errors[] = 'Date Received is not a valid date.'; }
 
+if ($hasPurch && !item_purchased_valid($purchased)) { $errors[] = 'Date Purchased is not a valid date.'; }
 $check = $conn->prepare('SELECT 1 FROM item_type WHERE type_id = ?');
 $check->bind_param('i', $typeId);
 $check->execute();
@@ -154,6 +158,7 @@ try {
         $quantity, $dateRecv, $typeId, $conditionId, $itemId);
     $stmt->execute();
     $stmt->close();
+    if ($hasPurch) item_purchased_save($conn, $itemId, $purchased);
 
     if ($groupsOk) {
         if ($makeGroup) {
@@ -212,9 +217,10 @@ $compare = [
     'date_received' => $dateRecv, 'type_id' => $typeId, 'condition_id' => $conditionId,
 ];
 if ($groupsOk) { $compare['group_id'] = $newGroupId; }
+if ($hasPurch) { $compare['date_purchased'] = $purchased; }
 foreach ($compare as $field => $new) {
-    if ((string) $old[$field] !== (string) $new) {
-        $changes[$field] = ['from' => $old[$field], 'to' => $new];
+    if ((string) ($old[$field] ?? '') !== (string) $new) {
+        $changes[$field] = ['from' => $old[$field] ?? null, 'to' => $new];
     }
 }
 log_activity('edit', 'inventory', 'updated ' . itsm_log_label($name, $itemId),

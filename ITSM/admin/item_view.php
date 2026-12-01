@@ -163,6 +163,9 @@ h2 {
             <div class="label">Date Received</div>
             <div class="value"><?= htmlspecialchars($item['date_received']) ?></div>
 
+            <div class="label">Date Purchased</div>
+            <div class="value"><?= htmlspecialchars(($item['date_purchased'] ?? '') ?: 'N/A') ?></div>
+
             <div class="label">Condition</div>
             <div class="value"><?= htmlspecialchars($item['condition_name'] ?? 'N/A') ?></div>
         </div>

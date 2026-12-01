@@ -26,7 +26,8 @@ if (!function_exists('itsm_slot')) {
     }
     function itsm_slot_suffix(): string { return itsm_slot() ? (string) itsm_slot() : ''; }
 
-    /* May bago na bang version: 'live' | 'moving' (puwede pang tapusin ang ginagawa) | 'closed' */
+    /* May bago na bang version: 'live' | 'moving' (puwede pang tapusin ang ginagawa) | 'closed'
+       'preview' = admin na sumisilip (cookie mula sa Control Panel) */
     function itsm_slot_status(): string
     {
         $s = itsm_slot();
@@ -34,6 +35,8 @@ if (!function_exists('itsm_slot')) {
         clearstatcache();
         $active = is_file(ITSM_SLOTS_DIR . '/active2') ? 2 : 1;
         if ($active === $s) return 'live';
+        $p = (string) ($_COOKIE['ITSM_PREVIEW'] ?? '');
+        if (preg_match('/^[0-9a-f]{32}$/', $p) && is_file(ITSM_SLOTS_DIR . "/preview-$p")) return 'preview';
         return is_file(ITSM_SLOTS_DIR . "/drain$s") ? 'moving' : 'closed';
     }
     function itsm_slot_boot(): void
@@ -43,11 +46,11 @@ if (!function_exists('itsm_slot')) {
         if (!headers_sent()) {
             header("X-ITSM-Slot: $s");
             // Preview ng admin: huwag idikit sa standby
-            if (($_COOKIE['ITSM_SLOT'] ?? '') !== (string) $s && itsm_slot_status() !== 'closed')
+            if (($_COOKIE['ITSM_SLOT'] ?? '') !== (string) $s && in_array(itsm_slot_status(), ['live', 'moving'], true))
                 setcookie('ITSM_SLOT', (string) $s, ['path' => '/Koppel-ITSM', 'httponly' => true, 'samesite' => 'Lax']);
         }
         $u = (int) ($_SESSION['user_id'] ?? 0);
-        if ($u > 0 && time() - (int) ($_SESSION['slot_seen'] ?? 0) > 60) {
+        if ($u > 0 && itsm_slot_status() !== 'preview' && time() - (int) ($_SESSION['slot_seen'] ?? 0) > 60) {
             $_SESSION['slot_seen'] = time();
             $f = strtolower(ITSM_PORTAL) . "_$u";
             @touch(ITSM_SLOTS_DIR . "/presence/$s/$f");

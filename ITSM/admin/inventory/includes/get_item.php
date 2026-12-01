@@ -50,6 +50,7 @@ item_action_respond([
         'description'   => (string) $item['description'],
         'quantity'      => (int) $item['quantity'],
         'date_received' => (string) $item['date_received'],
+        'date_purchased'=> (string) ($item['date_purchased'] ?? ''),
         'type_id'       => (int) $item['type_id'],
         'condition_id'  => (int) $item['condition_id'],
     ],

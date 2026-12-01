@@ -247,6 +247,7 @@ $opt = static function (array $list, string $current) use ($h): string {
                     if ($iid && isset($trnHdr[$iid])) {
                         $r['issuance_no']             = $trnHdr[$iid]['issuance_no'];
                         $r['issuance_remarks']        = $trnHdr[$iid]['remarks'] ?? '';          // iisang remarks ng form
+                        $r['issuance_reason']         = $trnHdr[$iid]['reason'] ?? '';           // reason ng form
                         $r['issuance_return_remarks'] = $trnHdr[$iid]['return_remarks'] ?? '';
                         $r['issuance_action']         = $trnHdr[$iid]['action'];                  // para sa Edit Issuance
                         $r['issuance_date']           = substr((string) $trnHdr[$iid]['action_date'], 0, 10);

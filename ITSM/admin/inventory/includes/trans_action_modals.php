@@ -4,7 +4,7 @@
  *  ISSUANCE ACTION MODALS (admin lang)
  * ============================================================================
  *  ANO ITO : Mga pop-up ng right-click menu sa Issuance page:
- *              #trnEditModal   -> Edit Transaction (Remarks, Action, Qty)
+ *              #trnEditModal   -> Edit Transaction (Reason, Remarks, Action, Qty)
  *              #trnReturnModal -> Return Item (Qty, Petsa, Remarks)
  *
  *  GAMIT   : <?php include __DIR__ . '/includes/trans_action_modals.php'; ?>
@@ -16,6 +16,7 @@
  *  OUTPUT  : HTML lang ng mga modal.
  * ============================================================================
  */
+require_once __DIR__ . '/issuance_helpers.php';      // issuance_reason_fields()
 ?>
 <!-- ===== EDIT TRANSACTION ===== -->
 <div class="modal fade" id="trnEditModal" tabindex="-1" aria-labelledby="trnEditTitle" aria-hidden="true">
@@ -45,9 +46,10 @@
             <label class="form-label" for="trnEditQty">Quantity <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="trnEditQty" name="quantity" min="1" step="1" required>
           </div>
+          <div class="col-12"><?= issuance_reason_fields('trnEditReason', false) ?></div>
           <div class="col-12">
-            <label class="form-label" for="trnEditRemarks">Remarks</label>
-            <textarea class="form-control" id="trnEditRemarks" name="remarks" rows="4"></textarea>
+            <label class="form-label" for="trnEditRemarks">Remarks <span class="text-muted small">(additional info)</span></label>
+            <textarea class="form-control" id="trnEditRemarks" name="remarks" rows="3"></textarea>
           </div>
         </div>
         <div class="form-text mt-2">Setting the action to <b>Returned</b> fills in today as the return date (if none yet). Stock is not changed here; use <b>Return</b> for that.</div>
@@ -215,8 +217,9 @@
             <label class="form-label" for="trnEiDate">Date <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="trnEiDate" name="action_date" required>
           </div>
+          <div class="col-12"><?= issuance_reason_fields('trnEiReason', false) ?></div>
           <div class="col-12">
-            <label class="form-label" for="trnEiRemarks">Remarks <span class="text-muted small">(for the whole issuance)</span></label>
+            <label class="form-label" for="trnEiRemarks">Remarks <span class="text-muted small">(additional info, for the whole issuance)</span></label>
             <textarea class="form-control" id="trnEiRemarks" name="remarks" rows="2"></textarea>
           </div>
         </div>

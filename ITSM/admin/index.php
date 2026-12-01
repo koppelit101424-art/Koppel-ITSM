@@ -97,6 +97,7 @@ $ajax_endpoints = [
     'get_lmr_details'       => 'ticket/includes/get_lmr_details.php',       // Details pop-up ng IT LMR (history + recommendations)
     'add_lmr_recommendation'=> 'ticket/includes/add_lmr_recommendation.php', // comment box ng Recommendations (Details pop-up)
     'get_lmr_open_items'    => 'ticket/includes/get_lmr_open_items.php',    // kusang LMR link (link status) sa Issue pop-up ng Assets
+    'get_lmr_units'         => 'ticket/includes/get_lmr_units.php',         // mga asset ng requestor (Date Purchased sa Create / Edit LMR)
     'lmr_issuance'          => 'ticket/includes/lmr_issuance.php',          // Link / Unlink ng Issuance sa IT LMR item
     'export_tickets'        => 'ticket/includes/export_tickets.php',        // CSV ng All / Assigned Tickets
     'sla_ticket_logs'       => 'ticket/includes/sla_ticket_logs.php',       // detalye ng SLA bawat admin

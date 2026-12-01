@@ -12,7 +12,7 @@
  *
  *  GAMIT   : POST index.php?ajax=save_items  (FormData ng #addItemForm)
  *              mode           single | multiple
- *              type_id, name, date_received, description, condition_id
+ *              type_id, name, date_received, date_purchased (optional), description, condition_id
  *              group_mode     none (mag-isa) | group (isama / gumawa ng group)
  *              absorb         1 = isama rin sa group ang mga mag-isang item na
  *                             pareho ang Item Type at Item name
@@ -60,6 +60,7 @@ $mode      = ($_POST['mode'] ?? 'single') === 'multiple' ? 'multiple' : 'single'
 $typeId    = (int) ($_POST['type_id'] ?? 0);
 $name      = trim(preg_replace('/\s+/', ' ', (string) ($_POST['name'] ?? '')));
 $date      = trim((string) ($_POST['date_received'] ?? ''));
+$purchased = trim((string) ($_POST['date_purchased'] ?? ''));
 $desc      = trim((string) ($_POST['description'] ?? ''));
 $condId    = (int) ($_POST['condition_id'] ?? 1) ?: 1;
 $groupMode = ($_POST['group_mode'] ?? 'group') === 'none' ? 'none' : 'group';
@@ -95,6 +96,7 @@ $typeName = $t->get_result()->fetch_row()[0] ?? null;
 if ($typeName === null) $errors['type_id'] = 'Please select an Item Type.';
 $dt = DateTime::createFromFormat('Y-m-d', $date);
 if (!$dt || $dt->format('Y-m-d') !== $date) $errors['date_received'] = 'Date Received is not a valid date.';
+if (!item_purchased_valid($purchased)) $errors['date_purchased'] = 'Date Purchased is not a valid date.';
 $c = $conn->prepare('SELECT 1 FROM item_condition_tb WHERE condition_id = ?');
 $c->bind_param('i', $condId);
 $c->execute();
@@ -138,6 +140,7 @@ if ($errors) {
 }
 
 /* ---------- 3. I-SAVE (iisang transaction) ---------- */
+item_purchased_ready($conn);                         // bago ang transaction (ALTER = kusang commit)
 $groupsOk  = item_groups_ready($conn);
 $userId    = (int) ($_SESSION['user_id'] ?? 0) ?: null;
 $saved     = [];
@@ -170,6 +173,7 @@ try {
             'description'   => $r['notes'] !== '' ? $r['notes'] : $desc,
             'quantity'      => (int) $r['qty'],
             'date_received' => $date,
+            'date_purchased'=> $purchased,
             'type_id'       => $typeId,
             'condition_id'  => $condId,
             'group_id'      => $groupId,

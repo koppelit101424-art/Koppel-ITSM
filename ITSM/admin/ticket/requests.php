@@ -383,6 +383,8 @@ $lmrNos = count(array_unique(array_filter(array_map(static fn($r) => (string) $r
                             <div class="lmr-field"><label>Item Description</label> <p data-f="description"></p></div>
                             <div class="lmr-field"><label>Quantity</label>    <p data-f="qty"></p></div>
                             <div class="lmr-field"><label>Source</label>      <p data-f="source"></p></div>
+                            <div class="lmr-field"><label>Request Type</label> <p data-f="request_type"></p></div>
+                            <div class="lmr-field"><label>Date Purchased</label> <p data-f="old_purchased"></p></div>
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -609,6 +611,25 @@ $lmrNos = count(array_unique(array_filter(array_map(static fn($r) => (string) $r
                         <option value="<?= $h($key) ?>"><?= $h($s['label']) ?></option>
                     <?php endforeach; ?>
                 </select>
+            </div>
+            <!-- Uri ng request + Date Purchased ng dating unit: IT lang; ang petsa ay naka-print
+                 sa LMR form. Kusang natutukoy ang dating unit ng requestor (lmr_requests.js) -->
+            <div class="col-md-8">
+                <span class="form-label d-block">Request Type <span class="text-danger lmr-type-req">*</span></span>
+                <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-label="Request Type">
+                    <?php foreach (request_types() as $key => $text): ?>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input lmr-type" type="radio" value="<?= $h($key) ?>" required>
+                            <label class="form-check-label"><?= $h($text) ?></label>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <input type="hidden" data-field="old_item_id" value="0">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Date Purchased</label>
+                <input type="date" class="form-control" data-field="old_date_purchased" min="1990-01-01" max="<?= date('Y-m-d') ?>">
+                <div class="form-text lmr-old-hint"></div>
             </div>
             <div class="col-12">
                 <label class="form-label">Remarks</label>

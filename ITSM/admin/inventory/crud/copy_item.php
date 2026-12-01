@@ -128,6 +128,9 @@ if (isset($_GET['copy_item'])) {
             class="form-control"
             value="<?= htmlspecialchars($copy['date_received'] ?? date('Y-m-d')) ?>"
             required>
+                        <label class="form-label mt-2">Date Purchased</label>
+                        <input type="date" name="date_purchased" class="form-control" max="<?= date('Y-m-d') ?>"
+                               value="<?= htmlspecialchars($copy['date_purchased'] ?? '') ?>">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Item Type</label>

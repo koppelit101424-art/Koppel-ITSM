@@ -21,6 +21,8 @@
  *  OUTPUT  : Tingnan sa bawat function.
  * ============================================================================
  */
+require_once __DIR__ . '/issuance_reason.php';
+
 if (!function_exists('issuance_ready')) {
 
     function issuance_ready(mysqli $conn): bool
@@ -43,7 +45,7 @@ if (!function_exists('issuance_ready')) {
 
     /*
      * Bagong header (dapat nasa loob ng transaction ng tumawag).
-     * DATA   : ['user_id', 'action', 'action_date', 'remarks']
+     * DATA   : ['user_id', 'action', 'action_date', 'remarks', 'reason' (optional)]
      * OUTPUT : ['id' => 12, 'no' => 'ISS-2026-00012']
      */
     function issuance_create(mysqli $conn, array $h): array
@@ -54,6 +56,12 @@ if (!function_exists('issuance_ready')) {
         $s->execute();
         $id = (int) $s->insert_id;
         $s->close();
+        if (($h['reason'] ?? '') !== '' && issuance_reason_ready($conn)) {
+            $s = $conn->prepare('UPDATE issuance_tb SET reason = ? WHERE issuance_id = ?');
+            $s->bind_param('si', $h['reason'], $id);
+            $s->execute();
+            $s->close();
+        }
         $no = issuance_no_format($id, $h['action'], $h['action_date']);
         $s = $conn->prepare('UPDATE issuance_tb SET issuance_no = ? WHERE issuance_id = ?');
         $s->bind_param('si', $no, $id);

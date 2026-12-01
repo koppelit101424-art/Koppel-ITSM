@@ -13,6 +13,7 @@
  *                'name' => 'Keyboard', 'brand' => 'Logitech', 'model' => 'K120',
  *                'serial' => 'SN1', 'description' => '', 'quantity' => 1,
  *                'date_received' => '2026-11-27', 'type_id' => 2,
+ *                'date_purchased' => '2026-11-20',            // '' = hindi alam
  *                'condition_id' => 1, 'group_id' => 5,        // null = mag-isa
  *                'specs' => ['cpu' => ...] ], $writeQrFile);
  *            item_write_qr($itemId);   // PNG lang (hal. pagkatapos ng COMMIT)
@@ -24,6 +25,7 @@
  * ============================================================================
  */
 require_once __DIR__ . '/serial_helper.php';
+require_once __DIR__ . '/item_purchased.php';
 
 if (!function_exists('item_insert')) {
 
@@ -118,6 +120,7 @@ if (!function_exists('item_insert')) {
         }
         $itemId = (int) $s->insert_id;
         $s->close();
+        item_purchased_save($conn, $itemId, (string) ($d['date_purchased'] ?? ''));
 
         // QR (row sa qr_tb ngayon; ang PNG ay ngayon din o pagkatapos ng COMMIT)
         $qrPath  = 'qrcodes/item_' . $itemId . '.png';

@@ -120,3 +120,4 @@
 .dp-code { font-family: ui-monospace, monospace; font-size: 2rem; font-weight: 700; letter-spacing: .12em; color: #0f172a; background: #f1f5f9; border-radius: .7rem; padding: .7rem; margin-bottom: 1rem; user-select: all; }
 .dp-setup { font-size: .88rem; color: #334155; padding-left: 1.2rem; } .dp-setup li { margin-bottom: .45rem; }
 .dp-tags { display: flex; flex-wrap: wrap; gap: .3rem; font-size: .8rem; color: #64748b; } .dp-tags span { padding: .12rem .5rem; border-radius: 999px; background: #f1f5f9; color: #334155; font-weight: 600; }
+.dp-open-menu { display: flex; align-items: center; gap: .6rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #f1f5f9; } .dp-open-menu > span { font-size: .78rem; color: #64748b; }
