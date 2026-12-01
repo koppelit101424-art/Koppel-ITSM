@@ -1,0 +1,8 @@
+title: Connection Status Fix
+users title: Connection status fix
+version: v2.03
+update: Minor
+date & time: 2026-12-02
+fix:
+- Control Panel: "No internet connection" no longer appears while viewing the production that is not live. The connection check was sent to the live production instead.
+- [all] "No internet connection" now appears only when the server cannot be reached or has a server error.

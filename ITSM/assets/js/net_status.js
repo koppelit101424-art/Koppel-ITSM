@@ -153,6 +153,9 @@
 
     // ---------------------------------------------------------------------
     //  PROBE: isang check sa ../ping.php
+    //  May cookie (ITSM_SLOT / ITSM_PREVIEW) para sa TAMANG production mapunta;
+    //  kung wala, sa live napupunta at baka wala roon ang ping.php (404).
+    //  Sumagot ang server (kahit 404) = may koneksyon; 5xx o walang sagot = palya.
     // ---------------------------------------------------------------------
     function probe() {
         const ctrl = new AbortController();
@@ -160,9 +163,9 @@
         const started = performance.now();
 
         return nativeFetch(PING_URL + '?t=' + Date.now(), {
-            cache: 'no-store', credentials: 'omit', signal: ctrl.signal
+            cache: 'no-store', credentials: 'same-origin', signal: ctrl.signal
         })
-            .then(res => ({ ok: res.ok || res.status === 204, ms: performance.now() - started }))
+            .then(res => ({ ok: res.status < 500, ms: performance.now() - started }))
             .catch(() => ({ ok: false, ms: performance.now() - started }))
             .finally(() => clearTimeout(kill));
     }
