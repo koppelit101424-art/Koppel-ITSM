@@ -1,0 +1,11 @@
+title: Purchasing LMR Fixes
+users title: LMR number before approval
+version: v2.09
+update: Minor
+date & time: 2026-12-02
+improve:
+- Purchasing LMR: purchasers now see Assigned to Me first. Choose All Requests in the filter, or press Reset, to see everything.
+- [all] Purchasing LMR: an LMR that is not approved yet shows its LMR number with XXXXX at the end (for example KOP-SVC-2612-XXXXX), not REQ-000203. The XXXXX is replaced by the LMR number once it is approved. This is shown in the list, details, print, CSV and emails.
+- [all] Purchasing LMR: an LMR that is not approved yet is easy to spot. Its LMR number is red in the list, and a Not approved yet tag is shown when you open it.
+- [all] Purchasing LMR: the search bar, Filter and Expand / Compact buttons are bigger and easier to click.
+- [all] Purchasing LMR: the status tracker (Sourcing and Order & payment) is now closed when the page opens, so the list is seen first. Press Show to open it. While closed, it shows the status you are filtering by.

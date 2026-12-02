@@ -90,3 +90,15 @@
     .pp-track { min-width: calc(var(--n) * 96px); }
     .pp-all { margin-left: 0; }
 }
+
+/* ---------- STATUS TRACKER: naka-collapse sa simula ---------- */
+.pp-card.is-collapsed { padding-top: .55rem; padding-bottom: .55rem; }
+.pp-toggle { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .2rem 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.pp-card:not(.is-collapsed) .pp-toggle { margin-bottom: .75rem; }
+.pp-chev { font-size: .75rem; color: var(--muted); transition: transform .15s; }
+.pp-toggle[aria-expanded="true"] .pp-chev { transform: rotate(90deg); }
+.pp-toggle-title { font-size: .875rem; font-weight: 700; }
+.pp-now { padding: .1rem .6rem; border-radius: 999px; background: var(--bg); color: var(--c); font-size: .78rem; font-weight: 600; }
+.pp-toggle-act { margin-left: auto; font-size: .8rem; font-weight: 600; color: var(--c); }
+.pp-toggle:hover .pp-toggle-act { text-decoration: underline; }
+.pp-toggle:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; border-radius: .4rem; }

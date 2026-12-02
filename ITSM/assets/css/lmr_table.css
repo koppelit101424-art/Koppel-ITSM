@@ -1592,3 +1592,14 @@ tr.purch-cm-on > td { background: #eef2ff !important; }
 .purch-allbtns button:hover:not(:disabled) { background: #eef2ff; border-color: #1E3A8A; }
 .purch-allbtns button:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 .purch-allbtns button:disabled { color: #94a3b8; border-color: #e2e8f0; }
+
+/* ---------- HINDI PA APPROVED (LMR No. na may XXXXX) ---------- */
+.lmr-no.is-pending { color: #dc2626; }
+.lmr-pend { margin-top: .2rem; font-size: .6875rem; font-family: inherit; }
+#purchDTitle .lmr-pend { margin: 0 0 0 .5rem; vertical-align: middle; font-size: .75rem; }
+
+/* ---------- PURCHASING LMR: mas malaking search, filter at expand / compact ---------- */
+.purch-card .dataTables_filter input { width: 380px; height: 2.5rem; padding: .45rem .9rem; font-size: .95rem; }
+.purch-card .dataTables_filter { gap: .5rem; }
+.purch-card .inv-icon-btn { padding: .4rem .55rem; font-size: 1.4rem; }
+.purch-card .inv-filter-dot { top: .3rem; right: .35rem; width: .6rem; height: .6rem; }

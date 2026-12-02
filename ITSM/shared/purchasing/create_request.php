@@ -466,8 +466,9 @@ if (function_exists('log_activity')) {
 
 $reply(200, [
     'success' => true,
-    'message' => (strpos($lmrNo, 'REQ-') === 0 ? 'Request ' : 'LMR ') . $lmrNo . ' submitted with ' . count($ids) . ' item' . (count($ids) === 1 ? '' : 's') . '.'
-               . (strpos($lmrNo, 'REQ-') === 0 ? ' The LMR number is given once it is approved.' : ''),
+    // Hindi pa approved: ipakita ang prefix + XXXXX (REQ-… ay panloob lang)
+    'message' => 'LMR ' . purch_lmr_label($conn, $lmrNo) . ' submitted with ' . count($ids) . ' item' . (count($ids) === 1 ? '' : 's') . '.'
+               . (strpos($lmrNo, 'REQ-') === 0 ? ' The XXXXX is replaced by the LMR number once it is approved.' : ''),
     'lmr_no'  => $lmrNo,
     'ids'     => $ids,
 ]);

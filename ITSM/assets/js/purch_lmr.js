@@ -175,9 +175,17 @@ jQuery(function ($) {
         filterForm.reset();
         applyFilter();
     });
+    // Purchaser (nasa listahan ng puwedeng i-assign): "Assigned to Me" agad.
+    // Lahat ng naka-assign sa kanya ang makikita (walang company filter). Reset = All Requests.
+    const viewSel = document.getElementById('pfView');
+    const mineFirst = !!(viewSel && cfg.mineFirst);
+    if (mineFirst) {
+        viewSel.value = 'assigned';
+        applyFilter();
+    }
     // Gaya ng dati: naka-select agad ang sariling company (Purchasing tools)
     const companySel = document.getElementById('pfCompany');
-    if (companySel && cfg.defaultCompany && companySel.querySelector('option[value="' + CSS.escape(cfg.defaultCompany) + '"]')) {
+    if (!mineFirst && companySel && cfg.defaultCompany && companySel.querySelector('option[value="' + CSS.escape(cfg.defaultCompany) + '"]')) {
         companySel.value = cfg.defaultCompany;
         applyFilter();
     }
@@ -592,7 +600,7 @@ jQuery(function ($) {
         const many = items.length > 1, target = one || items[0], list = one ? [one] : items;
         const picked = list.every(x => selected.has(String(x.id)));
         const item = one && many;                            // isang item ng maraming-item na LMR
-        cm.innerHTML = `<div class="lmr-cm-title">${escH(target.lmr_no)}${one ? ' · ' + escH(one.item) : many ? ' · ' + items.length + ' items' : ' · ' + escH(target.item)}</div>`
+        cm.innerHTML = `<div class="lmr-cm-title">${escH(target.lmr_label || target.lmr_no)}${one ? ' · ' + escH(one.item) : many ? ' · ' + items.length + ' items' : ' · ' + escH(target.item)}</div>`
             + cmLink('view', 'fa-eye', item ? 'View item' : 'View details')
             + (!one && many ? cmLink('expand', 'fa-list', table.row(tr).child.isShown() ? 'Hide items' : 'Show the ' + items.length + ' items') : '')
             + (cfg.isPurchasing && list.some(x => x.can_update) ? cmLink('update', 'fa-arrows-rotate', item ? 'Update item' : 'Update status', { perm: 'update' }) : '')
@@ -763,7 +771,12 @@ jQuery(function ($) {
         if (ci && !all) ci.classList.add('is-current');
 
         const at = items.findIndex(x => x.id === d.id) + 1;
-        el('purchDTitle').textContent = d.lmr_no;
+        el('purchDTitle').textContent = d.lmr_label || d.lmr_no;
+        // Hindi pa approved: badge sa tabi ng LMR No.
+        if (d.no_pending) {
+            const off = (currentRow ? lmrItems() : [d]).every(x => ['rejected', 'cancelled'].includes(x.status));
+            el('purchDTitle').insertAdjacentHTML('beforeend', ` <span class="lmr-status lmr-tone-amber lmr-pend" title="The LMR number is given once it is approved">${off ? 'Not approved' : 'Not approved yet'}</span>`);
+        }
         el('purchDSub').textContent = all ? items.length + ' items in this LMR'
             : (many ? 'Item ' + at + ' of ' + items.length + ' · ' : '') + d.item + (d.po ? ' · PO ' + d.po : '');
         renderScope(items, d);
@@ -826,7 +839,7 @@ jQuery(function ($) {
         }
         el('purchDPrint').classList.toggle('d-none', !d.can_print);
         el('purchDExport').href = 'ticket/export_purch_activity.php?request_id=' + encodeURIComponent(d.id);
-        detailsEl.querySelectorAll('[data-f-lmr]').forEach(x => { x.textContent = d.lmr_no; });
+        detailsEl.querySelectorAll('[data-f-lmr]').forEach(x => { x.textContent = d.lmr_label || d.lmr_no; });
         loadExtra(d);
 
         if (cfg.isPurchasing) fillUpdate(d);
@@ -1430,13 +1443,13 @@ jQuery(function ($) {
         if (!items.length || (one ? !one.can_cancel : !canCancelLmr(items))) return;
         const live = items.filter(x => x.status !== 'cancelled');
         const single = one && items.length > 1;
-        cancelFor = { lmr: items[0].lmr_no, id: single ? one.id : 0, ids: items.map(x => x.id) };
+        cancelFor = { lmr: items[0].lmr_no, label: items[0].lmr_label || items[0].lmr_no, id: single ? one.id : 0, ids: items.map(x => x.id) };
         const word = single ? 'Cancel item' : 'Cancel LMR';
         el('purchCancelTitle').querySelector('span').textContent = word;
         el('purchCancelSave').querySelector('span').textContent = word;
         el('purchCancelText').innerHTML = single
-            ? 'Cancel <b>' + escH(one.item) + '</b> of <b>' + escH(cancelFor.lmr) + '</b>? The other items will continue.'
-            : 'Cancel <b>' + escH(cancelFor.lmr) + '</b>' + (live.length > 1 ? ' and all of its <b>' + live.length + ' items</b>' : '') + '?';
+            ? 'Cancel <b>' + escH(one.item) + '</b> of <b>' + escH(cancelFor.label) + '</b>? The other items will continue.'
+            : 'Cancel <b>' + escH(cancelFor.label) + '</b>' + (live.length > 1 ? ' and all of its <b>' + live.length + ' items</b>' : '') + '?';
         el('purchCancelReason').value = '';
         cancelModal.show();
     }
@@ -1593,7 +1606,7 @@ jQuery(function ($) {
         const open = openItems().filter(x => x.can_update);
         const locked = !open.length;
         el('purchPanelTitle').querySelector('span').textContent = !many ? 'Update Request' : all ? 'Update LMR' : 'Update Item';
-        el('purchPanelSub').textContent = !many ? 'Changes are saved to the request history' : all ? 'Applies to all items of ' + d.lmr_no : d.item;
+        el('purchPanelSub').textContent = !many ? 'Changes are saved to the request history' : all ? 'Applies to all items of ' + (d.lmr_label || d.lmr_no) : d.item;
         el('purchApply').classList.toggle('d-none', !many);
         el('purchApply').querySelectorAll('[data-apply]').forEach(b => {
             const on = b.dataset.apply === scope;
@@ -1732,7 +1745,7 @@ jQuery(function ($) {
             const stats = uniqOf(openItems(), 'status_label');
             itsmConfirm({
                 title: 'Update all ' + openItems().length + ' items?', items: list, confirmText: 'Update all', variant: 'primary',
-                message: 'This applies to every item of ' + d.lmr_no + (openItems().length < lmrItems().length ? ' except closed or cancelled items.' : '.'),
+                message: 'This applies to every item of ' + (d.lmr_label || d.lmr_no) + (openItems().length < lmrItems().length ? ' except closed or cancelled items.' : '.'),
                 note: body.has('status') && stats.length > 1 ? 'The items now have different statuses (' + stats.join(', ') + '). All of them will become ' + txt(upd.status) + '.' : ''
             }).then(ok => { if (ok) run(); });
         });
@@ -1821,7 +1834,7 @@ jQuery(function ($) {
     //  6. EXPORT CSV (lahat ng nakikita, o ang mga napili)
     // =====================================================================
     const CSV_COLS = [
-        ['Request ID', 'id'], ['LMR No.', 'lmr_no'], ['PO No.', 'po'], ['Company', 'company'],
+        ['Request ID', 'id'], ['LMR No.', 'lmr_label'], ['PO No.', 'po'], ['Company', 'company'],
         ['Requested By', 'requestor'], ['Department', 'department'], ['Item', 'item'], ['Category', 'category'],
         ['Description', 'description'], ['Quantity', 'quantity'], ['UoM', 'uom'], ['Assigned To', 'purchaser'],
         ['Urgency', 'priority_label'], ['Status', 'status_label'], ['Order Status', 'order_label'],

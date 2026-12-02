@@ -111,12 +111,14 @@ $purchaserOptions = (static function (array $list) use ($h): string {
  * OUTPUT : $viewPeople = [ company => [user_id => pangalan] ]
  */
 $viewPeople = [];
+$meStaff = false;                                   // purchaser ba ang user (para sa "Assigned to Me" agad)
 if ($viewer['has_tools']) {
     $seenIds = array_filter(array_unique(array_map(static fn($r) => (int) $r['purchaser_id'], $rows)), static fn($i) => $i > 1);
     $res = $conn->query('SELECT user_id, fullname, company FROM user_tb WHERE ((' . purch_staff_sql() . ') AND is_active = 1)'
                       . ($seenIds ? ' OR user_id IN (' . implode(',', $seenIds) . ')' : '') . ' ORDER BY company, fullname');   // mga int lang
     foreach ($res ? purch_utf8($res->fetch_all(MYSQLI_ASSOC)) : [] as $p) {
-        if ((int) $p['user_id'] !== (int) $viewer['user_id']) $viewPeople[trim((string) $p['company']) ?: 'Other'][(int) $p['user_id']] = trim((string) $p['fullname']);
+        if ((int) $p['user_id'] === (int) $viewer['user_id']) $meStaff = true;
+        else $viewPeople[trim((string) $p['company']) ?: 'Other'][(int) $p['user_id']] = trim((string) $p['fullname']);
     }
 }
 ?>
@@ -165,8 +167,15 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
     <?php endif; ?>
 </div>
 
-<!-- PROCUREMENT TRACKER -->
-<section class="pp-card">
+<!-- PROCUREMENT TRACKER: naka-collapse sa simula (purch_page.js); kita pa rin ang naka-filter na status -->
+<section class="pp-card is-collapsed" id="ppCard">
+    <button type="button" class="pp-toggle" id="ppToggle" aria-expanded="false" aria-controls="ppBody">
+        <i class="fa-solid fa-chevron-right pp-chev" aria-hidden="true"></i>
+        <span class="pp-toggle-title">Status tracker</span>
+        <span class="pp-now" id="ppNow">All requests</span>
+        <span class="pp-toggle-act" id="ppToggleAct">Show</span>
+    </button>
+    <div class="pp-body" id="ppBody" hidden>
     <div class="pp-phase">
         <div class="pp-phase-head"><span class="pp-phase-no">1</span>Sourcing <small>status</small></div>
         <ol class="pp-track" style="--n: <?= count($ppSourcing) ?>">
@@ -197,6 +206,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
         <button type="button" class="pp-end pp-tone-slate" data-pp-status="closed"><i class="fa-solid fa-lock"></i>Closed<b data-pp-count="s:closed"><?= (int) ($counts['closed'] ?? 0) ?></b></button>
         <button type="button" class="pp-end pp-tone-slate" data-pp-status="cancelled" title="Cancelled by the requestor"><i class="fa-solid fa-ban"></i>Cancelled<b data-pp-count="s:cancelled"><?= (int) ($counts['cancelled'] ?? 0) ?></b></button>
         <button type="button" class="pp-end pp-all" data-pp-status=""><i class="fa-solid fa-layer-group"></i>All requests<b data-pp-count="all"><?= count($groups) ?></b></button>
+    </div>
     </div>
 </section>
 
@@ -300,7 +310,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
 </button>
 
 <!-- ===== PURCHASING LMR TABLE ===== -->
-<div class="card ap-card mb-4" data-table="requestsTable">
+<div class="card ap-card mb-4 purch-card" data-table="requestsTable">
     <div class="card-header d-none">
 
         <!-- Inililipat ng JS sa kanan ng search bar -->
@@ -1452,6 +1462,8 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
 /* Settings para sa assets/js/purch_lmr.js */
 window.PURCH = {
     me:             <?= (int) $viewer['user_id'] ?>,
+    // Purchaser: naka-"Assigned to Me" agad ang Request View (puwedeng palitan sa All Requests)
+    mineFirst:      <?= $meStaff ? 'true' : 'false' ?>,
     now:            <?= time() ?>,                 // oras ng server (live: ?since=)
     canDelete:      <?= $viewer['can_delete'] ? 'true' : 'false' ?>,      // admin lang
     openStatuses:   <?= json_encode(purch_open_statuses()) ?>,
