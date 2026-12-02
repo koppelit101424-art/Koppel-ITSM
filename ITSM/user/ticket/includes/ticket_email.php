@@ -23,34 +23,29 @@ try {
     $mail->addAddress($user['email'], $user['fullname']);
     $mail->addCC('itticketing@koppel.ph');
 
-    $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-    $mail->isHTML(true);
     $mail->Subject = "$ticket_number {$subject} (" . ucfirst($priority) . ")";
-
-    $mail->Body = "
-    Hello {$e($user['fullname'])}, <br><br>
-
-    A new IT support ticket has been submitted and acknowledged.<br><br>
-
-    Ticket #: <strong>{$e($ticket_number)}</strong><br>
-    Submitted At: <strong>" . date('m-d-y h:i A') . "</strong><br><br>
-
-    Name: <strong>{$e($user['fullname'])}</strong><br>
-    Email: <strong>{$e($user['email'])}</strong><br>
-    Department: <strong>{$e($user['department'])}</strong><br>
-    Company: <strong>{$e($user['company'])}</strong><br><br>
-
-    Priority: <strong>" . $e(ucfirst($priority)) . "</strong><br>
-    Category: <strong>" . $e(ucfirst($category)) . "</strong><br><br>
-
-    Subject: <strong>{$e($subject)}</strong><br>
-    Description: <strong>" . nl2br($e($issue)) . "</strong><br><br>
-
-    Your request has been logged and assigned a ticket number.<br>
-    The IT team will review your concern and get back to you as soon as possible.<br><br>
-
-    Please keep this ticket number for reference.
-    ";
+    // Itsura: shared/helpers/email_layout.php
+    require_once __DIR__ . '/../../../shared/helpers/email_layout.php';
+    itsm_email_apply($mail, [
+        'preheader' => "We received your ticket $ticket_number. The IT team will get back to you soon.",
+        'eyebrow'   => 'Ticket submitted',
+        'title'     => (string) $ticket_number,
+        'subtitle'  => (string) $subject,
+        'status'    => ['to' => 'Open', 'tone' => 'blue'],
+        'greeting'  => 'Hello ' . $user['fullname'] . ',',
+        'intro'     => ['Your IT support ticket has been received and logged. The IT team will review your concern and get back to you as soon as possible.'],
+        'rows'      => [
+            ['Submitted', date('M j, Y g:i A')],
+            ['Priority', ucfirst((string) $priority)],
+            ['Category', ucfirst((string) $category)],
+            ['Requested by', $user['fullname']],
+            ['Department', $user['department'] ?? ''],
+            ['Company', $user['company'] ?? ''],
+        ],
+        'note'      => ['label' => 'Description', 'text' => (string) $issue],
+        'button'    => ['label' => 'Open ITSM', 'url' => itsm_email_link('login')],
+        'outro'     => ['Please keep this ticket number for reference.'],
+    ]);
 
     $mail->send();
 

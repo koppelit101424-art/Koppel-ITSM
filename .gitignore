@@ -20,6 +20,8 @@
 .netrc
 .git-credentials
 .user.ini
+# Limits lang (walang secret): kailangan sa production para sa video ng Announcements
+!ITSM/admin/.user.ini
 id_rsa*
 *.secret
 secrets/

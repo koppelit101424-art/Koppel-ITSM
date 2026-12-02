@@ -50,17 +50,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
             $mail->addAddress($email, $user['fullname']);
 
-            $mail->isHTML(true);
-
             $mail->Subject = 'Password Reset Request';
 
-            $mail->Body = "
-                Hello {$user['fullname']},<br><br>
-                Click the link below to reset your password:<br><br>
-                <a href='$resetLink'>$resetLink</a><br><br>
-                This link will expire in 1 hour.<br><br>
-                Koppel ITSM
-            ";
+            // Itsura: shared/helpers/email_layout.php
+            require_once __DIR__ . '/shared/helpers/email_layout.php';
+            itsm_email_apply($mail, [
+                'preheader' => 'Use the button in this email to set a new password. The link works for 1 hour.',
+                'eyebrow'   => 'Password reset',
+                'title'     => 'Set a new password',
+                'greeting'  => 'Hello ' . $user['fullname'] . ',',
+                'intro'     => ['We received a request to reset the password of your Koppel ITSM account. Press the button below to set a new one.'],
+                'button'    => ['label' => 'Set a new password', 'url' => $resetLink],
+                'outro'     => ['The link works for 1 hour. If the button does not work, copy this link into your browser:' . "\n" . $resetLink,
+                                'If you did not ask for this, you can ignore this email. Your password stays the same.'],
+            ]);
 
             $mail->send();
 

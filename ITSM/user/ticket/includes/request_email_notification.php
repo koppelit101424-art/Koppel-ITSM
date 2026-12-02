@@ -32,62 +32,30 @@ $department = $user['department'];
 $company    = $user['company'];
 
 /* =========================================
-   BUILD ITEM TABLE
+   EMAIL (itsura: shared/helpers/email_layout.php; ine-escape doon ang text)
 ========================================= */
-$itemRows = '';
-
-foreach ($validItems as $itemData) {
-
-    $itemRows .= "
-    <tr>
-        <td>{$itemData['item']}</td>
-        <td>{$itemData['desc']}</td>
-        <td>{$itemData['qty']}</td>
-        <td>{$itemData['uom']}</td>
-        <td>{$itemData['date_needed']}</td>
-        <td>{$itemData['status']}</td>
-    </tr>
-    ";
-}
-
-/* =========================================
-   EMAIL BODY
-========================================= */
-$emailBody = "
-Hello {$fullname}, <br><br>
-
-Your material request has been successfully submitted.<br><br>
-
-<b>LMR No:</b> {$lmr_no}<br>
-<b>Date Submitted:</b> " . date('m-d-Y h:i A') . "<br><br>
-
-<b>Requestor:</b> {$fullname}<br>
-<b>Department:</b> {$department}<br>
-<b>Company:</b> {$company}<br><br>
-
-<table border='1' cellpadding='8' cellspacing='0' width='100%'>
-    <thead>
-        <tr>
-            <th>Item</th>
-            <th>Description</th>
-            <th>Qty</th>
-            <th>UoM</th>
-            <th>Date Needed</th>
-            <th>Status</th>
-        </tr>
-    </thead>
-    <tbody>
-        {$itemRows}
-    </tbody>
-</table>
-
-<br><br>
-
-Your request is now pending for processing.<br><br>
-
-Regards,<br>
-IT Support Team
-";
+require_once __DIR__ . '/../../../shared/helpers/email_layout.php';
+$emailOpts = [
+    'preheader' => "Your IT LMR $lmr_no was submitted and is pending for processing.",
+    'eyebrow'   => 'LMR submitted',
+    'title'     => (string) $lmr_no,
+    'status'    => ['to' => 'Pending'],
+    'greeting'  => 'Hello ' . $fullname . ',',
+    'intro'     => ['Your material request was submitted successfully. It is now pending for processing.'],
+    'rows'      => [
+        ['Submitted', date('M j, Y g:i A')],
+        ['Requestor', $fullname],
+        ['Department', $department],
+        ['Company', $company],
+    ],
+    'table'     => [
+        'label' => count($validItems) . ' item' . (count($validItems) === 1 ? '' : 's'),
+        'head'  => ['Item', 'Description', 'Qty', 'Needed'],
+        'rows'  => array_map(static fn($it) => [(string) ($it['item'] ?? ''), (string) ($it['desc'] ?? ''), trim(($it['qty'] ?? '') . ' ' . ($it['uom'] ?? '')), (string) ($it['date_needed'] ?? '')], $validItems),
+    ],
+    'button'    => ['label' => 'Open ITSM', 'url' => itsm_email_link('login')],
+    'outro'     => ['Regards,' . "\n" . 'IT Support Team'],
+];
 
 /* =========================================
    SEND EMAIL
@@ -105,10 +73,8 @@ try {
     // IT GROUP
     $mail->addCC('itticketing@koppel.ph','itsupervisor@koppel.ph');
 
-    $mail->isHTML(true);
-
     $mail->Subject = "LMR Request Submitted - {$lmr_no}";
-    $mail->Body    = $emailBody;
+    itsm_email_apply($mail, $emailOpts);
 
     $mail->send();
 

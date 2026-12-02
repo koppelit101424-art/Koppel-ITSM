@@ -193,8 +193,11 @@
     const lb = lbEl && window.bootstrap ? bootstrap.Modal.getOrCreateInstance(lbEl) : null;
     let shots = [], at = 0;
     function showShot() {
-        const s = shots[at];
-        $('anLbImg').src = s.url; $('anLbImg').alt = s.name;
+        const s = shots[at], vid = s.kind === 'video', v = $('anLbVid');
+        // Larawan o video (pinapahinto ang naunang video)
+        if (v) { v.pause(); v.classList.toggle('d-none', !vid); if (vid) { v.src = s.url; v.play().catch(() => {}); } else v.removeAttribute('src'); }
+        $('anLbImg').classList.toggle('d-none', vid);
+        if (!vid) { $('anLbImg').src = s.url; $('anLbImg').alt = s.name; }
         $('anLbName').textContent = s.name;
         $('anLbCount').textContent = shots.length > 1 ? `${at + 1} / ${shots.length}` : '';
         lbEl.classList.toggle('single', shots.length < 2);
@@ -203,7 +206,7 @@
         const s = e.target.closest('[data-an-img]');
         if (!s || !lb) return;
         const d = cardData(s.closest('.an-card'));
-        shots = (d.files || []).filter(f => f.kind === 'image' && f.url);
+        shots = (d.files || []).filter(f => (f.kind === 'image' || f.kind === 'video') && f.url);
         at = +s.dataset.anImg;
         showShot();
         lb.show();
@@ -211,6 +214,7 @@
     if (lbEl) {
         $('anLbPrev').addEventListener('click', () => { at = (at - 1 + shots.length) % shots.length; showShot(); });
         $('anLbNext').addEventListener('click', () => { at = (at + 1) % shots.length; showShot(); });
+        lbEl.addEventListener('hide.bs.modal', () => { const v = $('anLbVid'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } });
         lbEl.addEventListener('keydown', e => {
             if (e.key === 'ArrowLeft') $('anLbPrev').click();
             if (e.key === 'ArrowRight') $('anLbNext').click();
@@ -543,17 +547,19 @@
     const form = $('anForm');
     const F = name => form.elements[name];          // (form.id / form.title ay katangian ng form mismo)
     const fileIn = $('anFFiles'), drop = $('anDrop'), list = $('anCFiles');
-    const EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip'];
+    const EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip', 'mp4', 'webm', 'mov', 'm4v'];
+    const VID = ['mp4', 'webm', 'mov', 'm4v'];
+    const MB = 1048576, MAX_FILE = 10 * MB, MAX_VIDEO = 100 * MB, MAX_TOTAL = 250 * MB;      // tugma sa AN_MAX_* (PHP)
     let existing = [], removed = new Set(), added = [], busy = false;
-    const ICON = { pdf: 'fa-file-pdf', word: 'fa-file-word', excel: 'fa-file-excel', powerpoint: 'fa-file-powerpoint', zip: 'fa-file-zipper', image: 'fa-file-image' };
-    const kindOf = n => { const x = n.split('.').pop().toLowerCase(); return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(x) ? 'image' : x === 'pdf' ? 'pdf' : ['doc', 'docx'].includes(x) ? 'word' : ['xls', 'xlsx', 'csv'].includes(x) ? 'excel' : ['ppt', 'pptx'].includes(x) ? 'powerpoint' : x === 'zip' ? 'zip' : 'file'; };
+    const ICON = { pdf: 'fa-file-pdf', word: 'fa-file-word', excel: 'fa-file-excel', powerpoint: 'fa-file-powerpoint', zip: 'fa-file-zipper', image: 'fa-file-image', video: 'fa-file-video' };
+    const kindOf = n => { const x = n.split('.').pop().toLowerCase(); return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(x) ? 'image' : VID.includes(x) ? 'video' : x === 'pdf' ? 'pdf' : ['doc', 'docx'].includes(x) ? 'word' : ['xls', 'xlsx', 'csv'].includes(x) ? 'excel' : ['ppt', 'pptx'].includes(x) ? 'powerpoint' : x === 'zip' ? 'zip' : 'file'; };
     const fmt = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 
     function renderFiles() {
         const keep = existing.filter(f => !removed.has(f.id));
-        list.innerHTML = keep.map(f => `<li class="an-cf">${f.kind === 'image' && f.url ? `<img src="${esc(f.url)}" alt="">` : `<i class="fa-regular ${ICON[f.kind] || 'fa-file'}"></i>`}
+        list.innerHTML = keep.map(f => `<li class="an-cf">${f.kind === 'image' && f.url ? `<img src="${esc(f.url)}" alt="">` : f.kind === 'video' && f.url ? `<video src="${esc(f.url)}#t=0.1" preload="metadata" muted playsinline></video>` : `<i class="fa-regular ${ICON[f.kind] || 'fa-file'}"></i>`}
                 <span class="an-cf-name" title="${esc(f.name)}">${esc(f.name)}</span><button type="button" class="an-cf-x" data-rm-old="${f.id}" aria-label="Remove ${esc(f.name)}"><i class="fa-solid fa-xmark"></i></button></li>`).join('')
-            + added.map((a, i) => `<li class="an-cf is-new">${a.preview ? `<img src="${a.preview}" alt="">` : `<i class="fa-regular ${ICON[kindOf(a.file.name)] || 'fa-file'}"></i>`}
+            + added.map((a, i) => `<li class="an-cf is-new">${a.preview ? `<img src="${a.preview}" alt="">` : a.video ? `<video src="${a.video}#t=0.1" preload="metadata" muted playsinline></video>` : `<i class="fa-regular ${ICON[kindOf(a.file.name)] || 'fa-file'}"></i>`}
                 <span class="an-cf-name" title="${esc(a.file.name)}">${esc(a.file.name)}<small>${fmt(a.file.size)}</small></span><button type="button" class="an-cf-x" data-rm-new="${i}" aria-label="Remove ${esc(a.file.name)}"><i class="fa-solid fa-xmark"></i></button></li>`).join('');
         drop.classList.toggle('d-none', keep.length + added.length >= 10);
     }
@@ -563,8 +569,11 @@
             const ext = (f.name.split('.').pop() || '').toLowerCase();
             if (existing.filter(x => !removed.has(x.id)).length + added.length >= 10) { setErr('files', 'You can attach up to 10 files.'); break; }
             if (!EXT.includes(ext)) { setErr('files', `"${f.name}" is not an allowed file type.`); continue; }
-            if (f.size > 10485760) { setErr('files', `"${f.name}" is larger than 10 MB.`); continue; }
-            added.push({ file: f, preview: f.type.startsWith('image/') ? URL.createObjectURL(f) : '' });
+            const vid = VID.includes(ext);
+            if (vid && f.size > MAX_VIDEO) { setErr('files', `"${f.name}" is larger than 100 MB.`); continue; }
+            if (!vid && f.size > MAX_FILE) { setErr('files', `"${f.name}" is larger than 10 MB.`); continue; }
+            if (added.reduce((t, a) => t + a.file.size, f.size) > MAX_TOTAL) { setErr('files', 'The files are too large together. Keep them under 250 MB, or post them in two announcements.'); continue; }
+            added.push({ file: f, preview: f.type.startsWith('image/') ? URL.createObjectURL(f) : '', video: vid ? URL.createObjectURL(f) : '' });
         }
         renderFiles();
     }
@@ -573,10 +582,31 @@
     ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('is-over'); }));
     ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
     drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+    /*
+     * PASTE (Ctrl+V) kahit saan sa composer: larawan (screenshot), video o file
+     * mula sa clipboard -> attachment, parang Facebook. Text lang = sa editor pa rin.
+     * Nauuna ito (capture) sa paste ng editor, para hindi maipasok ang larawan sa text.
+     */
+    const TYPE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+    mEl.addEventListener('paste', e => {
+        const cd = e.clipboardData;
+        const files = cd ? [...cd.files] : [];
+        if (!files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+        addFiles(files.map((f, i) => {
+            const ext = (f.name.includes('.') ? f.name.split('.').pop() : '').toLowerCase();
+            // Screenshot: walang pangalan o "image.png" -> pangalang may petsa (hindi nagpapatong)
+            if (f.name && ext && !/^image\.(png|jpe?g|gif|webp)$/i.test(f.name)) return f;
+            const x = TYPE_EXT[f.type] || ext || 'png';
+            return new File([f], `pasted-${stamp}${files.length > 1 ? '-' + (i + 1) : ''}.${x}`, { type: f.type });
+        }));
+    }, true);
     list.addEventListener('click', e => {
         const o = e.target.closest('[data-rm-old]'), n = e.target.closest('[data-rm-new]');
         if (o) removed.add(+o.dataset.rmOld);
-        if (n) { const a = added.splice(+n.dataset.rmNew, 1)[0]; if (a && a.preview) URL.revokeObjectURL(a.preview); }
+        if (n) { const a = added.splice(+n.dataset.rmNew, 1)[0]; if (a && a.preview) URL.revokeObjectURL(a.preview); if (a && a.video) URL.revokeObjectURL(a.video); }
         if (o || n) renderFiles();
     });
     /*

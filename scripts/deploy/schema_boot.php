@@ -21,7 +21,7 @@ $bad = 0;
 foreach ([
     ['shared/helpers/permissions.php', 'perm_schema'], ['shared/help/lib.php', 'help_schema'], ['shared/helpers/ticket_chat.php', 'tc_schema'],
     ['shared/helpers/signature.php', 'sig_schema'], ['shared/helpers/announcements.php', 'an_schema'], ['shared/about/lib.php', 'ab_schema'],
-    ['shared/feedback/lib.php', 'fb_schema'], ['shared/purchasing/lmr_schema.php', 'purch_lmr_schema'], ['admin/inventory/includes/credential_data.php', 'cred_schema'],
+    ['shared/feedback/lib.php', 'fb_schema'], ['shared/purchasing/lmr_schema.php', 'purch_lmr_schema'], ['admin/inventory/includes/credential_data.php', 'cred_schema'], ['shared/auth/login_flow.php', 'login_schema'],
 ] as [$f, $fn]) {
     try {
         if (!is_file("$app/$f")) continue;

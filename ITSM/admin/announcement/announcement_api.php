@@ -79,6 +79,8 @@ $deleteFiles = function (array $rows) {
 
 /* ---------- SAVE (bago o edit) ---------- */
 if ($action === 'save') {
+    // Lampas sa post_max_size: blangko ang $_POST at $_FILES, kaya sabihin nang malinaw
+    if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) an_json(['success' => false, 'message' => 'The files are too large together. Keep them under 250 MB, or post them in two announcements.'], 413);
     $id       = (int) ($in['id'] ?? 0);
     $title    = trim((string) ($in['title'] ?? ''));
     $body     = an_clean_html((string) ($in['body'] ?? ''), an_mention_directory($conn));   // formatted (ligtas na HTML; @mention sinuri sa user_tb)
@@ -143,11 +145,14 @@ if ($action === 'save') {
             $ext = strtolower(pathinfo((string) $name, PATHINFO_EXTENSION));
             if ($f['error'][$i] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'][$i])) $e['files'] = '"' . $name . '" could not be uploaded. It may be too large.';
             elseif (!in_array($ext, AN_EXT_OK, true)) $e['files'] = '"' . $name . '" is not an allowed file type.';
-            elseif ($f['size'][$i] > AN_MAX_SIZE) $e['files'] = '"' . $name . '" is larger than 10 MB.';
+            elseif (in_array($ext, AN_VIDEO_EXT, true) && $f['size'][$i] > AN_MAX_VIDEO) $e['files'] = '"' . $name . '" is larger than 100 MB.';
+            elseif (!in_array($ext, AN_VIDEO_EXT, true) && $f['size'][$i] > AN_MAX_SIZE) $e['files'] = '"' . $name . '" is larger than 10 MB.';
+            elseif (in_array($ext, AN_VIDEO_EXT, true) && strpos((string) @mime_content_type($f['tmp_name'][$i]), 'video/') !== 0) $e['files'] = '"' . $name . '" is not a valid video.';
             elseif (in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) && !@getimagesize($f['tmp_name'][$i])) $e['files'] = '"' . $name . '" is not a valid image.';
             else $uploads[] = ['name' => mb_substr(basename((string) $name), 0, 200), 'tmp' => $f['tmp_name'][$i], 'ext' => $ext];
         }
     }
+    if (array_sum(array_map(static fn($u) => (int) @filesize($u['tmp']), $uploads)) > AN_MAX_TOTAL) $e['files'] = 'The files are too large together. Keep them under 250 MB, or post them in two announcements.';
     $have = 0;
     if ($id) {
         $st = $conn->prepare('SELECT COUNT(*) FROM announcement_attachments WHERE announcement_id = ?');

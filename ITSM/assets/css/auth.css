@@ -70,3 +70,31 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--koppel); outlin
     .au-box { margin: 0 auto auto; }
     h1 { font-size: 1.75rem; margin-bottom: 1.25rem; }
 }
+
+/* ---------- v2.10: PUMILI NG ACCOUNT AT PARAAN NG LOGIN ---------- */
+.au-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.au-card { display: flex; align-items: center; gap: .9rem; width: 100%; padding: .85rem 1rem; border: 1px solid #D5DBE6; border-radius: .75rem; background: #fff; text-align: left; font: inherit; color: inherit; }
+.au-me { margin-bottom: 1.25rem; }
+.au-accts { display: grid; gap: .6rem; }
+.au-acct { cursor: pointer; }
+.au-acct:hover { border-color: var(--koppel); background: #F5F8FE; }
+.au-avatar { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #DCE6F7; color: var(--deep); font-weight: 700; }
+.au-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.au-who b { font-weight: 650; overflow-wrap: anywhere; }
+.au-who small, .au-way small { color: var(--soft); font-size: .9rem; }
+.au-chev { flex: none; font-size: 1.5rem; line-height: 1; color: var(--soft); }
+.au-ways { margin: 0 0 1.25rem; padding: 0; border: 1px solid #D5DBE6; border-radius: .75rem; overflow: hidden; }
+.au-way { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0; padding: .85rem 1rem; font-weight: 400; cursor: pointer; }
+.au-way + .au-way { border-top: 1px solid #E3E8F0; }
+.au-way:hover { background: #F5F8FE; }
+.au-way span { display: flex; flex-direction: column; }
+.au-way b { font-weight: 600; }
+.au-way input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--koppel); }
+.au-way:has(input:checked) { background: #EEF3FC; }
+.au-way:has(input:focus-visible) { outline: 2px solid var(--koppel); outline-offset: -2px; }
+.au-code { font-size: 1.5rem; letter-spacing: .5em; text-align: center; font-variant-numeric: tabular-nums; }
+.au-alt { display: flex; gap: .6rem; margin-top: .75rem; }
+.au-btn2 { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 3rem; padding: 0 1rem; border: 0; border-radius: 999px; background: #EEF1F6; color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.au-btn2:hover { background: #E1E6EF; color: var(--ink); }
+.au-tight { margin: -.5rem 0 1.25rem; }
+.au-link { font-weight: 600; }

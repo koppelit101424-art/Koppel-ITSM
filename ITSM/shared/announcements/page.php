@@ -69,12 +69,13 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 </div>
 
 <!-- ===== LIGHTBOX (larawan) ===== -->
-<div class="modal fade an-lightbox" id="anLightbox" tabindex="-1" aria-label="Image viewer" aria-hidden="true">
+<div class="modal fade an-lightbox" id="anLightbox" tabindex="-1" aria-label="Image and video viewer" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
             <button type="button" class="an-lb-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             <button type="button" class="an-lb-nav prev" id="anLbPrev" aria-label="Previous image"><i class="fa-solid fa-chevron-left"></i></button>
             <img id="anLbImg" src="" alt="">
+            <video id="anLbVid" class="d-none" controls playsinline preload="metadata"></video>
             <button type="button" class="an-lb-nav next" id="anLbNext" aria-label="Next image"><i class="fa-solid fa-chevron-right"></i></button>
             <div class="an-lb-cap"><span id="anLbName"></span><span id="anLbCount"></span></div>
         </div>
@@ -123,11 +124,11 @@ $anH = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                     <div class="an-err"></div>
                 </div>
                 <div class="an-f" data-field="files">
-                    <label class="an-label">Images &amp; files <span class="an-opt">optional · up to 10 · 10 MB each</span></label>
+                    <label class="an-label">Images &amp; files <span class="an-opt">optional · up to 10 · 10 MB each, videos 100 MB · paste with Ctrl+V</span></label>
                     <ul class="an-c-files" id="anCFiles"></ul>
                     <label class="an-drop" id="anDrop" tabindex="0">
-                        <input type="file" id="anFFiles" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip">
-                        <i class="fa-solid fa-cloud-arrow-up"></i><span><b>Click to add</b> or drag files here</span>
+                        <input type="file" id="anFFiles" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.mp4,.webm,.mov,.m4v">
+                        <i class="fa-solid fa-cloud-arrow-up"></i><span><b>Click to add</b>, drag files here, or paste (Ctrl+V)</span>
                     </label>
                     <div class="an-err"></div>
                 </div>
