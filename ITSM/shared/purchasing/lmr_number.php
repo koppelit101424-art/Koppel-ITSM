@@ -47,6 +47,42 @@ if (!function_exists('purch_assign_numbers')) {
         return 'REQ-' . str_pad((string) $lmrId, 6, '0', STR_PAD_LEFT);
     }
 
+    /*
+     * ------------------------------------------------------------------------
+     *  purch_lmr_labels()  -> ipapakitang LMR No. habang hindi pa approved
+     * ------------------------------------------------------------------------
+     *  ANO ITO : Ang REQ-000203 ay panloob na susi lang. Sa user, ang prefix na
+     *            makukuha nito pagka-approve + XXXXX (hal. KOP-SVC-2612-XXXXX).
+     *            Parehong patakaran ng purch_assign_numbers() (company /
+     *            department / area ng GUMAWA). Ang YYMM ay ngayong buwan; puwede
+     *            pang magbago kapag sa ibang buwan na-approve.
+     *  DATA   : mga lmr_no (REQ-… lang ang pinapalitan)
+     *  OUTPUT : [ 'REQ-000203' => 'KOP-SVC-2612-XXXXX', ... ]
+     * ------------------------------------------------------------------------
+     */
+    function purch_lmr_labels(mysqli $conn, array $nos): array
+    {
+        $nos = array_values(array_unique(array_filter(array_map('trim', $nos), static fn($n) => preg_match('/^REQ-\d+$/', $n))));
+        if (!$nos || !purch_lmr_has_ref($conn)) return [];
+        $in  = "'" . implode("','", array_map([$conn, 'real_escape_string'], $nos)) . "'";
+        $res = $conn->query("SELECT h.lmr_no, u.user_id, u.company, u.department, u.area, h.company AS h_company, h.department AS h_department, h.area AS h_area
+                               FROM purch_lmr_tb h LEFT JOIN user_tb u ON u.user_id = h.created_by
+                              WHERE h.lmr_no IN ($in) AND h.lmr_no = h.ref_no");
+        if (!$res) return [];
+        $cfg = purch_prefix_config($conn);
+        $out = [];
+        foreach ($res->fetch_all(MYSQLI_ASSOC) as $l) {
+            $own = $l['user_id'] !== null;
+            $out[$l['lmr_no']] = purch_lmr_prefix($conn, $own ? $l['company'] : $l['h_company'], $own ? $l['department'] : $l['h_department'], $own ? $l['area'] : $l['h_area'], $cfg) . '-XXXXX';
+        }
+        return $out;
+    }
+    /* Isang LMR No. para ipakita (hindi REQ-… : ibinabalik nang buo) */
+    function purch_lmr_label(mysqli $conn, string $no): string
+    {
+        return purch_lmr_labels($conn, [$no])[trim($no)] ?? $no;
+    }
+
     function purch_assign_numbers(mysqli $conn, array $ids, int $by): array
     {
         $ids = array_values(array_filter(array_map('intval', $ids)));

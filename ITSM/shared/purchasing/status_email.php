@@ -225,6 +225,10 @@ function sendPurchRequestStatusEmail(
             'LMR-' . $requestId;
     }
 
+    // Hindi pa approved: REQ-… ay panloob lang; ipakita ang prefix + XXXXX
+    require_once __DIR__ . '/lmr_number.php';
+    $lmrNo = purch_lmr_label($conn, $lmrNo);
+
 
     /*
     |--------------------------------------------------------------------------

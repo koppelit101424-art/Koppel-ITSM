@@ -82,7 +82,7 @@ if (!$forms) {
 
 $e           = static fn($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 $isCancelled = static fn($it) => strtolower(trim((string) $it['status'])) === 'cancelled';
-$title       = count($forms) === 1 ? (string) array_key_first($forms) : count($forms) . ' LMRs';
+$title       = count($forms) === 1 ? (string) ($forms[array_key_first($forms)][0]['lmr_label'] ?? array_key_first($forms)) : count($forms) . ' LMRs';
 ?>
 
 <!DOCTYPE html>
@@ -192,7 +192,7 @@ $heading   = ($company === '' || $coKey === 'others' || strpos($coKey, 'koppel')
         <p class="caps">PROJECT/CUSTOMER: &emsp;&emsp; &emsp;<?= $project !== '' ? '<u>' . $e($project) . '</u>' : '____________________________' ?></p>
       </div>
       <div class="col-4">
-        <p class="caps">LMR NO: &emsp;&emsp;<u><?= $e($lmrNo) ?></u><?= $allCancelled ? ' (CANCELLED)' : '' ?></p>
+        <p class="caps">LMR NO: &emsp;&emsp;<u><?= $e($first['lmr_label'] ?? $lmrNo) ?></u><?= $allCancelled ? ' (CANCELLED)' : '' ?></p>
         <p class="caps">DATE: &emsp;&emsp;&emsp;<u><?= $e($created) ?></u></p>
         <p>P.O. NO: &emsp;&emsp;   ____________________________</p>
       </div>

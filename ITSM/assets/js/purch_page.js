@@ -66,6 +66,13 @@
             document.querySelectorAll('[data-pp-status]').forEach(b => b.classList.toggle('active', !focus && !ord && b.dataset.ppStatus === st));
             document.querySelectorAll('[data-pp-order]').forEach(b => b.classList.toggle('active', !focus && b.dataset.ppOrder === ord));
             document.querySelectorAll('[data-pp-focus]').forEach(b => b.classList.toggle('active', b.dataset.ppFocus === focus));
+            // Naka-collapse ang tracker: ipakita kung aling status ang naka-filter (hal. "Pending · 59")
+            const on = document.querySelector('#ppCard .pp-step.active, #ppCard .pp-end.active');
+            if ($('ppNow')) {
+                const lbl = on ? (on.querySelector('.pp-step-lbl') || on).textContent.replace(/\d+\s*$/, '').trim() : (focus ? 'Quick filter' : 'All requests');
+                const n = on ? (on.querySelector('[data-pp-count]') || {}).textContent : '';
+                $('ppNow').textContent = lbl + (n && n !== '—' ? ' · ' + n : '');
+            }
             // Progress bar: navy ang linya hanggang sa napiling hakbang
             document.querySelectorAll('.pp-track').forEach(ol => {
                 const lis = [...ol.children];
@@ -147,10 +154,20 @@
         });
         // Binago ang filter ▾ mismo -> sundan ang highlight
         if (form) form.addEventListener('submit', () => setTimeout(mark, 0));
-        jQuery(tableEl).on('draw.dt', recount);
+        jQuery(tableEl).on('draw.dt', () => { recount(); mark(); });
         recount();
         mark();
     }
+
+    // Status tracker: naka-collapse sa simula; Show / Hide
+    const ppToggle = $('ppToggle');
+    if (ppToggle) ppToggle.addEventListener('click', () => {
+        const open = ppToggle.getAttribute('aria-expanded') !== 'true';
+        ppToggle.setAttribute('aria-expanded', String(open));
+        $('ppBody').hidden = !open;
+        $('ppCard').classList.toggle('is-collapsed', !open);
+        $('ppToggleAct').textContent = open ? 'Hide' : 'Show';
+    });
 
     if (jQuery.fn.dataTable.isDataTable(tableEl)) setup(jQuery(tableEl).DataTable());
     else jQuery(document).on('init.dt', (e, settings) => { if (settings.nTable === tableEl) setup(new jQuery.fn.dataTable.Api(settings)); });

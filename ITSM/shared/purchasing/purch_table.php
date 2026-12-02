@@ -26,6 +26,7 @@
  */
 require_once __DIR__ . '/../config/purchasing.php';
 require_once __DIR__ . '/lmr_schema.php';          // isang row bawat LMR (purch_lmr_tb)
+require_once __DIR__ . '/lmr_number.php';          // purch_lmr_labels(): XXXXX habang hindi pa approved
 require_once __DIR__ . '/../helpers/permissions.php';   // Permissions (Enforce switch ng Purchasing LMR)
 
 if (!function_exists('purch_pkey')) {
@@ -257,6 +258,10 @@ if (!function_exists('purch_viewer')) {
         $st->execute();
         $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
         $st->close();
+        // Ipapakitang LMR No.: REQ-… -> KOP-SVC-2612-XXXXX (hindi pa approved)
+        $labels = purch_lmr_labels($conn, array_column($rows, 'lmr_no'));
+        foreach ($rows as &$r) $r['lmr_label'] = $labels[trim((string) $r['lmr_no'])] ?? trim((string) $r['lmr_no']);
+        unset($r);
         return $rows;
     }
 
@@ -349,7 +354,9 @@ if (!function_exists('purch_viewer')) {
 
         return [
             'id'             => (int) $row['request_id'],
-            'lmr_no'         => trim((string) $row['lmr_no']),
+            'lmr_no'         => trim((string) $row['lmr_no']),                        // susi (REQ-… habang hindi pa approved)
+            'lmr_label'      => (string) ($row['lmr_label'] ?? trim((string) $row['lmr_no'])),   // ipinapakita (…-XXXXX)
+            'no_pending'     => (string) ($row['lmr_label'] ?? '') !== '' && $row['lmr_label'] !== trim((string) $row['lmr_no']),   // wala pang LMR No. (hindi pa approved)
             'lmr_id'         => (int) ($row['lmr_id'] ?? 0),
             'ref'            => (string) ($row['ref_no'] ?? ''),                       // REQ-… (bago ma-approve)
             'po'             => (string) ($row['po_no'] ?? ''),
@@ -480,7 +487,7 @@ if (!function_exists('purch_viewer')) {
         $stTitle = implode(', ', array_map(static fn($k, $v) => $v . ' × ' . $k, array_keys($stCount), $stCount));
 
         $json   = $h(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
-        $search = $h(implode(' ', array_map(static fn($d) => $d['item'] . ' ' . $d['po'] . ' ' . $d['category'] . ' ' . $d['description'] . ' ' . $d['purchaser'], $data)));
+        $search = $h(($first['lmr_label'] !== $lmr ? $lmr . ' ' : '') . implode(' ', array_map(static fn($d) => $d['item'] . ' ' . $d['po'] . ' ' . $d['category'] . ' ' . $d['description'] . ' ' . $d['purchaser'], $data)));
         // Cancel LMR: lahat ng item na hindi pa cancelled ay puwede niyang kanselahin
         $live   = array_filter($data, static fn($d) => $d['status'] !== 'cancelled');
         $cancel = $live && !array_filter($live, static fn($d) => !$d['can_cancel']);
@@ -500,7 +507,8 @@ if (!function_exists('purch_viewer')) {
         }
         $html .= '<td data-order="' . $first['id'] . '"><div class="purch-lmr-cell">'
               .    ($n > 1 ? '<button type="button" class="purch-expand" aria-expanded="false" aria-label="Show the ' . $n . ' items of ' . $h($lmr) . '" title="Show items"><i class="bi bi-chevron-right"></i></button>' : '<span class="purch-expand-gap"></span>')
-              .    '<div class="min-w-0"><span class="lmr-no">' . $h($lmr) . '</span>'
+              // Hindi pa approved: pulang LMR No. (hindi pa opisyal ang numero)
+              .    '<div class="min-w-0"><span class="lmr-no' . ($first['no_pending'] ? ' is-pending" title="' . (array_diff($statuses, ['rejected', 'cancelled']) ? 'Not approved yet' : 'Not approved') . '. The LMR number is given once it is approved.' : '') . '">' . $h($first['lmr_label']) . '</span>'
               .    ($n > 1 ? '<div class="lmr-sub purch-item-count">' . $n . ' items</div>' : ($first['po'] !== '' ? '<div class="lmr-sub">PO ' . $h($first['po']) . '</div>' : ''))
               .    '<span class="d-none">' . $search . '</span></div></div></td>'
             . '<td>' . $h($requestor) . $sub($first['department']) . '</td>'
