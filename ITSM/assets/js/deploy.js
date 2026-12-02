@@ -99,8 +99,11 @@
             if (back) more.push(mBack);
         }
         // Quick fix: maliit na ayos diretso sa live (walang switch / logout). v2 lang ang live.
-        if (s.setup && !S.schedule && base.sha && base.sha !== a.head && a.v2)
-            more.push(['quickfix', 'Quick fix (small update)', 'bi-lightning-charge', `Put small fixes straight into Production ${s.active}. Users stay logged in and see no message.`]);
+        // May bukas na PR: hindi pa ito kasama (main lang ang kinukuha), kaya i-merge muna
+        if (s.setup && !S.schedule && base.sha && base.sha !== a.head && a.v2) {
+            const qpr = S.pr && S.pr.number ? S.pr : null, qv = esc(S.base_tag || 'the merged code');
+            more.push(['quickfix', 'Quick fix (small update)' + (qpr ? '' : ': ' + qv), 'bi-lightning-charge', qpr ? `Merge pull request #${qpr.number} first. Quick fix uses only what is merged.` : `Put ${qv} straight into Production ${s.active}. Users stay logged in and see no message.`]);
+        }
         const menu = more.length ? `<div class="dropdown dp-more"><button type="button" class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false"${why ? ` disabled title="${esc(why)}"` : ''}>Other actions</button><ul class="dropdown-menu dropdown-menu-end shadow">${more.map(m => `<li><button type="button" class="dropdown-item${m[4] ? ' text-danger' : ''}" data-dp="${m[0]}"><i class="bi ${m[2]}"></i><span>${m[1]}<small>${m[3]}</small></span></button></li>`).join('')}</ul></div>` : '';
         return `<div class="dp-stepbox"><p>${txt}</p>${main || alt || menu ? `<div class="dp-acts">${main ? btn(main[0], main[1], !next || next === main[0] ? 'btn-primary' : 'btn-outline-primary', why, main[2]) : ''}${alt ? btn(alt[0], alt[1], '', why, alt[2]) : ''}${menu}</div>` : ''}${why && (main || menu) ? `<span class="dp-why">${esc(why)}</span>` : ''}</div>`;
     }
@@ -355,14 +358,16 @@
         },
         /* Quick fix: palitan lang ang mga file na nagbago, sa LIVE na production (walang switch, walang logout) */
         quickfix: async b => {
+            if (S.pr && S.pr.number) { toast(`Merge pull request #${S.pr.number} first. Quick fix uses only what is merged on main, so it would not include that pull request.`, 'warning'); return; }
             if (b.closest('.dropdown-menu')) toast('Checking the quick fix…', 'info');
             b.disabled = true; const old = b.innerHTML; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Checking';
             let r; try { r = await quiet('quickfix_check'); } catch (e) { toast(e.message, 'danger'); return; } finally { b.disabled = false; b.innerHTML = old; }
             const li = (a, c, i) => a.map(x => `<li class="${c}"><i class="bi ${i}"></i><span>${esc(x)}</span></li>`).join('');
             const files = Object.entries(r.files || {}).map(([f, k]) => (k === 'A' ? 'new: ' : k === 'D' ? 'removed: ' : '') + f);
-            ask({ title: 'Quick fix: Production ' + r.slot, action: 'quickfix', word: 'QUICK FIX', button: 'Apply fix', noGo: r.block.length > 0, noAuth: r.block.length > 0, data: { sha: r.sha },
+            const now1 = slot(S.slots.active).version || 'live version';
+            ask({ title: `Quick fix ${r.version} to Production ${r.slot}`, action: 'quickfix', word: 'QUICK FIX', button: 'Apply fix', noGo: r.block.length > 0, noAuth: r.block.length > 0, data: { sha: r.sha },
                 check: d => !/^v\d{1,3}\.\d{1,3}$/.test((d.version || '').trim()) ? 'Enter a version like v2.01.' : r.warn.length && !d.ack ? 'Confirm the warnings first.' : '',
-                html: path(['GitHub main', `<span class="dp-sha">${esc(r.sha.slice(0, 7))}</span> ${esc(r.subject)}`], ['Production ' + r.slot, 'live, users stay']) + `<ul class="dp-ck">${li(r.block, 'block', 'bi-x-circle-fill')}${li(r.warn, 'warn', 'bi-exclamation-triangle-fill')}${li(r.ok, 'ok', 'bi-check-circle-fill')}</ul>` + list('Files that change', files)
+                html: path(['GitHub main: ' + esc(r.version), `<span class="dp-sha">${esc(r.sha.slice(0, 7))}</span> ${esc(r.subject)}`], ['Production ' + r.slot, `live now: ${esc(now1)}, users stay`]) + `<ul class="dp-ck">${li(r.block, 'block', 'bi-x-circle-fill')}${li(r.warn, 'warn', 'bi-exclamation-triangle-fill')}${li(r.ok, 'ok', 'bi-check-circle-fill')}</ul>` + list('Files that change', files)
                     + (r.block.length ? '<p class="small mb-0">Fix the items in red, or use Release.</p>' : `<p class="small text-muted">For small fixes only. Only these files are replaced in the live production. Nobody is logged out and no message is shown. If the site test fails, the old files are put back.</p><div class="row g-3 mb-3"><div class="col-md-6"><label class="form-label" for="dpVer">Version tag</label><input class="form-control" id="dpVer" name="version" value="${esc(r.version)}" maxlength="8" autocomplete="off" spellcheck="false"${r.tag ? ' readonly' : ''}><div class="form-text">${r.tag ? 'Set when the pull request was merged.' : 'Created after the fix is live.'}</div></div><div class="col-md-6"><span class="form-label d-block">Tags already used</span><div class="dp-tags">${r.tags.length ? r.tags.slice(-8).reverse().map(t => `<span>${esc(t)}</span>`).join('') : 'None'}</div></div></div>` + (r.warn.length ? opt('checkbox', 'ack', '1', 'I have read the warnings', 'Continue anyway.', false) : '')) });
         },
         /* Iisang link (/Koppel-ITSM/): live = karaniwan ; iba = preview, sa browser na ito lang */
