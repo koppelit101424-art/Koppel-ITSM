@@ -10,6 +10,7 @@
  *                          (gradual: tuloy ang naka-login sa luma hanggang mag-log out)
  *              transfer -> tapusin: lahat sa bago na (kailangang mag-login ulit)
  *              rollback -> bumalik sa kabilang production
+ *              quickfix -> maliit na ayos diretso sa live (walang switch / logout)
  *  GAMIT   : job_release(), job_switch(), job_transfer(), job_rollback(), slots_status()
  *  DATA    : flag files sa slots_dir (binabasa ng router .htaccess):
  *              active2        mayroon = Production 2 ang Live ; wala = Production 1
@@ -399,6 +400,180 @@ function job_preview(array $p): array
     $t = bin2hex(random_bytes(16));
     slot_set_flag("preview-$t", true);
     return ['token' => $t, 'slot' => $n];
+}
+/* ---------------------------------------------------------------------------
+ *  QUICK FIX: maliliit na ayos, diretso sa LIVE na production
+ * ---------------------------------------------------------------------------
+ *  ANO ITO : Ang mga file lang na nagbago mula sa version na live hanggang sa
+ *            main ang pinapalitan sa live na production. Walang switch, walang
+ *            banner, walang logout (nananatiling "live" ang slot).
+ *            Para lang sa maliit na ayos: walang database change, hindi
+ *            ginagalaw ang .htaccess / scripts / slot.php, at hanggang
+ *            QUICK_MAX na file. Kung hindi pasok: gamitin ang Release.
+ *  GAMIT   : quick_preflight() (check, walang binabago), job_quickfix()
+ *  DATA    : git diff <live sha>..<main> ; backup ng lumang file sa
+ *            backup_dir/quickfix/<petsa> (para maibalik kapag pumalya)
+ *  OUTPUT  : Nagta-throw ng DeployFail kapag hindi puwede.
+ * ------------------------------------------------------------------------- */
+const QUICK_MAX = 40;
+/* Kailangan ng buong Release (hindi "maliit") */
+const QUICK_DENY = ['~(^|/)\.htaccess$~' => '.htaccess', '~^scripts/~' => 'scripts and migrations', '~^ITSM/shared/deploy/~' => 'deploy files'];
+/* Hindi kinokopya (gaya ng Release): staging lang, data, at mga db loader */
+function quick_skip(string $f): bool
+{
+    foreach (array_merge(STAGING_ONLY, SLOT_DATA) as $x) if ($f === $x || strncmp($f, "$x/", strlen($x) + 1) === 0) return true;
+    return in_array($f, ['ITSM/includes/db.php', 'ITSM/user/includes/db.php'], true);
+}
+/* [file => 'A' | 'M' | 'D'] mula sa live hanggang sa bago */
+function quick_files(string $from, string $to): array
+{
+    $p = explode("\0", rtrim(dp_git(['diff', '--name-status', '--no-renames', '-z', $from, $to]), "\0"));
+    $o = [];
+    for ($i = 0; $i + 1 < count($p); $i += 2) {
+        $f = $p[$i + 1];
+        if ($f === '' || quick_skip($f)) continue;
+        $o[$f] = $p[$i][0] === 'D' ? 'D' : ($p[$i][0] === 'A' ? 'A' : 'M');
+    }
+    ksort($o);
+    return $o;
+}
+function quick_preflight(bool $fetch): array
+{
+    slot_need();
+    if ($fetch) dp_git(['fetch', '--quiet', '--prune', dp_conf('remote')], ['timeout' => 60, 'fail' => 'GitHub could not be reached.']);
+    $a = slot_active(); $n = 3 - $a;
+    $sha = trim(dp_git(['rev-parse', git_ref()]));
+    $o = ['slot' => $a, 'sha' => $sha, 'subject' => trim(dp_git(['log', '-1', '--format=%s', $sha])), 'block' => [], 'warn' => [], 'ok' => [], 'files' => []];
+    $live = slot_info($a)['sha'];
+    if (!slot_v2($a)) $o['block'][] = "Production $a runs the old version (v1). Quick fix works only on v2 and up. Use Release.";
+    elseif ($live === '' || !is_file(slot_dir($a) . '/release.manifest')) $o['block'][] = "Production $a was not released from the Control Panel. Use Release.";
+    elseif ($live === $sha) $o['block'][] = "Production $a already runs this commit. Nothing to fix.";
+    else {
+        [, , $c] = dp_run(['git', 'merge-base', '--is-ancestor', $live, $sha], ['ok' => [0, 1, 128]]);
+        if ($c !== 0) $o['block'][] = 'The commit running in production (' . substr($live, 0, 7) . ') is not part of main. Use Release.';
+        else {
+            $o['files'] = quick_files($live, $sha);
+            $deny = [];
+            foreach (array_keys($o['files']) as $f) foreach (QUICK_DENY as $re => $why) if (preg_match($re, $f)) $deny[$why][] = $f;
+            if (!$o['files']) $o['block'][] = 'No app files changed. Nothing to fix.';
+            elseif (count($o['files']) > QUICK_MAX) $o['block'][] = count($o['files']) . ' files changed. Quick fix is for up to ' . QUICK_MAX . ' files. Use Release.';
+            else $o['ok'][] = count($o['files']) . ' ' . (count($o['files']) === 1 ? 'file changes' : 'files change') . ' (from ' . (slot_info($a)['version'] ?: substr($live, 0, 7)) . ')';
+            foreach ($deny as $why => $fs) $o['block'][] = "Changes $why (" . implode(', ', array_slice($fs, 0, 4)) . '). Use Release.';
+        }
+    }
+    if (function_exists('sched_get') && sched_get()) $o['block'][] = 'A release is scheduled. Cancel it first.';
+    $d = dp_schema_diff(dp_schema(dp_db('staging'), dp_db_conf('staging')['db']), dp_schema(dp_db('prod'), dp_db_conf('prod')['db']));
+    $dbn = count($d['create']) + count($d['sql']) + count($d['review']);
+    if ($dbn) $o['block'][] = "The database needs $dbn change" . ($dbn === 1 ? '' : 's') . '. Quick fix does not change the database. Use Release.';
+    else $o['ok'][] = 'No database changes';
+    // File na binago nang diretso sa live at papalitan ng fix
+    $hot = array_values(array_intersect(slot_hot_edits($a), array_keys($o['files'])));
+    if ($hot) $o['warn'][] = 'Edited directly in Production ' . $a . ' and will be replaced: ' . implode(', ', array_slice($hot, 0, 6)) . '.';
+    // Ready na standby na walang fix: ibabalik sa standby (kapag ini-switch, mawawala ang fix)
+    $st = slot_state();
+    if ((int) $st['ready'] === $n && slot_head($n) !== $sha) $o['warn'][] = "Production $n has " . (slot_info($n)['version'] ?: 'a version') . " ready, without this fix. It goes back to standby. Release again later.";
+    if (file_exists(slot_flag("drain$n"))) $o['ok'][] = "People still on Production $n are not changed";
+    $s = git_status(false);
+    if ($s['files']) $o['warn'][] = count($s['files']) . ' changed files on staging are not committed, so they are not in this fix.';
+    $tags = tags_remote();
+    $lv = release_log_version($sha);
+    $at = release_tag_at($sha, $tags);
+    $o['tag'] = $at;
+    $o['version'] = $at !== '' ? $at : release_next_version($lv, $tags, $sha);
+    $o['tags'] = array_keys($tags);
+    if ($lv !== '' && $o['version'] !== $lv) $o['warn'][] = "The newest change log is $lv, but this fix is {$o['version']}. Add changelog-{$o['version']}.txt, so users see the right version in the app.";
+    $o['ok'][] = 'Users stay logged in and see no message';
+    return $o;
+}
+function job_quickfix_check(array $p): array { return DeployJob::step('Check the quick fix', static fn() => quick_preflight(true)); }
+
+/* Ibalik ang mga file mula sa backup (kapag pumalya) */
+function quick_restore(string $dir, string $bak, array $files): void
+{
+    foreach ($files as $f => $k) {
+        if (is_file("$bak/code/$f")) { copy("$bak/code/$f", "$dir/$f.qf-tmp"); chmod("$dir/$f.qf-tmp", 0644); rename("$dir/$f.qf-tmp", "$dir/$f"); }
+        elseif ($k === 'A' && is_file("$dir/$f")) unlink("$dir/$f");
+    }
+    foreach (['release.json', 'release.manifest'] as $x) if (is_file("$bak/$x")) { copy("$bak/$x", "$dir/$x"); chmod("$dir/$x", 0644); }
+}
+function job_quickfix(array $p): array
+{
+    $pf = DeployJob::step('Check the quick fix', static fn() => quick_preflight(true));
+    if ($pf['block']) throw new DeployFail(implode(' ', $pf['block']));
+    if (($p['sha'] ?? '') !== $pf['sha']) throw new DeployFail('GitHub has a newer commit than the one you reviewed. Check again.');
+    if ($pf['warn'] && empty($p['ack'])) throw new DeployFail('Confirm the warnings first.');
+    $a = $pf['slot']; $dir = slot_dir($a); $sha = $pf['sha']; $files = $pf['files'];
+    $ver = trim((string) ($p['version'] ?? ''));
+    DeployJob::step('Check the version', static function () use ($ver, $sha) {
+        $t = tags_remote();
+        release_check_version($ver, $sha, $t);
+        $at = release_tag_at($sha, $t);
+        if ($at !== '' && $at !== $ver) throw new DeployFail("This code is tagged $at on GitHub. Use $at.");
+        return $ver;
+    });
+    if (slot_active() !== $a) throw new DeployFail('The live production changed. Open the panel again.');
+    $put = array_keys(array_filter($files, static fn($k) => $k !== 'D'));
+    $build = sys_get_temp_dir() . '/dpquick' . bin2hex(random_bytes(5));
+    mkdir($build, 0755);
+    try {
+        DeployJob::step('Get the changed files from GitHub', static function () use ($build, $sha, $put) {
+            if (!$put) return 'only removed files';
+            $tar = "$build.tar";
+            dp_git(array_merge(['archive', '--format=tar', '-o', $tar, $sha, '--'], $put), ['timeout' => 120]);
+            dp_run(['tar', '-xf', $tar, '-C', $build]);
+            unlink($tar);
+            foreach ($put as $f) if (!is_file("$build/$f")) throw new DeployFail("$f was not found in the commit.");
+            return count($put) . ' files';
+        });
+        DeployJob::step('Check PHP syntax', static function () use ($build, $put) {
+            $c = 0;
+            foreach ($put as $f) if (substr($f, -4) === '.php') { dp_run(['php', '-l', "$build/$f"], ['fail' => "PHP syntax error: $f"]); $c++; }
+            return "$c files";
+        });
+        $bak = dp_conf('backup_dir') . '/quickfix/' . date('Ymd_His') . '_p' . $a;
+        DeployJob::step('Back up the files that will change', static function () use ($dir, $bak, $files) {
+            mkdir("$bak/code", 0700, true);
+            foreach ($files as $f => $k) if (is_file("$dir/$f")) {
+                if (!is_dir(dirname("$bak/code/$f"))) mkdir(dirname("$bak/code/$f"), 0700, true);
+                copy("$dir/$f", "$bak/code/$f");
+            }
+            foreach (['release.json', 'release.manifest'] as $x) copy("$dir/$x", "$bak/$x");
+            file_put_contents("$bak/files.json", json_encode($files, JSON_PRETTY_PRINT));
+            return basename($bak);
+        });
+        try {
+            DeployJob::step("Put the fix in Production $a", static function () use ($build, $dir, $files, $put, $sha, $pf, $p, $ver) {
+                // 1) ilagay muna sa tabi (.qf-tmp), 2) palitan nang sabay-sabay (rename = buo agad)
+                foreach ($put as $f) {
+                    if (is_link("$dir/$f") || is_link(dirname("$dir/$f"))) throw new DeployFail("$f is a link in production. Use Release.");
+                    if (!is_dir(dirname("$dir/$f"))) mkdir(dirname("$dir/$f"), 0755, true);
+                    copy("$build/$f", "$dir/$f.qf-tmp");
+                    chmod("$dir/$f.qf-tmp", 0644);
+                }
+                foreach ($put as $f) rename("$dir/$f.qf-tmp", "$dir/$f");
+                foreach ($files as $f => $k) if ($k === 'D' && is_file("$dir/$f") && !is_link("$dir/$f")) unlink("$dir/$f");
+                $man = json_decode((string) file_get_contents("$dir/release.manifest"), true) ?: [];
+                foreach ($files as $f => $k) {
+                    unset($man[$f]);
+                    if ($k !== 'D' && preg_match('~(\.(php|js|css)|(^|/)\.htaccess)$~', $f)) $man[$f] = sha1_file("$dir/$f");
+                }
+                file_put_contents("$dir/release.manifest", json_encode($man));
+                file_put_contents("$dir/release.json", json_encode(['sha' => $sha, 'subject' => $pf['subject'], 'version' => $ver, 'at' => time(), 'by' => (string) ($p['_by_name'] ?? ''), 'quick' => count($files)], JSON_UNESCAPED_UNICODE));
+                chmod("$dir/release.json", 0644); chmod("$dir/release.manifest", 0644);
+                return count($put) . ' replaced or added, ' . (count($files) - count($put)) . ' removed';
+            });
+            DeployJob::step('Test the live site', static fn() => slot_health($a, false));
+        } catch (Throwable $e) {
+            DeployJob::step('Put back the old files', static function () use ($dir, $bak, $files) { quick_restore($dir, $bak, $files); foreach (array_keys($files) as $f) @unlink("$dir/$f.qf-tmp"); });
+            throw new DeployFail($e->getMessage() . ' The old files are back. Users were not affected.');
+        }
+        $n = 3 - $a;
+        if ((int) slot_state()['ready'] === $n && slot_head($n) !== $sha) slot_state(['ready' => 0]);
+        $note = '';
+        try { $t = DeployJob::step('Create the version tag', static fn() => release_tag($a)); $note = " Version tag: $t."; }
+        catch (Throwable $e) { $note = ' The fix is live, but the version tag was not created. Use Add version tag.'; }
+        return ['message' => "The fix is live in Production $a ($ver). Users stayed logged in.$note Backup: " . basename($bak)];
+    } finally { dp_run(['rm', '-rf', '--', $build]); }
 }
 function slots_tidy(): void
 {

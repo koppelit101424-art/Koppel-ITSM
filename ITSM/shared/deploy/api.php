@@ -75,5 +75,5 @@ foreach (['file', 'type', 'scope', 'subject', 'body', 'pr_title', 'pr_summary', 
 if (isset($_POST['files'])) $params['files'] = array_values(array_filter((array) json_decode((string) $_POST['files'], true), 'is_string'));
 $id = dpw_queue($a, $params, $me, $name);
 if ($id === '') $fail('The request could not be saved. Try again.', 500);
-if (!in_array($a, ['refresh', 'diff', 'preflight'], true)) log_activity('deploy_' . $a, 'deploy', 'started "' . $a . '" in the Control Panel', ['job' => $id], 'warning');
+if (!in_array($a, ['refresh', 'diff', 'preflight', 'quickfix_check'], true)) log_activity('deploy_' . $a, 'deploy', 'started "' . $a . '" in the Control Panel', ['job' => $id], 'warning');
 $out(['success' => true, 'id' => $id]);
