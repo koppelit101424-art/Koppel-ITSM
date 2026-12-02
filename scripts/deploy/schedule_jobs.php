@@ -66,7 +66,7 @@ function job_schedule(array $p): array
     $s = ['run_at' => $at, 'slot' => $n, 'by' => (int) ($p['_by'] ?? 0), 'by_name' => (string) ($p['_by_name'] ?? ''), 'made_at' => time(), 'mode' => '', 'params' => []];
     $mode = (string) ($p[$kind === 'release' ? 'after' : 'mode'] ?? '');
     if (!in_array($mode, $kind === 'release' ? ['', 'gradual', 'now'] : ['gradual', 'now'], true)) throw new DeployFail('Choose how to move the users.');
-    if ($mode === 'gradual' && !slot_v2($a)) throw new DeployFail('The version that is live now cannot run together with the new one. Choose "Everyone now".');
+    if ($mode === 'gradual' && !slot_can_gradual($a)) throw new DeployFail('The version that is live now cannot run together with the new one. Choose "Everyone now".');
     if ($kind === 'release') {
         $pf = DeployJob::step('Check the release', static fn() => release_preflight(true));
         if ($pf['block']) throw new DeployFail(implode(' ', $pf['block']));
@@ -103,7 +103,7 @@ function job_reschedule(array $p): array
     $s = sched_mine($p); $at = sched_at($p);
     $mode = (string) ($p['mode'] ?? '');
     if (!in_array($mode, $s['kind'] === 'switch' ? ['gradual', 'now'] : ['', 'gradual', 'now'], true)) throw new DeployFail('Choose how to move the users.');
-    if ($mode === 'gradual' && !slot_v2(slot_active())) throw new DeployFail('The version that is live now cannot run together with the new one. Choose "Everyone now".');
+    if ($mode === 'gradual' && !slot_can_gradual(slot_active())) throw new DeployFail('The version that is live now cannot run together with the new one. Choose "Everyone now".');
     $s['run_at'] = $at; $s['mode'] = $mode;
     if ($s['kind'] !== 'switch') $s['kind'] = $mode === '' ? 'release' : 'release_switch';
     $s['by'] = (int) ($p['_by'] ?? 0); $s['by_name'] = (string) ($p['_by_name'] ?? ''); $s['made_at'] = time();
