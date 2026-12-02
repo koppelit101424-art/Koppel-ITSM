@@ -8,7 +8,8 @@
  *            Huwag baguhin ang layout / itsura. Ang nadagdag lang:
  *              IT reco box (bakanteng huling column): IT users lang;
  *              Requestor Name, Project/Customer (linya kapag blangko), at
- *              pangalan sa PREPARED BY.
+ *              pangalan sa PREPARED BY, at company ng requestor sa heading
+ *              (Koppel, Inc kapag blangko).
  *
  *  GAMIT   : Hindi direktang binubuksan. Tinatawag ng placeholder:
  *              user/ticket/includes/print_purch_request.php?lmr_no=<LMR#>
@@ -169,12 +170,16 @@ $project   = trim((string) ($first['project_customer'] ?? ''));
 $created   = !empty($first['date_created']) && strpos((string) $first['date_created'], '0000') !== 0
     ? date('F j, Y', strtotime((string) $first['date_created'])) : '';
 $allCancelled = !array_filter($items, static fn($it) => !$isCancelled($it));      // buong LMR ay cancelled
+// Heading: company ng requestor (HEEC / HIMC / HI-AIRE); blangko, Koppel o "Others" -> "Koppel, Inc"
+$company   = trim((string) ($first['company'] ?? ''));
+$coKey     = strtolower(rtrim($company, '.'));
+$heading   = ($company === '' || $coKey === 'others' || strpos($coKey, 'koppel') === 0) ? 'Koppel, Inc' : $company;
 ?>
   <div class="lmr-form">
     <div class="container"></div>
     <div class="row">
         <div class="col-4">
-          <p>Koppel, Inc</p>
+          <p><?= $e($heading) ?></p>
         </div>
         <div class="col-4">
           <h5>LOCAL MATERIALS REQUISITION</h5>
