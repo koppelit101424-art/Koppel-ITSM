@@ -453,8 +453,14 @@ function quick_preflight(bool $fetch): array
         if ($c !== 0) $o['block'][] = 'The commit running in production (' . substr($live, 0, 7) . ') is not part of main. Use Release.';
         else {
             $o['files'] = quick_files($live, $sha);
+            // schema_boot.php: puwede kapag nasa database na ang lahat (walang DB diff); sa Release lang ito tumatakbo
+            $dd = dp_schema_diff(dp_schema(dp_db('staging'), dp_db_conf('staging')['db']), dp_schema(dp_db('prod'), dp_db_conf('prod')['db']));
+            $dbDone = !$dd['create'] && !$dd['sql'] && !$dd['review'];
             $deny = [];
-            foreach (array_keys($o['files']) as $f) foreach (QUICK_DENY as $re => $why) if (preg_match($re, $f)) $deny[$why][] = $f;
+            foreach (array_keys($o['files']) as $f) {
+                if ($f === 'scripts/deploy/schema_boot.php' && $dbDone) { $o['ok'][] = 'schema_boot.php changed, but the database already has these changes'; continue; }
+                foreach (QUICK_DENY as $re => $why) if (preg_match($re, $f)) $deny[$why][] = $f;
+            }
             if (!$o['files']) $o['block'][] = 'No app files changed. Nothing to fix.';
             elseif (count($o['files']) > QUICK_MAX) $o['block'][] = count($o['files']) . ' files changed. Quick fix is for up to ' . QUICK_MAX . ' files. Use Release.';
             else $o['ok'][] = count($o['files']) . ' ' . (count($o['files']) === 1 ? 'file changes' : 'files change') . ' (from ' . (slot_info($a)['version'] ?: substr($live, 0, 7)) . ')';
