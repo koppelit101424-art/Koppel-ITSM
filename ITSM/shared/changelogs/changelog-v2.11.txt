@@ -1,0 +1,7 @@
+title: Announcement Email Report
+version: v2.11
+update: Minor
+date & time: 2026-12-02
+fix:
+- Announcements: when some email addresses do not exist, the announcement is still counted as sent to everyone else. System Logs now show one line with how many people got the email and which addresses could not receive it.
+- Control Panel: Quick fix can now be used when scripts/deploy/schema_boot.php changed, as long as the production database already has the changes.

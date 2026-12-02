@@ -55,8 +55,12 @@ if (!class_exists('ItsmMailer')) {
 
     class ItsmMailer extends PHPMailer
     {
+        /* true = huwag mag-log dito (hal. announcement: isang buod na log lang) */
+        public bool $itsmQuiet = false;
+
         public function send()
         {
+            if ($this->itsmQuiet) return parent::send();
             $to = implode(', ', array_column($this->getToAddresses(), 0));
 
             try {

@@ -76,9 +76,16 @@ function ann_email_html(array $a, string $link): string
     ]);
 }
 
+/*
+ * Ipadala sa lahat (BCC, naka-batch). Kapag may maling address sa isang batch,
+ * naipapadala pa rin sa iba (PHPMailer), kaya ang maling address lang ang
+ * binibilang na hindi naipadala. Isang buod na log sa dulo (hindi bawat batch).
+ * OUTPUT: [naipadala, hindi naipadala, [maling address, ...]]
+ */
 function ann_email_send(array $to, array $a): array
 {
     $sent = $failed = 0;
+    $bad  = [];
     $mail = null;
     $stg  = strpos(__DIR__, 'staging') !== false ? '[Staging] ' : '';
     foreach ($to as $portal => $list) {
@@ -91,6 +98,7 @@ function ann_email_send(array $to, array $a): array
                     $mail->Timeout = 30;
                     $mail->SMTPKeepAlive = true;
                     $mail->isHTML(true);
+                    if (property_exists($mail, 'itsmQuiet')) $mail->itsmQuiet = true;   // buod na log lang (sa ibaba)
                     $logo = dirname(__DIR__, 2) . '/assets/img/Koppel.png';                // logo sa header (cid:itsm-logo)
                     if (is_file($logo)) $mail->addEmbeddedImage($logo, 'itsm-logo', 'koppel.png', 'base64', 'image/png');
                 }
@@ -103,13 +111,26 @@ function ann_email_send(array $to, array $a): array
                                . ($a['note'] !== '' ? "\nNote: " . $a['note'] : '') . "\n\nOpen the announcement: " . $link);
                 $mail->send();
                 $sent += count($chunk);
-            } catch (Throwable $e) {                                            // nasa System Logs na; tuloy ang ibang batch
-                $failed += count($chunk);
-                if (!$mail && function_exists('log_system')) log_system('error', 'email_failed', 'Announcement email failed: ' . $e->getMessage(), ['announcement_id' => (int) $a['id']], 'email');
+            } catch (Throwable $e) {
+                $msg = $e->getMessage();
+                // "The following recipients failed: a@x: No such recipient ..." -> naipadala sa iba sa batch
+                if (stripos($msg, 'recipients failed') !== false && preg_match_all('/[A-Z0-9._%+\'-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $msg, $mm)) {
+                    $miss = array_values(array_intersect(array_map('strtolower', $chunk), array_map('strtolower', $mm[0])));
+                    if ($miss && count($miss) < count($chunk)) { $bad = array_merge($bad, $miss); $failed += count($miss); $sent += count($chunk) - count($miss); continue; }
+                }
+                $failed += count($chunk);                                       // buong batch (hal. walang koneksyon)
+                $bad[] = 'batch of ' . count($chunk) . ': ' . mb_substr($msg, 0, 200);
                 if ($mail) { try { $mail->smtpClose(); } catch (Throwable $x) {} }
             }
         }
     }
     if ($mail) { try { $mail->smtpClose(); } catch (Throwable $x) {} }
-    return [$sent, $failed];
+    // Isang buod sa System Logs
+    if (function_exists('log_system')) {
+        $subj = 'Announcement: ' . preg_replace('/[\r\n]+/', ' ', (string) $a['title']);
+        if (!$bad) log_system('success', 'email_sent', "Email sent: $subj (to $sent people)", ['announcement_id' => (int) $a['id'], 'sent' => $sent], 'email');
+        else log_system($sent ? 'warning' : 'error', 'email_failed', "Email sent: $subj (to $sent people). Not delivered to $failed: " . implode(', ', array_slice($bad, 0, 30)),
+                        ['announcement_id' => (int) $a['id'], 'sent' => $sent, 'failed' => $failed, 'not_delivered' => $bad], 'email');
+    }
+    return [$sent, $failed, $bad];
 }
