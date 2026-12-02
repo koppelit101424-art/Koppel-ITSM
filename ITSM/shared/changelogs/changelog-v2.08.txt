@@ -1,0 +1,12 @@
+title: Quick Fix for Small Updates
+version: v2.08
+update: Minor
+date & time: 2026-12-02
+new:
+- Control Panel: Quick fix (small update), in Release > Other actions. It puts small fixes straight into the live production. Users stay logged in and see no message.
+- Control Panel: Quick fix shows the files that will change. If the site test fails afterwards, the old files are put back. A backup is kept in itsm_backups/quickfix.
+- Control Panel: Quick fix shows the version it puts live (for example v2.07 to Production 2). While a pull request is open, it asks you to merge it first, because Quick fix uses only what is merged.
+
+notes:
+- Use Release instead when the update has database changes, changes more than 40 files, or changes .htaccess, scripts or deploy files. Quick fix stops in these cases.
+- Quick fix works only when the live production is v2 or later.

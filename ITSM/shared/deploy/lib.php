@@ -12,7 +12,7 @@
  */
 require_once __DIR__ . '/../helpers/permissions.php';
 
-if (!defined('DPW_QUIET')) define('DPW_QUIET', ['refresh', 'diff', 'preview', 'preflight', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check', 'changelog_save', 'changelog_delete']);
+if (!defined('DPW_QUIET')) define('DPW_QUIET', ['refresh', 'diff', 'preview', 'preflight', 'quickfix_check', 'gh_config', 'gh_login', 'gh_cancel', 'gh_logout', 'gh_check', 'changelog_save', 'changelog_delete']);
 if (!function_exists('dpw_dir')) {
     function dpw_dir(): string { return (getenv('ITSM_DEPLOY_ROOT') ?: dirname(__DIR__, 3)) . '/.deploy'; }
     function dpw_staging(): bool { return basename(itsm_config_dir()) === 'staging'; }
@@ -30,6 +30,7 @@ if (!function_exists('dpw_dir')) {
                 'db_copy' => ['deploy.db', true, 'COPY TO STAGING'],
                 'preview' => ['deploy.release', false, ''], 'tag' => ['deploy.commit', true, ''], 'release' => ['deploy.release', true, 'RELEASE'], 'switch' => ['deploy.release', true, 'SWITCH'],
                 'transfer' => ['deploy.release', true, 'TRANSFER'], 'rollback' => ['deploy.release', true, 'ROLL BACK'],
+                'quickfix_check' => ['deploy.view', false, ''], 'quickfix' => ['deploy.release', true, 'QUICK FIX'],
                 // schedule: RELEASE o SWITCH ang ita-type (api.php)
                 'schedule' => ['deploy.release', true, ''], 'reschedule' => ['deploy.release', true, 'CHANGE'], 'schedule_now' => ['deploy.release', true, 'GO LIVE'], 'unschedule' => ['deploy.release', false, ''],
                 // GitHub account (puwede kahit wala pang sign-in)

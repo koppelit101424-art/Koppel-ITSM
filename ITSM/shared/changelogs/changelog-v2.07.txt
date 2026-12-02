@@ -1,0 +1,7 @@
+title: LMR Print Company Heading
+users title: LMR print shows your company
+version: v2.07
+update: Minor
+date & time: 2026-12-02
+fix:
+- [all] Purchasing LMR print: the heading now shows the requestor's company (HEEC, HIMC or HI-AIRE). It shows Koppel, Inc when the company is Koppel, blank or Others.
