@@ -1,0 +1,10 @@
+title: Gradual Switch from the Old Version
+version: v2.06
+update: Minor
+date & time: 2026-12-02
+improve:
+- Control Panel: Gradual can now be used even when the old version (v1) is live. People who are logged in keep working on the old version, and move to the new version when they log in again.
+- Control Panel: Schedule release, Schedule switch and Change schedule also offer Gradual when v1 is live.
+
+notes:
+- For v1, the active user count is not shown. Choose Finish transfer when you think everyone has moved. Anyone still on the old version then has to log in again.
