@@ -1,0 +1,22 @@
+title: Sign-in Steps and Announcement Media
+users title: New sign-in and photo and video posts
+version: v2.10
+update: Minor
+date & time: 2026-12-02
+new:
+- [all] Sign in with your Employee ID or email and your password, as before. You can also choose Email me a code instead, to sign in with a 6-digit code sent to your email.
+- [all] When more than one account uses the same Employee ID or email, a list of the accounts is shown. Choose your account. If the password is for that account, you are signed in. If not, choose to get a code by email or enter the password again.
+- Login: email codes expire in 10 minutes and work once. A code can be sent again after 60 seconds, up to 5 codes per account in an hour. After 5 wrong codes, a new code is needed.
+- Login: after 5 wrong passwords, the sign-in starts again.
+- [all] Announcements: photos and videos are shown as a collage, like Facebook. One video plays in the post. Two or more photos or videos are shown side by side, and five or more show +N on the last one. Open any of them to see it full size, with videos playing there.
+- Announcements: videos can be attached (MP4, WebM, MOV, up to 100 MB each). Images and files can also be pasted with Ctrl+V, for example a screenshot.
+- [all] Emails: all emails from ITSM have a new, cleaner design: the Koppel logo, a clear title and status, details in a neat list, the message in its own box, and a button to open ITSM. This covers tickets, replies, IT LMR, Purchasing LMR updates, password reset, sign-in codes and announcements.
+
+fix:
+- Emails: links in ticket reply emails now open the right page.
+- Announcements: posting with an image no longer shows a server error.
+
+notes:
+- Accounts with no email can sign in with their password only.
+- When more than 10 accounts use the same Employee ID (for example N/A), they are not listed. Users are asked to sign in with their email.
+- Email codes need a working email account in the mail settings.

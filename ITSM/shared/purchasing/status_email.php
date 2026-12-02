@@ -1220,8 +1220,47 @@ if ($newStatus === 'goods received') {
         |--------------------------------------------------------------------------
         */
 
-        $mail->Body =
-            $emailBody;
+        /*
+         * Itsura: shared/helpers/email_layout.php (ine-escape doon ang lahat ng text).
+         * Ang lumang $emailBody sa itaas ay hindi na ipinapadala.
+         */
+        require_once __DIR__ . '/../helpers/email_layout.php';
+        $it = null;                                                       // item ng request (para sa detalye)
+        if ($q = $conn->prepare('SELECT item, description, quantity, UoM FROM purch_request_tb WHERE request_id = ?')) {
+            $q->bind_param('i', $requestId); $q->execute(); $it = $q->get_result()->fetch_assoc(); $q->close();
+        }
+        $chg = [];
+        foreach ((array) $changes as $field => $change) {
+            if (!is_array($change) || $field === 'status') continue;
+            $old = trim((string) ($change['old'] ?? '')); $new = trim((string) ($change['new'] ?? ''));
+            $chg[] = [ucwords(str_replace('_', ' ', (string) $field)), $old !== '' ? $old : '—', $new !== '' ? $new : '—'];
+        }
+        $oldStatus = isset($changes['status']['old']) ? ucwords((string) $changes['status']['old']) : '';
+        $viewUrl = itsm_email_link('ITSM/user/index.php?page=ticket/view_purch_request&request_id=' . (int) $requestId);
+        $goods = $newStatus === 'goods received';
+        $emailOpts = [
+            'preheader' => "$lmrNo is now $statusLabel.",
+            'eyebrow'   => 'Purchasing LMR update',
+            'title'     => (string) $lmrNo,
+            'subtitle'  => $it ? trim((string) $it['item']) : '',
+            'status'    => ['from' => $oldStatus !== '' && strcasecmp($oldStatus, (string) $statusLabel) !== 0 ? $oldStatus : '', 'to' => (string) $statusLabel],
+            'greeting'  => 'Hello ' . $fullname . ',',
+            'intro'     => [$goods ? 'Your item is marked as Goods Received. Please open the request and confirm that you received it and that it is in good condition.'
+                                   : 'Your Local Material Request was updated.'],
+            'rows'      => [
+                ['Updated', date('M j, Y g:i A')],
+                ['Description', $it ? (string) $it['description'] : ''],
+                ['Quantity', $it ? trim($it['quantity'] . ' ' . $it['UoM']) : ''],
+                ['Requestor', $fullname],
+                ['Department', $department],
+                ['Company', $company],
+            ],
+            'table'     => $chg ? ['label' => 'What changed', 'head' => ['Field', 'Before', 'Now'], 'rows' => $chg] : [],
+            'note'      => trim((string) $comment) !== '' ? ['label' => 'Comment', 'text' => (string) $comment] : [],
+            'button'    => ['label' => $goods ? 'Confirm goods received' : 'View request', 'url' => $viewUrl],
+            'footer'    => 'This email was sent automatically by the Koppel ITSM Purchasing LMR system.',
+        ];
+        itsm_email_apply($mail, $emailOpts);
 
 
         /*

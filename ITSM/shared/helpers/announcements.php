@@ -38,8 +38,11 @@ if (date_default_timezone_get() === 'UTC') date_default_timezone_set('Asia/Manil
 require_once __DIR__ . '/rich_html.php';      // an_clean_html()
 
 const AN_MAX_FILES = 10;
-const AN_MAX_SIZE  = 10485760;     // 10 MB
-const AN_EXT_OK    = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip'];
+const AN_MAX_SIZE  = 10485760;     // 10 MB (larawan at file)
+const AN_MAX_VIDEO = 104857600;    // 100 MB bawat video (limit ng PHP: ITSM/admin/.user.ini)
+const AN_MAX_TOTAL = 262144000;    // 250 MB kabuuan sa isang save (post_max_size = 256M)
+const AN_VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v'];
+const AN_EXT_OK    = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip', 'mp4', 'webm', 'mov', 'm4v'];
 
 function an_categories() {
     return [
@@ -182,6 +185,7 @@ function an_file_url(string $path) {
 function an_file_kind(string $name) {
     $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
     if (in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'jfif'], true)) return 'image';
+    if (in_array($ext, AN_VIDEO_EXT, true)) return 'video';
     if ($ext === 'pdf') return 'pdf';
     if (in_array($ext, ['doc', 'docx'], true)) return 'word';
     if (in_array($ext, ['xls', 'xlsx', 'csv'], true)) return 'excel';
@@ -287,8 +291,9 @@ function an_card_html(array $a, bool $canManage, bool $featured = false) {
     $h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
     [$catLabel, $catIcon] = an_categories()[$a['category']];
     $isNew = !$a['seen'] && $a['ts'] && time() - $a['ts'] < 7 * 86400;       // hindi pa nakikita at wala pang 7 araw
-    $images = array_values(array_filter($a['files'], fn($f) => $f['kind'] === 'image' && !$f['missing']));
-    $docs   = array_values(array_filter($a['files'], fn($f) => $f['kind'] !== 'image' || $f['missing']));
+    // Larawan at video: collage na parang Facebook ; ang iba: file cards
+    $images = array_values(array_filter($a['files'], fn($f) => in_array($f['kind'], ['image', 'video'], true) && !$f['missing']));
+    $docs   = array_values(array_filter($a['files'], fn($f) => !in_array($f['kind'], ['image', 'video'], true) || $f['missing']));
     $data = json_encode(['id' => $a['id'], 'title' => $a['title'], 'note' => $a['note'],
                          'body' => an_body_html($a), 'category' => $a['category'], 'pinned' => $a['pinned'],
                          'poll' => $a['poll'] ? ['question' => $a['poll']['question'], 'multi' => $a['poll']['multi'], 'votes' => $a['poll']['voters'],
@@ -347,15 +352,28 @@ function an_card_html(array $a, bool $canManage, bool $featured = false) {
 
     <?php if ($a['poll']): ?><?= an_poll_html($a, $canManage) ?><?php endif; ?>
 
-    <?php if ($images): $n = count($images); ?>
-    <div class="an-gallery an-g-<?= min($n, 4) ?>">
-        <?php foreach (array_slice($images, 0, 4) as $i => $img): ?>
-        <button type="button" class="an-shot" data-an-img="<?= $i ?>" aria-label="Open image <?= $i + 1 ?> of <?= $n ?>">
-            <img src="<?= $h($img['url']) ?>" alt="<?= $h($img['name']) ?>" loading="lazy">
-            <?php if ($i === 3 && $n > 4): ?><span class="an-more-n">+<?= $n - 4 ?></span><?php endif; ?>
+    <?php if ($images): $n = count($images); $show = min($n, 5); ?>
+    <?php if ($n === 1 && $images[0]['kind'] === 'video'): ?>
+    <!-- Iisang video: nagpe-play dito mismo -->
+    <div class="an-gallery an-g-1 is-video">
+        <video class="an-vid" src="<?= $h($images[0]['url']) ?>" controls preload="metadata" playsinline aria-label="<?= $h($images[0]['name']) ?>"></video>
+    </div>
+    <?php else: ?>
+    <!-- Collage (1-5 na tile; +N sa huli): larawan, video, o halo -->
+    <div class="an-gallery an-g-<?= $show ?>">
+        <?php foreach (array_slice($images, 0, $show) as $i => $m): $vid = $m['kind'] === 'video'; ?>
+        <button type="button" class="an-shot<?= $vid ? ' is-video' : '' ?>" data-an-img="<?= $i ?>" aria-label="Open <?= $vid ? 'video' : 'image' ?> <?= $i + 1 ?> of <?= $n ?>">
+            <?php if ($vid): ?>
+            <video src="<?= $h($m['url']) ?>#t=0.1" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>
+            <span class="an-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>
+            <?php else: ?>
+            <img src="<?= $h($m['url']) ?>" alt="<?= $h($m['name']) ?>" loading="lazy">
+            <?php endif; ?>
+            <?php if ($i === $show - 1 && $n > $show): ?><span class="an-more-n">+<?= $n - $show ?></span><?php endif; ?>
         </button>
         <?php endforeach; ?>
     </div>
+    <?php endif; ?>
     <?php endif; ?>
 
     <?php if ($docs): ?>

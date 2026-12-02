@@ -31,22 +31,20 @@ $ticketNumber  = $ticket['ticket_number'];
 $subject       = $ticket['subject'];
 $priority      = ucfirst($ticket['priority']);
 
-// BUILD EMAIL BODY
-$safeMessage   = nl2br(htmlspecialchars((string) $ticketMessage, ENT_QUOTES, 'UTF-8'));   // walang HTML na makakapasok sa email
-$safeName      = htmlspecialchars((string) $fullname, ENT_QUOTES, 'UTF-8');
-$updateMessage = ($senderRole === 'admin')
-    ? "Admin commented on the ticket:<br><br><b>{$safeMessage}</b>"
-    : "$safeName commented on the ticket:<br><br><b>{$safeMessage}</b>";
-
-$emailBody = "
-Hello Admin,<br><br>
-{$updateMessage}<br><br>
-
-<a href='http://115.88.1.63/koppel-itsm/ITSM/admin/index.php?page=ticket/view_ticket&ticket_id=$id'><button>Click here to reply</button> </a> <br><br>
-
-Regards,<br>
-IT Support Team
-";
+// Itsura: shared/helpers/email_layout.php (lahat ng text ay ine-escape doon)
+require_once __DIR__ . '/../../../shared/helpers/email_layout.php';
+$who = ($senderRole === 'admin') ? 'Admin' : (string) $fullname;
+$emailOpts = [
+    'preheader' => "$who replied on $ticketNumber.",
+    'eyebrow'   => 'New reply',
+    'title'     => (string) $ticketNumber,
+    'subtitle'  => (string) $subject,
+    'greeting'  => 'Hello IT Support,',
+    'intro'     => [$who . ' sent a message on this ticket.'],
+    'rows'      => [['From', $who], ['Priority', (string) $priority]],
+    'note'      => ['label' => 'Message', 'text' => (string) $ticketMessage],
+    'button'    => ['label' => 'Reply in ITSM', 'url' => itsm_email_link('ITSM/admin/index.php?page=ticket/view_ticket&ticket_id=' . (int) $id)],
+];
 
 // SEND EMAIL
 try {
@@ -56,9 +54,8 @@ try {
     $mail->addAddress('itticketing@koppel.ph');
     // $mail->addCC($userEmail, $fullname);
 
-    $mail->isHTML(true);
     $mail->Subject = "[UPDATE] Ticket {$ticketNumber} - {$subject} ({$priority})";
-    $mail->Body    = $emailBody;
+    itsm_email_apply($mail, $emailOpts);
 
     $mail->send();
 } catch (Exception $e) {

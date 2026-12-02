@@ -54,22 +54,26 @@ function ann_email_html(array $a, string $link): string
         return preg_match('~\shref="((?:https?://|mailto:)[^"<>]*)"~i', $m[2] ?? '', $x) ? '<a href="' . $x[1] . '" style="color:#003DA5">' : '<a>';
     }, $body);
     $extra = [];
-    if ($a['poll'] !== '') $extra[] = '<b>Poll:</b> ' . $h($a['poll']) . ' Open the announcement to vote.';
+    if ($a['poll'] !== '') $extra[] = 'Poll: ' . $a['poll'] . ' Open the announcement to vote.';
     if ($a['files'] > 0)   $extra[] = $a['files'] === 1 ? '1 attached file. Open the announcement to see it.' : $a['files'] . ' attached files. Open the announcement to see them.';
-    $p = 'font-family:Arial,Helvetica,sans-serif;';
-    return '<!doctype html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef1f6">'
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
-        . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff">'
-        . '<tr><td style="' . $p . 'padding:20px 28px;background:#003DA5;color:#ffffff"><b style="font-size:20px">Koppel</b><br><span style="font-size:14px">IT System Management</span></td></tr>'
-        . '<tr><td style="' . $p . 'padding:28px;color:#101B33;font-size:15px;line-height:1.6">'
-        . '<p style="margin:0 0 6px;color:#52607A;font-size:14px">' . $h($a['category']) . ' announcement from ' . $h($a['by']) . '</p>'
-        . '<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3;color:#101B33">' . $h($a['title']) . '</h1>'
-        . $body
-        . ($a['note'] !== '' ? '<p style="margin:18px 0 0;padding:12px 14px;background:#F1F5FC"><b>Note:</b> ' . $h($a['note']) . '</p>' : '')
-        . ($extra ? '<p style="margin:18px 0 0">' . implode('<br>', $extra) . '</p>' : '')
-        . '<p style="margin:26px 0 0"><a href="' . $h($link) . '" style="display:inline-block;padding:12px 24px;background:#003DA5;color:#ffffff;text-decoration:none;font-weight:bold">Open the announcement</a></p>'
-        . '</td></tr><tr><td style="' . $p . 'padding:16px 28px;border-top:1px solid #dde3ee;color:#52607A;font-size:13px">You received this because you have a Koppel ITSM account. Please do not reply to this email.</td></tr>'
-        . '</table></td></tr></table></body></html>';
+    // Itsura: shared/helpers/email_layout.php (logo: naka-embed sa ann_email_send)
+    require_once __DIR__ . '/email_layout.php';
+    $tone = ['important' => 'red', 'event' => 'purple', 'maintenance' => 'amber'][strtolower((string) $a['category'])] ?? 'blue';
+    return itsm_email_html([
+        '_cid'      => 1,
+        'preheader' => ucfirst((string) $a['category']) . ' announcement from ' . $a['by'],
+        'eyebrow'   => ucfirst((string) $a['category']) . ' announcement',
+        'tone'      => $tone,
+        'title'     => (string) $a['title'],
+        'subtitle'  => 'Posted by ' . $a['by'],
+        'html'      => $body,
+        'notes'     => array_values(array_filter([
+            $a['note'] !== '' ? ['label' => 'Note', 'text' => (string) $a['note']] : null,
+            $extra ? ['label' => 'More in the post', 'text' => implode("\n", $extra)] : null,
+        ])),
+        'button'    => ['label' => 'Open the announcement', 'url' => $link],
+        'footer'    => 'You received this because you have a Koppel ITSM account. Please do not reply to this email.',
+    ]);
 }
 
 function ann_email_send(array $to, array $a): array
@@ -87,6 +91,8 @@ function ann_email_send(array $to, array $a): array
                     $mail->Timeout = 30;
                     $mail->SMTPKeepAlive = true;
                     $mail->isHTML(true);
+                    $logo = dirname(__DIR__, 2) . '/assets/img/Koppel.png';                // logo sa header (cid:itsm-logo)
+                    if (is_file($logo)) $mail->addEmbeddedImage($logo, 'itsm-logo', 'koppel.png', 'base64', 'image/png');
                 }
                 $mail->clearAllRecipients();
                 $mail->addAddress($mail->From, 'Koppel ITSM');                 // nasa "To"; ang mga user ay BCC
