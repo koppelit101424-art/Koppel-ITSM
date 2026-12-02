@@ -37,6 +37,8 @@ function slot_active(): int { clearstatcache(); return file_exists(slot_flag('ac
 function slot_dir(int $n): string { return dp_conf('slot_base') . $n; }
 function slot_info(int $n): array { return (json_decode((string) @file_get_contents(slot_dir($n) . '/release.json'), true) ?: []) + ['sha' => '', 'subject' => '', 'version' => '', 'at' => 0, 'by' => '']; }
 function slot_v2(int $n): bool { return is_file(slot_dir($n) . '/ITSM/shared/deploy/slot.php'); }
+/* Puwede ang Gradual: v2 pataas, o v1 na may ITSM_SLOT cookie sa .htaccess (ITSM-SLOT-COOKIE) */
+function slot_can_gradual(int $n): bool { return slot_v2($n) || strpos((string) @file_get_contents(slot_dir($n) . '/.htaccess'), '# ITSM-SLOT-COOKIE') !== false; }
 function slot_state(?array $set = null): array
 {
     $f = slot_flag('state.json');
@@ -89,7 +91,7 @@ function slots_status(): array
     foreach ([1, 2] as $n) {
         $i = slot_info($n);
         $drain = $n !== $a && file_exists(slot_flag("drain$n"));
-        $o['slots'][$n] = $i + ['users' => slot_users($n), 'v2' => slot_v2($n), 'state' => $n === $a ? 'live' : ($drain ? 'draining' : ((int) $st['ready'] === $n ? 'ready' : 'standby')), 'head' => slot_head($n)];
+        $o['slots'][$n] = $i + ['users' => slot_users($n), 'v2' => slot_v2($n), 'gradual' => slot_can_gradual($n), 'state' => $n === $a ? 'live' : ($drain ? 'draining' : ((int) $st['ready'] === $n ? 'ready' : 'standby')), 'head' => slot_head($n)];
     }
     return $o;
 }
@@ -340,7 +342,7 @@ function job_switch(array $p): array
     DeployJob::step('Check the new version', static function () use ($a, $n, $gradual, $p) {
         if ((int) slot_state()['ready'] !== $n) throw new DeployFail("Production $n is not ready. Release to it first.");
         if ((int) ($p['slot'] ?? 0) !== $n) throw new DeployFail('The live production changed. Open the panel again.');
-        if ($gradual && !slot_v2($a)) throw new DeployFail('The version that is live now cannot run together with the new one. Use "Everyone now" for this release.');
+        if ($gradual && !slot_can_gradual($a)) throw new DeployFail('The version that is live now cannot run together with the new one. Use "Everyone now" for this release.');
         return slot_health($n, true);
     });
     DeployJob::step('Install audit logging', static function () use ($n) {
