@@ -8,8 +8,9 @@
  *              Scan / search:  [ code, serial, item, brand... ]  (Enter = idagdag)
  *              #  Item (code · brand model · serial)   Stock  Qty  IT LMR    ✕
  *              Reason of Issuance (Issue lang)  Remarks (additional info)
- *            Issue: bawat linya ay naka-link sa IT LMR ng user (kusang
- *            napipili ang tugma); Borrow: kahit sinong aktibong user, walang LMR.
+ *            Issue: kahit sinong aktibong user. Ang IT LMR ng linya ay OPTIONAL
+ *            (kusang napipili ang tugma kapag mayroon); walang IT LMR ang user =
+ *            naka-disable ang IT LMR at ang "Set IT LMR status". Borrow: walang LMR.
  *            Lahat o wala ang pag-save (crud/issue_items.php).
  *
  *  GAMIT   : <?php include __DIR__ . '/includes/issue_items_modal.php'; ?>
@@ -208,7 +209,8 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
     });
     function setUsers() {
         const keep = $('iiUserId').value;
-        const list = USERS.filter(u => mode() !== 'issue' || u.lmr).map(u => ({ id: u.id, name: u.name, dept: u.dept + (mode() === 'issue' && u.lmr ? ' · ' + u.lmr : '') }));
+        // Lahat ng aktibong user; sa Issue, nakalagay sa ilalim ng pangalan ang IT LMR nila (kung mayroon)
+        const list = USERS.map(u => ({ id: u.id, name: u.name, dept: [u.dept, mode() === 'issue' && u.lmr ? 'IT LMR: ' + u.lmr : ''].filter(Boolean).join(' · ') }));
         userCombo.setSource(list);
         if (keep && list.some(u => String(u.id) === keep)) userCombo.set(+keep); else userCombo.clear();
     }
@@ -316,7 +318,9 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
         const names = [it.name, it.group].filter(Boolean).map(s => s.trim().toLowerCase());
         const score = l => (names.includes(String(l.item).trim().toLowerCase()) ? 2 : 0) + (RES[l.id] && RES[l.id][it.item_id] ? 1 : 0);
         const list = LMR.slice().sort((a, b) => score(b) - score(a) || a.id - b.id);
-        sel.innerHTML = '<option value="">' + (LMR.length ? 'Choose IT LMR…' : ($('iiUserId').value ? 'No pending IT LMR' : 'Choose the user first')) + '</option>'
+        // Optional: walang IT LMR ang user -> naka-disable
+        sel.disabled = !LMR.length;
+        sel.innerHTML = '<option value="">' + (LMR.length ? 'No IT LMR (optional)' : ($('iiUserId').value ? 'No IT LMR' : 'Choose the user first')) + '</option>'
             + list.map(l => `<option value="${l.id}">${esc(l.lmr_no)} · ${esc(l.item)}${l.description ? ' (' + esc(l.description) + ')' : ''} — ${l.remaining} to issue${score(l) >= 2 ? ' ✓' : ''}</option>`).join('');
         if (prev && list.some(l => String(l.id) === prev)) { sel.value = prev; return; }
         // kusang pili: pinakamagandang tugma na hindi pa ginagamit ng ibang linya
@@ -342,7 +346,6 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
             let msg = '';
             if (n < 1) msg = 'Quantity must be at least 1.';
             else if (n > cap) msg = cap > 0 ? 'Only ' + cap + ' left.' : 'No stock left' + (it.reserved && issue ? ' (reserved for an IT LMR — choose it)' : '') + '.';
-            else if (issue && !lmrId) msg = $('iiUserId').value ? 'Choose the IT LMR.' : '';
             tr.querySelector('.ii-msg').textContent = msg;
             tr.classList.toggle('ii-bad', !!msg);
             q.classList.toggle('is-invalid', n < 1 || n > cap);
@@ -355,6 +358,10 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
         $('iiSaveLabel').textContent = n ? `${word} ${plural(n, 'item')}` : word;
         const noReason = issue && !form.querySelector('input[name="reason"]:checked');
         $('iiSave').disabled = !n || bad > 0 || !$('iiUserId').value || noReason;
+        // "Set IT LMR status to": para lang kapag may IT LMR na naka-link sa kahit isang linya
+        const anyLmr = issue && rows().some(tr => tr.querySelector('.ii-lmr').value);
+        $('iiLmrStatus').disabled = !anyLmr;
+        $('iiLmrStatus').title = anyLmr ? '' : (LMR.length ? 'Choose an IT LMR on an item first' : 'This user has no pending IT LMR');
         $('iiFooterNote').textContent = !$('iiUserId').value && n ? 'Choose who receives the items.' : (bad ? 'Check the highlighted items.' : (n && noReason ? 'Choose the reason of issuance.' : ''));
     }
     tbody.addEventListener('input', refresh);
@@ -374,7 +381,7 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
         $('iiUserLabel').textContent = issue ? 'Issue To' : 'Borrowed By';
         $('iiDateLabel').textContent = issue ? 'Date Issued' : 'Date Borrowed';
         $('iiModeHelp').textContent = issue
-            ? 'Each item is linked to one of the user\'s pending IT LMR.'
+            ? 'Any active user. Linking an item to the user\'s pending IT LMR is optional.'
             : 'Any active user; no IT LMR needed. Items are expected back.';
         modalEl.querySelectorAll('.ii-issue-only').forEach(x => x.classList.toggle('d-none', !issue));
         // Reason: Issue lang (naka-disable = hindi ipinapadala at hindi required)
