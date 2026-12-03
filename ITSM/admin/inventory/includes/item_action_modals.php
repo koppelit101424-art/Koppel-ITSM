@@ -289,7 +289,7 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
                    napiling user; kusang napipili kapag tugma ang item o iisa lang.
                    Sa ilalim: Request Status ng napiling LMR (default: Proceed Request). -->
               <div class="col-12 d-none" id="handOutLmrPickWrap">
-                <label class="form-label req" for="handOutLmrPick">IT LMR</label>
+                <label class="form-label" for="handOutLmrPick">IT LMR <span class="text-muted fw-normal">(optional)</span></label>
                 <div class="itsm-combo" id="handOutLmrCombo">
                   <input type="text" id="handOutLmrPick" class="form-control" role="combobox" autocomplete="off"
                          aria-autocomplete="list" aria-expanded="false" aria-controls="handOutLmrList"
@@ -503,9 +503,9 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
         }
     });
     function setUserOptions(mode) {
+        // Lahat ng aktibong user; sa Issue, nakalagay sa ilalim ng pangalan ang IT LMR nila (optional)
         userCombo.setSource(allUsers
-            .filter(u => mode !== 'issue' || u.lmr)
-            .map(u => ({ id: u.id, name: u.name, dept: u.dept })));
+            .map(u => ({ id: u.id, name: u.name, dept: [u.dept, mode === 'issue' && u.lmr ? 'IT LMR: ' + u.lmr : ''].filter(Boolean).join(' · ') })));
         userCombo.clear();
         el('handOutUser').placeholder = 'Type a name or department…';
     }
@@ -656,7 +656,7 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
             sel.value = 'proceed request';
             el('handOutLmrInfo').textContent = !el('handOutUserId').value
                 ? 'Choose the user first.'
-                : (lmrItems.length ? 'Choose the IT LMR above.' : 'This user has no pending IT LMR.');
+                : (lmrItems.length ? 'Optional: choose an IT LMR above to link and update it.' : 'This user has no pending IT LMR. You can still issue.');
         }
     }
 
@@ -717,12 +717,7 @@ while ($iamUsers && $u = $iamUsers->fetch_assoc()) {
             else form.reportValidity();
             return;
         }
-        // Issue: required ang IT LMR
-        if (current.mode === 'issue' && !el('handOutLmr').value) {
-            el('handOutLmrPick').classList.add('is-invalid');
-            toast(lmrItems.length ? 'Please choose the IT LMR.' : 'This user has no pending IT LMR to issue to.', 'warning');
-            return;
-        }
+        // Issue: optional na ang IT LMR (walang LMR = libreng stock lang)
 
         const mode   = current.mode;
         const btn    = form.querySelector('.iam-submit');

@@ -1,0 +1,9 @@
+title: Issue Items to Any User
+version: v2.12
+update: Minor
+date & time: 2026-12-03
+fix:
+- Issuance: Issue To now lists all active users, not only users with an IT LMR. If a user has a pending IT LMR, it is shown under their name.
+- Issuance: the IT LMR of each item is now optional. When the user has no IT LMR, the IT LMR field is turned off and items can still be issued.
+- Issuance: "Set IT LMR status to" is turned off unless an item is linked to an IT LMR.
+- Applies to New Issuance, Issue from the Assets list (right-click), and the single-item Issue form.

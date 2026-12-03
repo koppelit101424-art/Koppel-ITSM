@@ -9,7 +9,7 @@
  *            Hinati sa dalawang hakbang para magamit din ng maramihang
  *            issue (crud/issue_items.php), kaya iisa ang tuntunin ng IT LMR,
  *            stock at reserba:
- *              hand_out_user_check()  -> aktibong user (Issue: may IT LMR)
+ *              hand_out_user_check()  -> aktibong user (kahit walang IT LMR)
  *              hand_out_line_check()  -> isang linya: item, qty, IT LMR (walang sinusulat)
  *              hand_out_line_write()  -> isang linya: bawas stock + record +
  *                                        link sa LMR (sa loob ng transaction)
@@ -21,7 +21,7 @@
  *  DATA    : $_POST: item_id, user_id, quantity, remarks (additional info),
  *                    reason (Issue lang, REQUIRED; issuance_reason.php),
  *                    action_date (YYYY-MM-DD; Issue lang, optional sa Borrow),
- *                    lmr_request_id (Issue lang, REQUIRED): IT LMR item na
+ *                    lmr_request_id (Issue lang, OPTIONAL): IT LMR item na
  *                    pinagbibigyan. Naka-link ang issuance sa LMR
  *                    (request_issue_tb) at ang reserba ng LMR sa stock ay
  *                    ibinabalik muna, kaya isang beses lang nababawas.
@@ -30,7 +30,7 @@
  *                    Proceed Request / On Stock / Closed lang. Naka-record sa
  *                    request_logs (history ng LMR).
  *            Tables: item_tb (bawas stock), transaction_tb (bagong record),
- *                    user_tb (aktibong user lang; sa Issue, may IT LMR lang)
+ *                    user_tb (aktibong user lang; may IT LMR man o wala)
  *
  *  OUTPUT  : JSON (laging nag-e-exit)
  *              success -> { success: true, message, item_id, quantity_left, row_html }
@@ -70,15 +70,7 @@ if (!function_exists('hand_out_item')) {
         if (!$user) {
             return ['user' => null, 'error' => 'Please select an active user.'];
         }
-        if ($isIssue) {
-            // Ang Issue ay para sa mga may IT LMR lang (kapareho ng "Issue To" list)
-            $st = $conn->prepare('SELECT 1 FROM request_tb WHERE user_id = ? LIMIT 1');
-            $st->bind_param('i', $userId);
-            $st->execute();
-            if (!$st->get_result()->fetch_row()) {
-                return ['user' => $user, 'error' => 'Only users with an IT LMR can be issued items. Ask them to create an IT LMR first.'];
-            }
-        }
+        // Kahit sinong aktibong user (optional na ang IT LMR)
         return ['user' => $user, 'error' => ''];
     }
 
@@ -108,10 +100,8 @@ if (!function_exists('hand_out_item')) {
         }
         $quantity = (int) $qtyRaw;
 
-        // IT LMR (required sa Issue): dapat Pending pa ang request
-        if ($isIssue && $lmrId <= 0) {
-            throw new HandOutError('Please choose the IT LMR for this issuance.', 422);
-        }
+        // IT LMR (optional sa Issue): kapag may napili, dapat Pending pa ang request.
+        // Walang LMR = libreng stock lang (ang naka-reserve sa LMR ay wala na sa quantity).
         $lmr = null;
         $reservedHere = 0;
         if ($lmrId > 0) {
