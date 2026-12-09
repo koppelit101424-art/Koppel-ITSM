@@ -87,6 +87,42 @@ namespace Koppel.PcMonitor
             }
         }
 
+        /// <summary>
+        /// 1.3.20: patakbuhin ang exe bilang SYSTEM pero nasa desktop ng session ni user.
+        /// Kailangan para sa pagpindot ng Windows "Remote Control Request" - mataas ang antas ng
+        /// window na iyon kaya hindi ito mapindot ng karaniwang process ni user (UIPI).
+        /// </summary>
+        public static string StartAsSystemInSession(int sessionId, string exe, string args)
+        {
+            IntPtr self = IntPtr.Zero, dup = IntPtr.Zero;
+            try
+            {
+                if (!OpenProcessToken(System.Diagnostics.Process.GetCurrentProcess().Handle, 0xF01FF /* TOKEN_ALL_ACCESS */, out self))
+                    return "OpenProcessToken " + Marshal.GetLastWin32Error();
+                if (!DuplicateTokenEx(self, 0x02000000 /* MAXIMUM_ALLOWED */, IntPtr.Zero, 2 /* SecurityImpersonation */, 1 /* TokenPrimary */, out dup))
+                    return "DuplicateTokenEx " + Marshal.GetLastWin32Error();
+                int sid = sessionId;
+                if (!SetTokenInformation(dup, 12 /* TokenSessionId */, ref sid, sizeof(int)))
+                    return "SetTokenInformation " + Marshal.GetLastWin32Error();
+                var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), lpDesktop = @"winsta0\default" };
+                var cmd = new System.Text.StringBuilder($"\"{exe}\" {args}");
+                if (!CreateProcessAsUser(dup, null, cmd, IntPtr.Zero, IntPtr.Zero, false,
+                        CREATE_NO_WINDOW, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref si, out var pi))
+                    return "CreateProcessAsUser " + Marshal.GetLastWin32Error();
+                CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
+            finally
+            {
+                if (dup != IntPtr.Zero) CloseHandle(dup);
+                if (self != IntPtr.Zero) CloseHandle(self);
+            }
+        }
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool DuplicateTokenEx(IntPtr tok, uint access, IntPtr sa, int level, int type, out IntPtr dup);
+        [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SetTokenInformation(IntPtr tok, int cls, ref int info, int len);
+
         /// <summary>Patakbuhin ang exe bilang ang user na naka-login sa session (hindi elevated).</summary>
         private static string StartInSession(int sessionId, string exe, string args)
         {
