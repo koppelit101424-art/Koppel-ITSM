@@ -68,6 +68,8 @@ namespace Koppel.PcMonitor
             try
             {
                 if (args.Has("--connect")) return RemoteConnect.Run(args.Value("--connect"));
+                if (args.Has("--ask-remote")) return RemoteAsk.Run(args.Value("--ask-remote"));
+                if (args.Has("--click-yes")) return RemoteAsk.RunClickYes(args.Value("--click-yes"));
                 if (args.Has("--tray")) return TrayApp.Run(args.Has("--restarted"));
                 if (args.Has("--control"))
                 {

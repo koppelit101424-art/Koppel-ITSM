@@ -1,1 +1,1 @@
-Live status: the PC now tells Koppel ITSM how often it reports, so ITSM shows it Offline within minutes when it is turned off or disconnected.
+No token needed: the PC connects to Koppel ITSM by itself and gets its own secret key. PCs on the office network are approved automatically; others wait for IT to approve them in PC Inventory. PCs that already use a token keep working.

@@ -4,6 +4,7 @@
 //            Isang lugar lang ito para madaling palitan (hal. bagong server).
 // ============================================================================
 using System;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -13,7 +14,11 @@ namespace Koppel.PcMonitor
     internal sealed class ServerDef
     {
         public readonly string Id, Name, Url;
-        public ServerDef(string id, string name, string url) { Id = id; Name = name; Url = url; }
+        /// <summary>1.3.11: kapalit na address kapag hindi maabot ang Url (hal. PC na wala sa AD -> IP).</summary>
+        public readonly string Alt;
+        /// <summary>1.3.11: false = huwag gamitin (hal. lumang Production 2 entry). null = hindi binabago.</summary>
+        public readonly bool? Enabled;
+        public ServerDef(string id, string name, string url, string alt = "", bool? enabled = null) { Id = id; Name = name; Url = url; Alt = alt ?? ""; Enabled = enabled; }
     }
 
     internal static class AppInfo
@@ -29,13 +34,19 @@ namespace Koppel.PcMonitor
         public const string AgentPath   = "/ITSM/pcinv_agent.php";
         public const string LegacyTask  = "KoppelITSM-PCMonitor";      // lumang PowerShell version
 
-        // Naka-bake na mga server. Prod 1 at Prod 2 = iisang production database.
+        // Naka-bake na mga server.
+        // 1.3.11: ang Production ay dumadaan sa /Koppel-ITSM (router: kung alin ang live sa
+        // Production 1 / 2). AD name muna; IP kapag hindi ito makilala ng PC (wala sa AD).
+        // Ang "prod2" ay naka-off na (iisang address na ang Production) - iniwan lang para
+        // hindi mabura ang token na naka-save dito.
         public static readonly ServerDef[] Catalog =
         {
-            new ServerDef("staging", "Staging",      "https://115.88.1.63/Koppel-ITSM-staging"),
-            new ServerDef("prod1",   "Production 1", "https://115.88.1.63/Koppel-ITSM-1"),
-            new ServerDef("prod2",   "Production 2", "https://115.88.1.63/Koppel-ITSM-2"),
+            new ServerDef("staging", "Staging",    "https://115.88.1.63/Koppel-ITSM-staging"),
+            new ServerDef("prod1",   "Production", "https://itsm.koppel.local/Koppel-ITSM", "https://115.88.1.63/Koppel-ITSM"),
+            new ServerDef("prod2",   "Production 2 (not used)", "https://115.88.1.63/Koppel-ITSM-2", "", false),
         };
+        /// <summary>Mga server na ginagamit (hindi naka-off).</summary>
+        public static ServerDef[] ActiveCatalog => Catalog.Where(d => d.Enabled != false).ToArray();
 
         public static Version Version => Assembly.GetExecutingAssembly().GetName().Version;
         public static string VersionText => $"{Version.Major}.{Version.Minor}.{Version.Build}";

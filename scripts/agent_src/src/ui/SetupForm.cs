@@ -210,7 +210,7 @@ namespace Koppel.PcMonitor
             else if (info.Legacy) w.Add(Banner(Theme.GInfo, "The previous PowerShell version was found. It will be replaced, and its token is kept.", "info"));
             if (w.Count > 0) w.Add(UI.Gap(18));
             w.Add(new FeatureRow(Theme.GPower, "Starts with Windows", "Runs as a background service, even before anyone signs in."));
-            w.Add(new FeatureRow(Theme.GServer, "Staging and Production", "One or more tokens - each Koppel ITSM server is matched automatically."));
+            w.Add(new FeatureRow(Theme.GServer, "Connects by itself", "No token needed - this PC registers with Koppel ITSM and gets its own secret key."));
             w.Add(new FeatureRow(Theme.GShield, "Information only", "Sends hardware and network details. It never reads or sends passwords."));
             w.Add(new FeatureRow(Theme.GSettings, "Tray icon and Control Panel", "See the status, report now, and manage tokens and servers."));
             Fill(pWelcome, w.ToArray());
@@ -313,8 +313,9 @@ namespace Koppel.PcMonitor
             }
             else
             {
-                SetSteps(new[] { "Welcome", "Tokens", "Location", "Install", "Done" }, 0);
-                Buttons("Next", () => GoTokens(false));
+                // 1.3.19: walang token - kusang kumokonekta (token: Manage > Add tokens, kung kailangan)
+                SetSteps(new[] { "Welcome", "Location", "Install", "Done" }, 0);
+                Buttons("Next", () => GoLocation());
             }
             btnNext.Text = isUpdate ? "Update now" : "Next";
             Show(pWelcome);
@@ -341,8 +342,8 @@ namespace Koppel.PcMonitor
 
         private void GoLocation()
         {
-            SetStep(2);
-            Buttons("Install", async () => await RunInstall("Install", NewOptions()), "Back", () => GoTokens(false));
+            SetStep(1);
+            Buttons("Install", async () => await RunInstall("Install", NewOptions()), "Back", GoWelcome);
             UpdateSpace();
             Show(pLocation);
         }
@@ -432,13 +433,13 @@ namespace Koppel.PcMonitor
             SetBusy(true, keepNext: false);
             btnCheck.Text = "Checking…";
             tokenBusy.Visible = true; tokenBusy.Marquee = true;
-            var rows = AppInfo.Catalog.Select(d => new ResultRow(d.Name, d.Url, "Checking…", "neutral")).ToList();
+            var rows = AppInfo.ActiveCatalog.Select(d => new ResultRow(d.Name, d.Url, "Checking…", "neutral")).ToList();
             ShowRows(tokenResults, rows, "Result");
             try
             {
-                var tasks = AppInfo.Catalog.Select((d, i) => Task.Run(() =>
+                var tasks = AppInfo.ActiveCatalog.Select((d, i) => Task.Run(() =>
                 {
-                    var s = new ServerEntry { Id = d.Id, Name = d.Name, Url = d.Url, Insecure = true };
+                    var s = new ServerEntry { Id = d.Id, Name = d.Name, Url = d.Url, Alt = d.Alt, Insecure = true };
                     var t = Engine.MatchToken(s, tokens, out var r);
                     return (i, r, t);
                 })).ToList();

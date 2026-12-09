@@ -53,14 +53,18 @@ namespace Koppel.PcMonitor
         private static List<(string url, bool insecure, string name)> Sources(MonitorConfig cfg)
         {
             var list = new List<(string, bool, string)>();
-            var servers = cfg?.Servers ?? AppInfo.Catalog.Select(d => new ServerEntry { Id = d.Id, Name = d.Name, Url = d.Url, Insecure = true }).ToList();
+            var servers = cfg?.Servers ?? AppInfo.ActiveCatalog.Select(d => new ServerEntry { Id = d.Id, Name = d.Name, Url = d.Url, Alt = d.Alt, Insecure = true, BuiltIn = true }).ToList();
             bool staging = cfg?.UpdateChannel == "staging";
             IEnumerable<ServerEntry> ordered = servers
                 .OrderBy(s => s.Id == "staging" ? (staging ? 0 : 2) : s.Id.StartsWith("prod") ? 1 : 3);
             foreach (var s in ordered)
             {
-                var b = Base(s.Url);
-                if (b != "" && !list.Any(x => x.Item1 == b)) list.Add((b, s.Insecure, s.Name));
+                if (!s.Enabled && s.BuiltIn) continue;
+                foreach (var u in new[] { s.Url, s.Alt })
+                {
+                    var b = Base(u);
+                    if (b != "" && !list.Any(x => x.Item1 == b)) list.Add((b, s.Insecure, s.Name));
+                }
             }
             return list;
         }
@@ -73,19 +77,33 @@ namespace Koppel.PcMonitor
             return url.TrimEnd('/');
         }
 
-        /// <summary>Unang server na may manifest. null kung wala (offline / wala pa sa server).</summary>
+        /// <summary>
+        /// PINAKABAGONG manifest sa lahat ng server (kapag pareho, ang nauna = Production).
+        /// 1.3.14: dati ang UNANG sumagot ang ginagamit - kaya ang lumang manifest ng Production
+        /// (hal. bago pa ma-release) ay nagbabalik ng lumang server address. null kung wala.
+        /// </summary>
         public static UpdateInfo Check(MonitorConfig cfg)
         {
+            UpdateInfo best = null;
             foreach (var (url, insecure, name) in Sources(cfg))
+            {
+                var u = CheckOne(url, insecure, name);
+                if (u != null && (best == null || u.Version > best.Version)) best = u;
+            }
+            return best;
+        }
+
+        private static UpdateInfo CheckOne(string url, bool insecure, string name)
+        {
             {
                 try
                 {
                     var text = Get(url + ManifestPath, insecure, 15000);
-                    if (text == null) continue;
+                    if (text == null) return null;
                     var j = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
-                    if (j == null || !Version.TryParse(S(j, "version"), out var v)) continue;
+                    if (j == null || !Version.TryParse(S(j, "version"), out var v)) return null;
                     var file = S(j, "file");
-                    if (file == "" || file.Contains("/") || file.Contains("\\") || file.Contains("..")) continue;
+                    if (file == "" || file.Contains("/") || file.Contains("\\") || file.Contains("..")) return null;
                     var u = new UpdateInfo
                     {
                         Version = new Version(v.Major, v.Minor, Math.Max(0, v.Build)),
@@ -97,7 +115,9 @@ namespace Koppel.PcMonitor
                     };
                     if (j.ContainsKey("servers") && j["servers"] is System.Collections.ArrayList arr)
                         foreach (var o in arr.OfType<Dictionary<string, object>>())
-                            if (S(o, "id") != "" && S(o, "url").StartsWith("http")) u.Servers.Add(new ServerDef(S(o, "id"), S(o, "name"), S(o, "url")));
+                            if (S(o, "id") != "" && S(o, "url").StartsWith("http"))
+                                u.Servers.Add(new ServerDef(S(o, "id"), S(o, "name"), S(o, "url"), S(o, "alt").StartsWith("http") ? S(o, "alt") : "",
+                                                            o.ContainsKey("enabled") && o["enabled"] is bool en ? en : (bool?)null));
                     return u;
                 }
                 catch (Exception ex) { Log.Write($"Update check ({name}): {ex.Message}"); }
@@ -109,20 +129,28 @@ namespace Koppel.PcMonitor
         public static bool ApplyServerConfig(MonitorConfig cfg, UpdateInfo u)
         {
             if (u == null || u.Servers.Count == 0) return false;
+            // Manifest na mas luma kaysa sa app na ito = lumang listahan ng server -> huwag sundin
+            if (u.Version < Mine) return false;
             bool changed = false;
             foreach (var d in u.Servers)
             {
                 var s = cfg.Servers.FirstOrDefault(x => x.Id == d.Id);
                 if (s == null)
                 {
-                    cfg.Servers.Add(new ServerEntry { Id = d.Id, Name = d.Name != "" ? d.Name : d.Id, Url = d.Url, BuiltIn = true, Insecure = cfg.InsecureDefault });
+                    cfg.Servers.Add(new ServerEntry { Id = d.Id, Name = d.Name != "" ? d.Name : d.Id, Url = d.Url, Alt = d.Alt, BuiltIn = true, Insecure = cfg.InsecureDefault, Enabled = d.Enabled ?? true });
                     Log.Write($"Server added by ITSM: {d.Name} ({d.Url})");
                     changed = true;
                 }
-                else if (!s.UrlCustom && (s.Url != d.Url || (d.Name != "" && s.Name != d.Name)))
+                else if (!s.UrlCustom && (s.Url != d.Url || (s.Alt ?? "") != d.Alt || (d.Name != "" && s.Name != d.Name)))
                 {
-                    Log.Write($"Server address updated by ITSM: {s.Name} -> {d.Url}");
-                    s.Url = d.Url; if (d.Name != "") s.Name = d.Name;
+                    Log.Write($"Server address updated by ITSM: {s.Name} -> {d.Url}" + (d.Alt != "" ? " (or " + d.Alt + ")" : ""));
+                    s.Url = d.Url; s.Alt = d.Alt; if (d.Name != "") s.Name = d.Name;
+                    changed = true;
+                }
+                if (s != null && s.BuiltIn && d.Enabled.HasValue && s.Enabled != d.Enabled.Value)
+                {
+                    s.Enabled = d.Enabled.Value;
+                    Log.Write($"Server {(s.Enabled ? "turned on" : "turned off")} by ITSM: {s.Name}");
                     changed = true;
                 }
             }

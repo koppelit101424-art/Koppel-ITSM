@@ -14,6 +14,9 @@ namespace Koppel.PcMonitor
 {
     internal static class Engine
     {
+        /// <summary>Sinasabi ng ITSM na may mas bagong version (itinatakda ng service).</summary>
+        public static Action<string> UpdateHint;
+
         /// <summary>Subukan ang bawat token sa server; ibalik ang unang tinanggap.</summary>
         public static string MatchToken(ServerEntry s, IEnumerable<string> tokens, out SendResult last)
         {
@@ -27,6 +30,34 @@ namespace Koppel.PcMonitor
                 last = r;
             }
             return null;
+        }
+
+        // ------------------------------------------------------------ AUTO-ENROLL (1.3.19)
+        private static readonly Dictionary<string, DateTime> nextEnroll = new Dictionary<string, DateTime>();
+
+        /// <summary>
+        /// Magparehistro sa server (walang token). OK + approved -> null (iulat na agad);
+        /// kung hindi, ang resulta (pending / hindi pa puwede). Kapag pumalya, susubukan ulit
+        /// pagkalipas ng 10 minuto (huwag bahain ang lumang ITSM na token pa ang hinihingi).
+        /// </summary>
+        public static SendResult TryEnroll(ServerEntry s, Dictionary<string, object> payload, ref bool changed)
+        {
+            var id = s.Id ?? s.Url;
+            lock (nextEnroll)
+                if (nextEnroll.TryGetValue(id, out var at) && DateTime.Now < at)
+                    return new SendResult { State = "notoken", Message = "Connecting automatically…" };
+            var r = Reporter.Enroll(s, payload);
+            string key = r.Ok && r.Json != null && r.Json.TryGetValue("key", out var k) ? Convert.ToString(k) : "";
+            if (key.Length != 64)
+            {
+                lock (nextEnroll) nextEnroll[id] = DateTime.Now.AddMinutes(10);
+                return r.Ok ? new SendResult { State = "error", Message = "Unexpected answer from Koppel ITSM" } : r;
+            }
+            s.Key = key; changed = true;
+            lock (nextEnroll) nextEnroll.Remove(id);
+            string state = r.Json.TryGetValue("state", out var st) ? Convert.ToString(st) : "";
+            Log.Write($"{s.Name}: connected automatically" + (state == "pending" ? " - waiting for approval in Koppel ITSM" : ""));
+            return state == "pending" ? new SendResult { State = "pending", Message = "Waiting for approval in Koppel ITSM (PC Inventory)" } : null;
         }
 
         public static MonitorStatus RunCycle(MonitorConfig cfg, bool matchTokens, DateTime next, string serviceStarted)
@@ -56,7 +87,7 @@ namespace Koppel.PcMonitor
                 };
                 if (!s.Enabled) { ss.State = "disabled"; ss.Message = "Turned off in Control Panel"; ss.LastAttempt = old?.LastAttempt ?? ""; st.Servers.Add(ss); continue; }
 
-                if (string.IsNullOrEmpty(s.Token))
+                if (string.IsNullOrEmpty(s.Token) && string.IsNullOrEmpty(s.Key))
                 {
                     if (matchTokens && cfg.Tokens.Count > 0)
                     {
@@ -67,11 +98,31 @@ namespace Koppel.PcMonitor
                     else { ss.State = old != null && old.State != "ok" && old.State != "pending" ? old.State : "notoken"; ss.Message = old?.Message ?? "No token yet"; }
                 }
 
-                if (!string.IsNullOrEmpty(s.Token))
+                // 1.3.19: walang token at walang key -> kusang magparehistro (auto-enroll)
+                if (!Reporter.HasAuth(s))
+                {
+                    var er = TryEnroll(s, payload, ref changed);
+                    if (er != null) { ss.State = er.State; ss.Message = er.Message; }
+                }
+
+                if (Reporter.HasAuth(s))
                 {
                     var r = Reporter.Send(s, payload);
+                    // Hindi na kilala ang key (hal. binura ang PC sa ITSM) -> magparehistro ulit
+                    if (r.State == "rekey")
+                    {
+                        Log.Write($"{s.Name}: key not recognized - connecting again");
+                        s.Key = ""; changed = true;
+                        lock (nextEnroll) nextEnroll.Remove(s.Id ?? s.Url);
+                        var er = TryEnroll(s, payload, ref changed);
+                        if (er == null && Reporter.HasAuth(s)) r = Reporter.Send(s, payload);
+                        else if (er != null) r = er;
+                    }
                     ss.State = r.State; ss.Message = r.Message;
                     if (r.Ok) ss.LastOk = StatusStore.Now();
+                    RemoteAsk.SetCapable(s, r);
+                    // 1.3.18: may mas bagong version sa ITSM -> mag-update na (hindi na hihintayin ang 6 na oras)
+                    if (r.Ok && r.Cmd != null && r.Cmd.ContainsKey("update")) UpdateHint?.Invoke(Convert.ToString(r.Cmd["update"]));
                     // Utos ng ITSM: palitan ang pangalan ng PC -> gawin, at iulat agad ang resulta
                     if (r.Ok && r.Cmd != null && r.Cmd.ContainsKey("rename"))
                     {
@@ -81,7 +132,7 @@ namespace Koppel.PcMonitor
                         payload.Remove("rename_result");
                     }
                     // Tinanggihan ang token (hal. ni-regenerate sa ITSM): hanapin ulit sa pool
-                    if (r.State == "badtoken" && matchTokens)
+                    if (r.State == "badtoken" && matchTokens && string.IsNullOrEmpty(s.Key))
                     {
                         var t = MatchToken(s, cfg.Tokens.Where(x => x != s.Token), out var mr);
                         if (t != null)
@@ -95,7 +146,7 @@ namespace Koppel.PcMonitor
                     if (!r.Ok && (old == null || old.State != r.State)) Log.Write($"{s.Name}: {Reporter.Label(r.State)} - {r.Message}");
                     if (r.Ok && old != null && old.State != "ok") Log.Write($"{s.Name}: connected");
                 }
-                ss.TokenHint = ConfigStore.Hint(s.Token);
+                ss.TokenHint = !string.IsNullOrEmpty(s.Key) ? "own key" : ConfigStore.Hint(s.Token);
                 st.Servers.Add(ss);
             }
 

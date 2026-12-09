@@ -91,6 +91,22 @@ if (!function_exists('pcinv_schema')) {
             KEY idx_pc (pc_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
+        // v1.3.12: paalam kay user bago mag-remote (Koppel pop-up na may pangalan ng IT; parang AnyDesk)
+        $conn->query("CREATE TABLE IF NOT EXISTS pcinv_remote_req_tb (
+            req_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            req_key     CHAR(32)     NOT NULL,                      -- random; hawak ng page ng IT at ng agent
+            pc_id       INT UNSIGNED NOT NULL,
+            user_id     INT          NULL,                           -- IT na nagre-request
+            by_name     VARCHAR(150) NOT NULL DEFAULT '',            -- ipinapakita kay user
+            by_title    VARCHAR(150) NOT NULL DEFAULT '',
+            status      VARCHAR(10)  NOT NULL DEFAULT 'pending',     -- pending|shown|allowed|denied|expired|failed|cancelled
+            msg         VARCHAR(255) NOT NULL DEFAULT '',
+            created_at  DATETIME     NOT NULL,
+            answered_at DATETIME     NULL,
+            UNIQUE KEY uq_key (req_key),
+            KEY idx_pc (pc_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
         // v1.3 (Koppel PC Monitor 1.3): resources, internet, display name, rename (additive).
         // Isang beses lang (kapag wala pa ang huling column) - iwas metadata lock sa bawat ulat.
         $has = $conn->query("SHOW COLUMNS FROM pcinv_device_tb LIKE 'rename_at'");
@@ -147,6 +163,21 @@ if (!function_exists('pcinv_schema')) {
         $has = $conn->query("SHOW COLUMNS FROM pcinv_device_tb LIKE 'report_mins'");
         if ($has && $has->num_rows === 0) {
             $conn->query("ALTER TABLE pcinv_device_tb ADD COLUMN IF NOT EXISTS report_mins TINYINT UNSIGNED NULL");
+        }
+        // v1.3.15: domain account / group sa Administrators ng PC (hal. KOPPEL\Domain Admins) (additive)
+        $has = $conn->query("SHOW COLUMNS FROM pcinv_device_tb LIKE 'domain_admins_json'");
+        if ($has && $has->num_rows === 0) {
+            $conn->query("ALTER TABLE pcinv_device_tb ADD COLUMN IF NOT EXISTS domain_admins_json TEXT NULL");
+        }
+        // v1.3.19: auto-enroll - sariling key bawat PC (hash lang ang naka-save), walang token sa install (additive)
+        $has = $conn->query("SHOW COLUMNS FROM pcinv_device_tb LIKE 'agent_key'");
+        if ($has && $has->num_rows === 0) {
+            $conn->query("ALTER TABLE pcinv_device_tb
+                ADD COLUMN IF NOT EXISTS agent_key    CHAR(64)    NULL,                    -- sha256 ng key ng PC
+                ADD COLUMN IF NOT EXISTS enroll_state VARCHAR(10) NOT NULL DEFAULT '',     -- '' (token) | approved | pending
+                ADD COLUMN IF NOT EXISTS enroll_ip    VARCHAR(45) NOT NULL DEFAULT '',
+                ADD COLUMN IF NOT EXISTS enrolled_at  DATETIME    NULL,
+                ADD INDEX IF NOT EXISTS idx_agent_key (agent_key)");
         }
         $has = $conn->query("SHOW COLUMNS FROM pcinv_cred_tb LIKE 'use_remote'");
         if ($has && $has->num_rows === 0) {
@@ -300,7 +331,7 @@ if (!function_exists('pcinv_schema')) {
         $ins->close();
     }
 
-    function pcinv_upsert_agent(mysqli $conn, array $d): int
+    function pcinv_upsert_agent(mysqli $conn, array $d, int $forceId = 0): int
     {
         pcinv_schema($conn);
         $mac  = pcinv_norm_mac((string) ($d['mac'] ?? ''));
@@ -308,7 +339,8 @@ if (!function_exists('pcinv_schema')) {
         $ip   = trim((string) ($d['ip'] ?? ''));
         if ($mac === '' && $host === '') return 0;                 // kulang ang pagkakakilanlan
         $now  = date('Y-m-d H:i:s');
-        $id   = pcinv_find($conn, $mac, $host, $ip);
+        // 1.3.19: may key ang PC -> ang device ng key (hindi hinahanap sa MAC; hindi maaagaw ng iba)
+        $id   = $forceId > 0 ? $forceId : pcinv_find($conn, $mac, $host, $ip);
 
         $f = static fn($k, $max = 255) => mb_substr(trim((string) ($d[$k] ?? '')), 0, $max);
         $dtype = in_array($d['dtype'] ?? '', ['pc', 'laptop', 'printer', 'phone', 'server', 'other'], true) ? $d['dtype'] : 'pc';
@@ -377,6 +409,15 @@ if (!function_exists('pcinv_schema')) {
                 if ($pick === '') foreach ($adm as $a) { if ($a['enabled']) { $pick = $a['name']; break; } }
                 $metrics['local_admin'] = $pick;
                 $metrics['local_admins_json'] = json_encode($adm);
+            }
+            if (array_key_exists('domain_admins', $d)) {   // 1.3.15: hal. KOPPEL\Domain Admins (pangalan lang)
+                $dom = [];
+                foreach (is_array($d['domain_admins']) ? array_slice($d['domain_admins'], 0, 20) : [] as $a) {
+                    $n = is_array($a) ? preg_replace('/[^\p{L}\p{N}_.\-\\\\ $]/u', '', (string) ($a['name'] ?? '')) : '';
+                    if ($n === '' || strpos($n, '\\') === false) continue;
+                    $dom[] = ['name' => mb_substr($n, 0, 120), 'group' => !empty($a['group'])];
+                }
+                $metrics['domain_admins_json'] = json_encode($dom);
             }
         }
         if ($id && isset($disks)) pcinv_usb_seen($conn, $id, $disks, $f('user', 150));
@@ -471,6 +512,183 @@ if (!function_exists('pcinv_schema')) {
         // Scan lang (printer, phone...): ayon sa Settings
         $conn->query("UPDATE pcinv_device_tb SET online = 0 WHERE online = 1 AND source <> 'agent' AND last_seen < (NOW() - INTERVAL $mins MINUTE)");
         return $n + $conn->affected_rows;
+    }
+
+    /**
+     * Naka-AD ba ang PC? (ayon sa iniulat na domain; ang workgroup ay "X (workgroup)")
+     * OUTPUT: FQDN ng domain (hal. koppel.local) o ''.
+     */
+    function pcinv_ad_domain(string $domain): string
+    {
+        $d = strtolower(trim($domain));
+        if ($d === '' || strpos($d, '(workgroup)') !== false || $d === 'workgroup') return '';
+        return preg_match('/^[a-z0-9][a-z0-9.-]{0,250}$/', $d) ? $d : '';
+    }
+
+    /* ---------------------------------------------------------------- AUTO-ENROLL (1.3.19)
+     *  Walang token sa install: ang PC ay nagpaparehistro (enroll) at binibigyan ng SARILING key.
+     *  Office network (Settings > PC Inventory) = approved agad; iba = pending (Approve sa PC Inventory).
+     *  Hash (sha256) lang ng key ang nasa database.
+     */
+    function pcinv_auto_enroll(mysqli $conn): bool { return pcinv_setting($conn, 'pcinv_auto_enroll', '1') === '1'; }
+
+    /** Office network: naka-set sa Settings, o default = private ranges + /16 ng server mismo. */
+    function pcinv_enroll_nets(mysqli $conn): array
+    {
+        $set = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', pcinv_setting($conn, 'pcinv_enroll_nets', '')))));
+        if ($set) return $set;
+        $nets = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8'];
+        $srv = (string) ($_SERVER['SERVER_ADDR'] ?? '');
+        if (filter_var($srv, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) { $o = explode('.', $srv); $nets[] = "$o[0].$o[1].0.0/16"; }
+        return $nets;
+    }
+    function pcinv_ip_in(string $ip, string $cidr): bool
+    {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return false;
+        if (preg_match('~^(\d{1,3}(?:\.\d{1,3}){3})-(\d{1,3})$~', $cidr, $m)) {          // 192.168.1.1-254
+            $base = ip2long($m[1]); $end = ($base & ~255) | (int) $m[2]; $x = ip2long($ip);
+            return $x >= $base && $x <= $end;
+        }
+        [$net, $bits] = array_pad(explode('/', $cidr, 2), 2, '32');
+        $n = ip2long($net); $b = (int) $bits;
+        if ($n === false || $b < 0 || $b > 32) return false;
+        $mask = $b === 0 ? 0 : (~0 << (32 - $b)) & 0xFFFFFFFF;
+        return (ip2long($ip) & $mask) === ($n & $mask);
+    }
+    function pcinv_office_ip(mysqli $conn, string $ip): bool
+    {
+        foreach (pcinv_enroll_nets($conn) as $c) if (pcinv_ip_in($ip, $c)) return true;
+        return false;
+    }
+
+    /** PC ayon sa key. OUTPUT: ['pc_id' => .., 'enroll_state' => ..] o null. */
+    function pcinv_key_device(mysqli $conn, string $key): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/', $key)) return null;
+        $h = hash('sha256', $key);
+        $st = $conn->prepare("SELECT pc_id, enroll_state FROM pcinv_device_tb WHERE agent_key = ? LIMIT 1");
+        if (!$st) return null;                                     // wala pa ang column
+        $st->bind_param('s', $h); $st->execute();
+        $r = $st->get_result()->fetch_assoc(); $st->close();
+        return $r ?: null;
+    }
+
+    /**
+     * Pagpaparehistro ng PC (walang token). $d = buong ulat ng agent.
+     * OUTPUT: ['ok' => bool, 'code' => http, 'key' => .., 'state' => approved|pending, 'id' => pc_id, 'msg' => ..]
+     */
+    function pcinv_enroll(mysqli $conn, array $d, string $ip): array
+    {
+        pcinv_schema($conn);
+        if (!pcinv_auto_enroll($conn)) return ['ok' => false, 'code' => 401, 'msg' => 'Automatic connection is turned off in Koppel ITSM - add a token'];
+        // Limit: hanggang 30 bagong pagpaparehistro bawat IP kada oras (iwas pagbaha ng pekeng PC)
+        $st = $conn->prepare("SELECT COUNT(*) FROM pcinv_device_tb WHERE enroll_ip = ? AND enrolled_at > (NOW() - INTERVAL 1 HOUR)");
+        $st->bind_param('s', $ip); $st->execute();
+        $n = (int) $st->get_result()->fetch_row()[0]; $st->close();
+        if ($n >= 30) return ['ok' => false, 'code' => 429, 'msg' => 'Too many new PCs from this address - try again later'];
+        $id = pcinv_upsert_agent($conn, $d);
+        if (!$id) return ['ok' => false, 'code' => 422, 'msg' => 'Need at least a MAC or hostname'];
+        $key = bin2hex(random_bytes(32));
+        $h = hash('sha256', $key);
+        $state = pcinv_office_ip($conn, $ip) ? 'approved' : 'pending';
+        $st = $conn->prepare("UPDATE pcinv_device_tb SET agent_key = ?, enroll_state = ?, enroll_ip = ?, enrolled_at = NOW() WHERE pc_id = ?");
+        $st->bind_param('sssi', $h, $state, $ip, $id); $st->execute(); $st->close();
+        if ($state === 'pending') $conn->query("UPDATE pcinv_device_tb SET online = 0 WHERE pc_id = " . (int) $id);
+        return ['ok' => true, 'code' => 200, 'key' => $key, 'state' => $state, 'id' => $id];
+    }
+
+    /* ---------------------------------------------------------------- REMOTE: PAALAM KAY USER (1.3.12)
+     *  1. IT: Connect RDP -> pcinv_ask_create() -> 'pending'
+     *  2. Agent ng PC (poll kada ~4 s habang may naka-login) -> pcinv_ask_agent(poll) -> 'shown'
+     *     -> Koppel pop-up: "<pangalan> (<posisyon>) ... Allow / Deny"
+     *  3. Agent -> pcinv_ask_agent(answer) -> allowed | denied | expired | failed
+     *  4. Page ng IT (pcinv_rdp&mode=status) -> kapag allowed, saka lang ibibigay ang koppel-rdp:// link
+     *  Pagka-Allow, ang agent mismo ang nagbubukas ng shadow nang walang Windows Yes/No (ilang minuto lang).
+     */
+    if (!defined('PCINV_ASK_SECS')) define('PCINV_ASK_SECS', 60);     // oras ni user para sumagot
+
+    /** Kaya ba ng Koppel PC Monitor ng PC na ito ang Koppel pop-up? */
+    function pcinv_ask_supported(string $ver): bool
+    {
+        return preg_match('/^\d+\.\d+\.\d+/', $ver) === 1 && version_compare($ver, '1.3.12', '>=');
+    }
+
+    /** Lumang request na walang sagot -> expired. */
+    function pcinv_ask_expire(mysqli $conn): void
+    {
+        $lim = PCINV_ASK_SECS + 20;   // + oras ng pagdating sa PC
+        $conn->query("UPDATE pcinv_remote_req_tb SET status = 'expired', answered_at = NOW()
+            WHERE status IN ('pending','shown') AND created_at < (NOW() - INTERVAL $lim SECOND)");
+    }
+
+    /** Bagong request (kinakansela ang luma sa parehong PC). OUTPUT: req_key */
+    function pcinv_ask_create(mysqli $conn, int $pc, int $uid): string
+    {
+        $conn->query("UPDATE pcinv_remote_req_tb SET status = 'cancelled', answered_at = NOW() WHERE pc_id = $pc AND status IN ('pending','shown')");
+        $name = ''; $title = '';
+        $st = $conn->prepare("SELECT fullname, position FROM user_tb WHERE user_id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param('i', $uid); $st->execute();
+            $u = $st->get_result()->fetch_assoc() ?: []; $st->close();
+            $name = trim((string) ($u['fullname'] ?? '')); $title = trim((string) ($u['position'] ?? ''));
+        }
+        if (preg_match('~^(n/?a|none|-+|\.+)$~i', $title)) $title = '';
+        if ($name === '') $name = trim((string) ($_SESSION['fullname'] ?? '')) ?: 'IT Support';
+        $name = mb_substr($name, 0, 150); $title = mb_substr($title, 0, 150);
+        $key = bin2hex(random_bytes(16));
+        $st = $conn->prepare("INSERT INTO pcinv_remote_req_tb (req_key, pc_id, user_id, by_name, by_title, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', NOW())");
+        $st->bind_param('siiss', $key, $pc, $uid, $name, $title); $st->execute(); $st->close();
+        return $key;
+    }
+
+    /** Request ayon sa key (para sa page ng IT). */
+    function pcinv_ask_get(mysqli $conn, string $key): ?array
+    {
+        if (!preg_match('/^[0-9a-f]{32}$/', $key)) return null;
+        pcinv_ask_expire($conn);
+        $st = $conn->prepare("SELECT *, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age FROM pcinv_remote_req_tb WHERE req_key = ? LIMIT 1");
+        $st->bind_param('s', $key); $st->execute();
+        $r = $st->get_result()->fetch_assoc(); $st->close();
+        return $r ?: null;
+    }
+
+    /**
+     * Galing sa agent (pcinv_agent.php):
+     *   { poll: true, ask_mac, ask_host }                    -> { ask: { key, by, title, secs } } o {}
+     *   { answer: key, result: allow|deny|timeout|failed, msg, ask_mac, ask_host }
+     * Ang PC ay kinikilala sa mac/hostname (gaya ng ulat); sariling request lang ang nakikita.
+     * Magaan: walang schema check (tinatawag kada ilang segundo).
+     */
+    function pcinv_ask_agent(mysqli $conn, array $d, int $forcePc = 0): array
+    {
+        // ask_mac / ask_host (hindi mac / hostname): sa lumang server, tinatanggihan ito (422) sa halip na
+        // ituring na ulat na walang laman (na bubura sa IP / user ng PC).
+        $pc = $forcePc > 0 ? $forcePc : pcinv_find($conn, pcinv_norm_mac((string) ($d['ask_mac'] ?? '')), trim((string) ($d['ask_host'] ?? '')), '');
+        if (!$pc) return [];
+        if (!empty($d['answer'])) {
+            $key = (string) $d['answer'];
+            $map = ['allow' => 'allowed', 'deny' => 'denied', 'timeout' => 'expired', 'failed' => 'failed'];
+            $status = $map[(string) ($d['result'] ?? '')] ?? '';
+            if ($status === '' || !preg_match('/^[0-9a-f]{32}$/', $key)) return [];
+            $msg = mb_substr(trim((string) ($d['msg'] ?? '')), 0, 255);
+            $st = $conn->prepare("UPDATE pcinv_remote_req_tb SET status = ?, msg = ?, answered_at = NOW()
+                WHERE req_key = ? AND pc_id = ? AND status IN ('pending','shown')");
+            if (!$st) return [];
+            $st->bind_param('sssi', $status, $msg, $key, $pc); $st->execute();
+            $ok = $st->affected_rows > 0; $st->close();
+            return ['saved' => $ok];
+        }
+        $lim = PCINV_ASK_SECS + 20;
+        $st = $conn->prepare("SELECT req_key, by_name, by_title, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age
+            FROM pcinv_remote_req_tb WHERE pc_id = ? AND status = 'pending' AND created_at >= (NOW() - INTERVAL $lim SECOND)
+            ORDER BY req_id DESC LIMIT 1");
+        if (!$st) return [];                                   // wala pa ang table (lumang schema)
+        $st->bind_param('i', $pc); $st->execute();
+        $r = $st->get_result()->fetch_assoc(); $st->close();
+        if (!$r) return [];
+        $st = $conn->prepare("UPDATE pcinv_remote_req_tb SET status = 'shown' WHERE req_key = ? AND status = 'pending'");
+        $st->bind_param('s', $r['req_key']); $st->execute(); $st->close();
+        return ['ask' => ['key' => $r['req_key'], 'by' => $r['by_name'], 'title' => $r['by_title'], 'secs' => PCINV_ASK_SECS]];
     }
 
     /* ---------------------------------------------------------------- ARP SCAN (walang install) */

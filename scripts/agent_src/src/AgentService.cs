@@ -54,9 +54,20 @@ namespace Koppel.PcMonitor
             }, stop);
             worker = new Thread(Loop) { IsBackground = true, Name = "report" };
             worker.Start();
+            // 1.3.18: "may bagong version" mula sa ITSM -> silipin agad (hanggang isang beses kada 20 minuto)
+            var lastHint = DateTime.MinValue;
+            Engine.UpdateHint = v =>
+            {
+                if ((DateTime.Now - lastHint).TotalMinutes < 20) return;
+                lastHint = DateTime.Now;
+                Log.Write("Update: ITSM has version " + v + " - checking now");
+                updWake.Set();
+            };
             updater = new Thread(UpdateLoop) { IsBackground = true, Name = "update" };
             updater.Start();
             new Thread(RemoteLoop) { IsBackground = true, Name = "remote" }.Start();
+            try { RemoteSupport.EndAllow(true); } catch { }       // naiwang bukas (hal. nag-crash habang naka-Allow)
+            new Thread(AskLoop) { IsBackground = true, Name = "ask" }.Start();
         }
 
         protected override void OnStop()
@@ -105,6 +116,27 @@ namespace Koppel.PcMonitor
                 }
                 catch (Exception ex) { Log.Write("Remote support check: " + ex.Message); }
                 if (stop.WaitOne(TimeSpan.FromMinutes(15))) break;
+            }
+        }
+
+        /// <summary>
+        /// 1.3.12: kada ~4 s habang may naka-login: may nagre-request ba ng remote sa ITSM?
+        /// Kapag meron, lalabas kay user ang Koppel pop-up (pangalan ng IT, Allow / Deny).
+        /// </summary>
+        private void AskLoop()
+        {
+            if (stop.WaitOne(TimeSpan.FromSeconds(30))) return;
+            MonitorConfig cfg = null; var loaded = DateTime.MinValue;
+            while (!stop.WaitOne(0))
+            {
+                int wait = 4;
+                try
+                {
+                    if (cfg == null || (DateTime.Now - loaded).TotalSeconds >= 60) { cfg = ConfigStore.Load(); loaded = DateTime.Now; }
+                    if (cfg.SupportOff || !RemoteAsk.Poll(cfg)) wait = 15;   // walang naka-login / naka-off: mas madalang
+                }
+                catch (Exception ex) { Log.Write("Remote request check: " + ex.Message); wait = 30; }
+                if (stop.WaitOne(TimeSpan.FromSeconds(wait))) break;
             }
         }
 

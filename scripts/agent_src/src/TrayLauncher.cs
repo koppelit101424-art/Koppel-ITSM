@@ -53,6 +53,40 @@ namespace Koppel.PcMonitor
             }
         }
 
+        /// <summary>
+        /// 1.3.12: patakbuhin sa session ng user at hintayin (Koppel pop-up ng remote request).
+        /// OUTPUT: exit code; -1 kapag hindi nabuksan (err) o lumampas sa oras (pinapatay).
+        /// </summary>
+        public static int RunInSessionWait(int sessionId, string exe, string args, int timeoutMs, out string err)
+        {
+            err = null;
+            IntPtr token = IntPtr.Zero, env = IntPtr.Zero;
+            try
+            {
+                if (!WTSQueryUserToken((uint)sessionId, out token)) { err = "no user token (" + Marshal.GetLastWin32Error() + ")"; return -1; }
+                CreateEnvironmentBlock(out env, token, false);
+                var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), lpDesktop = @"winsta0\default" };
+                var cmd = new System.Text.StringBuilder($"\"{exe}\" {args}");
+                if (!CreateProcessAsUser(token, null, cmd, IntPtr.Zero, IntPtr.Zero, false,
+                        CREATE_UNICODE_ENVIRONMENT, env, System.IO.Path.GetDirectoryName(exe), ref si, out var pi))
+                { err = "CreateProcessAsUser " + Marshal.GetLastWin32Error(); return -1; }
+                CloseHandle(pi.hThread);
+                try
+                {
+                    if (WaitForSingleObject(pi.hProcess, (uint)timeoutMs) != 0)
+                    { TerminateProcess(pi.hProcess, 1); err = "no answer"; return RemoteAsk.ExitTimeout; }
+                    return GetExitCodeProcess(pi.hProcess, out var code) ? (int)code : -1;
+                }
+                finally { CloseHandle(pi.hProcess); }
+            }
+            catch (Exception ex) { err = ex.Message; return -1; }
+            finally
+            {
+                if (env != IntPtr.Zero) DestroyEnvironmentBlock(env);
+                if (token != IntPtr.Zero) CloseHandle(token);
+            }
+        }
+
         /// <summary>Patakbuhin ang exe bilang ang user na naka-login sa session (hindi elevated).</summary>
         private static string StartInSession(int sessionId, string exe, string args)
         {
@@ -95,6 +129,9 @@ namespace Koppel.PcMonitor
         [DllImport("userenv.dll", SetLastError = true)] private static extern bool CreateEnvironmentBlock(out IntPtr env, IntPtr token, bool inherit);
         [DllImport("userenv.dll", SetLastError = true)] private static extern bool DestroyEnvironmentBlock(IntPtr env);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr h, uint ms);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateProcess(IntPtr h, uint code);
         [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool CreateProcessAsUser(IntPtr token, string app, System.Text.StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit,
             uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);

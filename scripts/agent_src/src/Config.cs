@@ -25,10 +25,14 @@ namespace Koppel.PcMonitor
         public string Name { get; set; }
         public string Url { get; set; }
         public string Token { get; set; } = "";
+        /// <summary>1.3.19: sariling key ng PC na ito para sa server (galing sa auto-enroll; naka-DPAPI).</summary>
+        public string Key { get; set; } = "";
         public bool Enabled { get; set; } = true;
         public bool Insecure { get; set; } = true;   // payagan ang self-signed HTTPS
         public bool BuiltIn { get; set; }
         public bool UrlCustom { get; set; }           // binago ng admin -> hindi papalitan ng server config
+        /// <summary>1.3.11: kapalit na address (ginagamit kapag hindi maabot ang Url).</summary>
+        public string Alt { get; set; } = "";
     }
 
     public sealed class MonitorConfig
@@ -73,7 +77,7 @@ namespace Koppel.PcMonitor
             c = c ?? new MonitorConfig();
             c.Servers = c.Servers ?? new List<ServerEntry>();
             c.Tokens = (c.Tokens ?? new List<string>()).Select(Unprotect).Where(t => t != "").Distinct().ToList();
-            foreach (var s in c.Servers) s.Token = Unprotect(s.Token);
+            foreach (var s in c.Servers) { s.Token = Unprotect(s.Token); s.Key = Unprotect(s.Key ?? ""); }
             if (c.IntervalMinutes < 1 || c.IntervalMinutes > 1440) c.IntervalMinutes = 1;
             // v1.3.2: 1 minuto na ang default. Ang dating default (5) lang ang pinapalitan, isang beses.
             if (c.Schema < 2) { if (c.IntervalMinutes == 5) c.IntervalMinutes = 1; c.Schema = 2; }
@@ -87,7 +91,7 @@ namespace Koppel.PcMonitor
             foreach (var d in AppInfo.Catalog)
             {
                 var s = c.Servers.FirstOrDefault(x => x.Id == d.Id);
-                if (s == null) c.Servers.Add(new ServerEntry { Id = d.Id, Name = d.Name, Url = d.Url, BuiltIn = true, Insecure = true });
+                if (s == null) c.Servers.Add(new ServerEntry { Id = d.Id, Name = d.Name, Url = d.Url, Alt = d.Alt, BuiltIn = true, Insecure = true, Enabled = d.Enabled ?? true });
                 else s.BuiltIn = true;
             }
             // Ayusin ang pagkakasunod: built-in muna ayon sa catalog, saka ang custom
@@ -123,7 +127,7 @@ namespace Koppel.PcMonitor
                 Servers = c.Servers.Select(s => new ServerEntry
                 {
                     Id = s.Id, Name = s.Name, Url = s.Url, Enabled = s.Enabled,
-                    Insecure = s.Insecure, BuiltIn = s.BuiltIn, UrlCustom = s.UrlCustom, Token = Protect(s.Token),
+                    Insecure = s.Insecure, BuiltIn = s.BuiltIn, UrlCustom = s.UrlCustom, Token = Protect(s.Token), Key = Protect(s.Key ?? ""), Alt = s.Alt ?? "",
                 }).ToList(),
             };
             var json = new JavaScriptSerializer().Serialize(copy);

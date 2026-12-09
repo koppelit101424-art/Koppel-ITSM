@@ -38,6 +38,7 @@ namespace Koppel.PcMonitor
         public int Session = -1;
         // v1.3.4: local admins ng PC (para sa username ng RDP / Remote control)
         public List<RemoteSupport.LocalAdmin> Admins = new List<RemoteSupport.LocalAdmin>();
+        public List<RemoteSupport.DomainAdmin> DomainAdmins = new List<RemoteSupport.DomainAdmin>();
     }
 
     internal sealed class GpuInfo
@@ -113,7 +114,7 @@ namespace Koppel.PcMonitor
             i.Rdp = RemoteDesktop.State();
             i.Support = RemoteSupport.State();
             try { i.Session = RemoteSupport.ActiveSession(i.User); } catch { }
-            try { i.Admins = RemoteSupport.LocalAdmins(i.User); } catch (Exception ex) { Log.Write("Inventory: local admins failed (" + ex.Message + ")"); }
+            try { i.Admins = RemoteSupport.LocalAdmins(i.User); i.DomainAdmins = RemoteSupport.DomainAdmins(); } catch (Exception ex) { Log.Write("Inventory: local admins failed (" + ex.Message + ")"); }
             Connectivity(i);
             return i;
         }
@@ -413,6 +414,7 @@ namespace Koppel.PcMonitor
             {
                 ["name"] = a.Name, ["enabled"] = a.Enabled, ["builtin"] = a.Builtin, ["signed_in"] = a.SignedIn,
             }).ToList(),
+            ["domain_admins"] = i.DomainAdmins.Select(a => new Dictionary<string, object> { ["name"] = a.Name, ["group"] = a.Group }).ToList(),
             ["gpus"] = i.Gpus.Select(g => new Dictionary<string, object>
             {
                 ["name"] = g.Name, ["driver"] = g.Driver, ["vram_mb"] = g.VramMb, ["temp"] = g.Temp, ["pct"] = g.Pct,

@@ -125,12 +125,18 @@ namespace Koppel.PcMonitor
             if (legacy) ConfigStore.MigrateLegacy(cfg);
             foreach (var t in o.Tokens) if (!cfg.Tokens.Contains(t)) cfg.Tokens.Add(t);
 
-            // Itugma ang mga token sa bawat server na wala pang token
+            // Itugma ang mga token sa bawat server na wala pang token; walang token = auto-enroll (1.3.19)
+            Dictionary<string, object> payload = null;
             var targets = cfg.Servers.Where(s => s.Enabled).ToList();
             for (int n = 0; n < targets.Count; n++)
             {
                 var s = targets[n];
                 S(32 + 30 * n / Math.Max(1, targets.Count), $"Connecting to {s.Name}");
+                if (!string.IsNullOrEmpty(s.Key))
+                {
+                    if (payload == null) { try { payload = Inventory.Payload(Inventory.Collect()); } catch { payload = new Dictionary<string, object>(); } }
+                    results[s.Id] = Reporter.Send(s, payload); continue;
+                }
                 if (!string.IsNullOrEmpty(s.Token))
                 {
                     var r = Reporter.Ping(s, s.Token);
@@ -147,7 +153,19 @@ namespace Koppel.PcMonitor
                     if (t != null) s.Token = t;
                     results[s.Id] = mr;
                 }
-                else results[s.Id] = new SendResult { State = "notoken", Message = "No token yet" };
+                if (!Reporter.HasAuth(s))
+                {
+                    // 1.3.19: walang token -> kusang magparehistro (sariling key ng PC)
+                    if (payload == null)
+                    {
+                        S(32 + 30 * n / Math.Max(1, targets.Count), "Reading this PC's details");
+                        try { payload = Inventory.Payload(Inventory.Collect()); } catch { payload = new Dictionary<string, object>(); }
+                    }
+                    bool ch = false;
+                    var er = Engine.TryEnroll(s, payload, ref ch);
+                    results[s.Id] = er ?? new SendResult { State = "ok", Message = "Connected automatically" };
+                }
+                else if (!results.ContainsKey(s.Id)) results[s.Id] = new SendResult { State = "pending", Message = "Connecting…" };
             }
             ConfigStore.Save(cfg);
             if (legacy) RemoveLegacy(dir);

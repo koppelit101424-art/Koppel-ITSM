@@ -12,7 +12,7 @@
  *                               ticket_rr_staff: {user_id: user_id}, ticket_archive_days: 1-3650 }
  *              save_general   { low_stock_threshold, auto_archive_days, default_item_type,
  *                               borrow_limit, require_approval }
- *              save_pcinv     { pcinv_enabled, pcinv_scan_ranges, pcinv_offline_mins }
+ *              save_pcinv     { pcinv_enabled, pcinv_scan_ranges, pcinv_offline_mins, pcinv_auto_enroll, pcinv_enroll_nets }
  *              pcinv_token    { }  -> { token }
  *              save_email     { email_borrow_subject, email_borrow_body,
  *                               email_return_subject, email_return_body }
@@ -120,11 +120,19 @@ if ($action === 'save_pcinv') {
     foreach ($ranges as $r) {
         if (!preg_match('~^\d{1,3}(\.\d{1,3}){3}(/\d{1,2}|-\d{1,3})?$~', $r)) $bad[] = $r;
     }
+    $auto = !empty($in['pcinv_auto_enroll']) ? 1 : 0;
+    $nets = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) ($in['pcinv_enroll_nets'] ?? '')))));
+    $badN = [];
+    foreach ($nets as $r) {
+        if (!preg_match('~^\d{1,3}(\.\d{1,3}){3}(/\d{1,2}|-\d{1,3})?$~', $r)) $badN[] = $r;
+    }
     $e = [];
     if ($off === null || $off < 1 || $off > 1440) $e['pcinv_offline_mins'] = 'Enter 1 to 1440 minutes.';
     if ($bad) $e['pcinv_scan_ranges'] = 'Not a valid range: ' . htmlspecialchars(implode(', ', array_slice($bad, 0, 3)));
+    if ($badN) $e['pcinv_enroll_nets'] = 'Not a valid range: ' . htmlspecialchars(implode(', ', array_slice($badN, 0, 3)));
     if ($e) st_json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $e], 422);
-    st_save_keys($conn, ['pcinv_enabled' => $en, 'pcinv_offline_mins' => $off, 'pcinv_scan_ranges' => implode("\n", $ranges)]);
+    st_save_keys($conn, ['pcinv_enabled' => $en, 'pcinv_offline_mins' => $off, 'pcinv_scan_ranges' => implode("\n", $ranges),
+                         'pcinv_auto_enroll' => $auto, 'pcinv_enroll_nets' => implode("\n", $nets)]);
     st_json(['success' => true, 'message' => 'PC Inventory settings saved.']);
 }
 
