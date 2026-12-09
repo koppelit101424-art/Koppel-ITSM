@@ -52,6 +52,12 @@ function login_schema(mysqli $conn): void
     // Mga account na tumugma ang password na na-type sa unang page (hindi ang password mismo)
     if (!$conn->query("SHOW COLUMNS FROM login_challenge_tb LIKE 'pass_ok'")->num_rows)
         $conn->query("ALTER TABLE login_challenge_tb ADD COLUMN pass_ok VARCHAR(200) NOT NULL DEFAULT '' AFTER chosen_id, ADD COLUMN want VARCHAR(10) NOT NULL DEFAULT '' AFTER pass_ok");
+    // Kailangang magpalit ng password sa susunod na sign-in (Add user: "Ask for a new password at first sign-in")
+    $conn->query("CREATE TABLE IF NOT EXISTS user_pw_change_tb (
+        user_id INT NOT NULL PRIMARY KEY,
+        set_by  INT NULL,
+        set_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $conn->query("CREATE TABLE IF NOT EXISTS login_code_sent_tb (
         id      INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
@@ -63,12 +69,19 @@ function login_schema(mysqli $conn): void
 
 function lf_ip(): string { return substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45); }
 
-/* Mga aktibong account na may ganitong email o Employee ID (hanggang LF_MAX_LIST + 1) */
+/*
+ * Mga aktibong account na may ganitong email o Employee ID (hanggang LF_MAX_LIST + 1).
+ * v3.00: o AD username (KOPPEL\jdelacruz / jdelacruz / jdelacruz@koppel.local) ng user na naka-AD.
+ */
 function lf_match(mysqli $conn, string $id): array
 {
-    $st = $conn->prepare("SELECT user_id, fullname, user_type, department, company, email, password FROM user_tb
-                          WHERE (email = ? OR emp_id = ?) AND is_active = 1 ORDER BY fullname, user_id LIMIT " . (LF_MAX_LIST + 1));
-    $st->bind_param('ss', $id, $id);
+    $ad = '';
+    if (function_exists('integ_ad_norm') && function_exists('integ_schema')) { integ_schema($conn); $ad = integ_ad_norm($id); }
+    $sql = "SELECT user_id, emp_id, fullname, user_type, department, company, email, password FROM user_tb
+            WHERE (email = ? OR emp_id = ?" . ($ad !== '' ? ' OR user_id IN (SELECT user_id FROM user_integration_tb WHERE ad_on = 1 AND ad_user = ?)' : '') . ")
+              AND is_active = 1 ORDER BY fullname, user_id LIMIT " . (LF_MAX_LIST + 1);
+    $st = $conn->prepare($sql);
+    if ($ad !== '') $st->bind_param('sss', $id, $id, $ad); else $st->bind_param('ss', $id, $id);
     $st->execute();
     $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
     $st->close();
@@ -86,7 +99,7 @@ function lf_has_disabled(mysqli $conn, string $id): bool
 }
 function lf_user(mysqli $conn, int $uid): ?array
 {
-    $st = $conn->prepare('SELECT user_id, fullname, user_type, department, company, email, password, is_active FROM user_tb WHERE user_id = ?');
+    $st = $conn->prepare('SELECT user_id, emp_id, fullname, user_type, department, company, email, password, is_active FROM user_tb WHERE user_id = ?');
     $st->bind_param('i', $uid);
     $st->execute();
     $r = $st->get_result()->fetch_assoc() ?: null;
@@ -145,6 +158,32 @@ function lf_end(mysqli $conn, string $t): void
     $st->bind_param('s', $h);
     $st->execute();
     $st->close();
+}
+
+/* ---------- BAGONG PASSWORD SA UNANG SIGN-IN ----------
+ * lf_pw_required(conn, uid)     -> true kapag kailangang magpalit bago makapasok
+ * lf_pw_require(conn, uid, by)  -> i-ON (Add user)
+ * lf_pw_done(conn, uid)         -> i-OFF (napalitan na)
+ */
+const LF_PW_MIN = 8;          // haba ng bagong password na pinili ng user
+function lf_pw_required(mysqli $conn, int $uid): bool
+{
+    login_schema($conn);
+    $r = $conn->query('SELECT 1 FROM user_pw_change_tb WHERE user_id = ' . $uid);
+    return $r && $r->num_rows > 0;
+}
+function lf_pw_require(mysqli $conn, int $uid, int $by): void
+{
+    login_schema($conn);
+    $st = $conn->prepare('INSERT INTO user_pw_change_tb (user_id, set_by) VALUES (?, ?) ON DUPLICATE KEY UPDATE set_by = VALUES(set_by), set_at = NOW()');
+    $st->bind_param('ii', $uid, $by);
+    $st->execute();
+    $st->close();
+}
+function lf_pw_done(mysqli $conn, int $uid): void
+{
+    login_schema($conn);
+    $conn->query('DELETE FROM user_pw_change_tb WHERE user_id = ' . $uid);
 }
 
 /* ---------- PARA SA PAGPAPAKITA ---------- */

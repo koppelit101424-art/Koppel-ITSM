@@ -47,6 +47,16 @@ $fbT   = $fbDev
                         <textarea class="form-control" id="fbExpected" name="expected" rows="2" maxlength="2000"></textarea><div class="fb-err" data-err="expected" role="alert"></div></div>
                     <div class="col-md-6 fb-f" data-for="bug"><label class="form-label" for="fbImpact"><?= $fbT[5] ?> <span class="text-danger">*</span></label>
                         <select class="form-select" id="fbImpact" name="impact"><option value="">Choose…</option><?php foreach (fb_impacts() as $k => [$label]): ?><option value="<?= $k ?>"><?= $fbE($label) ?></option><?php endforeach; ?></select><div class="fb-err" data-err="impact" role="alert"></div></div>
+                    <!-- Ituro sa mismong page: kahon + comment habang umiikot (assets/js/feedback_mark.js) -->
+                    <div class="col-12 fb-f">
+                        <div class="fb-markbox">
+                            <span class="fb-markbox-ico"><i class="bi bi-bounding-box"></i></span>
+                            <div class="fb-markbox-txt"><b><?= $fbDev ? 'Mark it on the page' : 'Show us where' ?></b>
+                                <small>Go to any page and draw a box around the problem (right-click and drag, or use the Box tool), then add a short note. Your form stays filled in.</small></div>
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="fbMarkStart"><i class="bi bi-cursor me-1"></i>Mark on the page</button>
+                        </div>
+                        <ul class="fb-marks" id="fbMarkList"></ul>
+                    </div>
                     <div class="col-12 fb-f"><span class="form-label d-block"><?= $fbT[6] ?></span>
                         <label class="fb-drop" id="fbDrop"><i class="bi bi-cloud-arrow-up"></i><span><b>Choose files</b>, drop them here, or paste with Ctrl + V</span><input type="file" id="fbFiles" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" multiple class="visually-hidden"></label>
                         <ul class="fb-files" id="fbFileList"></ul>

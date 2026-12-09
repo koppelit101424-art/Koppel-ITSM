@@ -1,0 +1,68 @@
+/*
+ * ============================================================================
+ *  MY PROFILE - itsura (shared/profile/profile_page.php)
+ * ============================================================================
+ *  ANO ITO : Layout ng sariling profile page. Ang cover, avatar, chips, feed
+ *            at desktop card ay galing sa assets/css/user_profile.css (up-*);
+ *            dito ang page layout (card, 2 column) at ang Edit / Email pop-up.
+ *  GAMIT   : <link> sa profile_page.php (kasunod ng user_profile.css)
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+.pf-page { --up-navy: #1E3A8A; --up-line: #e5e7eb; --up-muted: #94a3b8; max-width: 1180px; margin: 0 auto; padding: .25rem 0 2rem; }
+
+/* ---------- CARD ---------- */
+.pf-card { background: #fff; border: 1px solid var(--up-line); border-radius: 1rem; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); overflow: hidden; }
+.pf-card-title { font-weight: 700; font-size: 1.05rem; color: #0f172a; margin-bottom: .75rem; }
+
+/* ---------- HERO: cover + pangalan ---------- */
+.pf-hero { margin-bottom: 1rem; }
+.pf-cover { height: 170px; }
+.pf-head { position: relative; }
+.pf-edit-btn { position: absolute; right: 1.25rem; top: 1rem; background: var(--up-navy); border-color: var(--up-navy); border-radius: .6rem; font-weight: 600; }
+.pf-edit-btn:hover { background: #172e6e; border-color: #172e6e; }
+.pf-stats { border-top: 1px solid var(--up-line); }
+.pf-ro { border-radius: .75rem; }
+
+/* ---------- 2 COLUMN: About | feed ---------- */
+.pf-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 1rem; align-items: start; }
+.pf-about { padding: 1.1rem 1.25rem; }
+.pf-feed { background: #fff; }
+.pf-feed .up-tabs { padding: 0 1rem; border-bottom: 1px solid var(--up-line); background: #fff; }
+.pf-pane { padding: 1rem; background: #f0f2f5; min-height: 220px; }
+
+.pf-list { list-style: none; margin: 0; padding: 0; }
+.pf-list li { display: flex; align-items: flex-start; gap: .75rem; padding: .55rem 0; border-bottom: 1px dashed #eef1f5; }
+.pf-list li:last-child { border-bottom: 0; }
+.pf-list li > i { color: #64748b; font-size: 1.05rem; margin-top: .15rem; width: 1.2rem; text-align: center; }
+.pf-list li > div { flex: 1 1 auto; min-width: 0; }
+.pf-list li > div > span { display: block; font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.pf-list li > div > b { display: block; font-weight: 600; color: #0f172a; overflow-wrap: anywhere; }
+.pf-hint { display: block; font-size: .78rem; color: #92400e; margin-top: .15rem; }
+.pf-note { margin-top: .75rem; font-size: .78rem; color: #64748b; background: #f8fafc; border-radius: .5rem; padding: .5rem .65rem; }
+
+/* Lapis (edit) sa bawat puwedeng palitan */
+.pf-mini { border: 0; background: transparent; color: #64748b; width: 2rem; height: 2rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.pf-mini:hover, .pf-mini:focus-visible { background: #eef2ff; color: var(--up-navy); outline: none; }
+
+/* ---------- POP-UP ---------- */
+.pf-modal .modal-content { border-radius: 1rem; border: 0; }
+.pf-modal .modal-header { border-bottom: 1px solid var(--up-line, #e5e7eb); }
+.pf-modal .btn-primary { background: #1E3A8A; border-color: #1E3A8A; }
+.pf-code { font-size: 1.5rem; letter-spacing: .5em; text-align: center; font-variant-numeric: tabular-nums; }
+.pf-code-val { letter-spacing: .15em; }
+
+/* ---------- MALIIT NA SCREEN ---------- */
+@media (max-width: 991.98px) {
+    .pf-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 575.98px) {
+    .pf-cover { height: 120px; }
+    .pf-edit-btn { position: static; margin: .75rem 0 0; width: 100%; }
+    .pf-head { flex-wrap: wrap; }
+}
+
+/* ---------- PASSWORD & SIGN-IN ---------- */
+.pf-security { margin-top: 1rem; }
+.pf-pw-btn { border-radius: .6rem; font-weight: 600; color: var(--up-navy); border-color: #c7d2fe; }
+.pf-pw-btn:hover, .pf-pw-btn:focus-visible { background: var(--up-navy); border-color: var(--up-navy); color: #fff; }

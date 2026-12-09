@@ -89,6 +89,7 @@ $ajax_endpoints = [
     'save_ticket'           => 'ticket/crud/save_ticket.php',               // AJAX Create Ticket (pop-up)
     'settings_api'          => 'settings/settings_api.php',                 // AJAX save ng Settings page
     'signature_api'         => 'signature/signature_api.php',               // My Signatures (list, save, preset, QR, image)
+    'profile_api'           => '../shared/profile/profile_api.php',         // My profile: pangalan, Employee ID, email
     'announcement_api'      => 'announcement/announcement_api.php',         // Announcements: save, pin, delete, feed
     'announcement_feedback' => '../shared/announcements/feedback_api.php',  // Announcements: Acknowledge + comments
     'about'                 => '../shared/about/api.php',                    // About ITSM: contributors
@@ -98,6 +99,7 @@ $ajax_endpoints = [
     'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
     'fetch_subject_details' => 'ticket/includes/fetch_subject_details.php', // options ng napiling subject
     'update_status_lmr'     => 'ticket/includes/update_status_lmr.php',     // status ng IT LMR (isa o marami)
+    'lmr_approval'          => 'ticket/includes/lmr_approval_api.php',      // IT LMR: Approve (Pre-approver / IT Supervisor) + Settings
     'save_request'          => 'ticket/crud/save_request.php',              // AJAX Create / Edit IT LMR (pop-up)
     'delete_requests'       => 'ticket/crud/delete_requests.php',           // AJAX Delete IT LMR (isa o marami)
     'get_lmr_details'       => 'ticket/includes/get_lmr_details.php',       // Details pop-up ng IT LMR (history + recommendations)
@@ -129,6 +131,20 @@ $ajax_endpoints = [
     'issuable_items'        => 'inventory/includes/issuable_items.php',      // items na puwedeng ibigay + IT LMR ng user (Issue Items pop-up)
     'update_transaction'    => 'inventory/crud/edit_transaction.php',        // AJAX save ng Edit Transaction (Issuance)
     'return_transaction'    => 'inventory/crud/return_item.php',             // AJAX save ng Return Item (Issuance)
+    // Asset history / status / audit / data check (inventory/includes/asset_api.php)
+    'asset_history'         => 'inventory/includes/asset_api.php',           // History (item / desktop / user)
+    'asset_options'         => 'inventory/includes/asset_api.php',           // pagpipilian: locations, desktops, status
+    'asset_update'          => 'inventory/includes/asset_api.php',           // Change status / Move location / Install in desktop
+    'asset_restore'         => 'inventory/includes/asset_api.php',           // Archive -> Restore
+    'asset_desktop_parts'   => 'inventory/includes/asset_api.php',           // parts ng desktop + posibleng tugma
+    'asset_type_mode'       => 'inventory/includes/asset_api.php',           // tracking ng item type (asset / consumable)
+    'asset_audit_list'      => 'inventory/includes/asset_api.php',           // Audit: listahan
+    'asset_audit_start'     => 'inventory/includes/asset_api.php',           // Audit: simulan
+    'asset_audit_get'       => 'inventory/includes/asset_api.php',           // Audit: found / not found
+    'asset_audit_scan'      => 'inventory/includes/asset_api.php',           // Audit: isang scan
+    'asset_audit_undo'      => 'inventory/includes/asset_api.php',           // Audit: alisin ang scan
+    'asset_audit_finish'    => 'inventory/includes/asset_api.php',           // Audit: tapusin (+ Mark missing)
+    'asset_check'           => 'inventory/includes/asset_api.php',           // Data check
     'credential_secret'     => 'inventory/includes/credential_api.php',      // password ng credential (show / copy; nilo-log)
     'export_credentials'    => 'inventory/includes/credential_api.php',      // CSV ng credentials (lahat o naka-filter)
     'import_credentials'    => 'inventory/includes/credential_api.php',      // import ng CSV ng credentials
@@ -145,6 +161,10 @@ $ajax_endpoints = [
     'user_status'           => 'organization/includes/user_api.php',           // Users: Enable / Disable
     'user_delete'           => 'organization/includes/user_api.php',           // Users: Delete (kapag walang history)
     'user_bulk'             => 'organization/includes/user_api.php',           // Users: Enable / Disable / Delete ng mga napili
+    'integ_settings'        => 'organization/includes/user_integration_api.php',  // Users > Integrations: kalagayan ng AD / Database
+    'integ_settings_save'   => 'organization/includes/user_integration_api.php',  // Users > Integrations: AD sign-in / DB check ON-OFF
+    'integ_test'            => 'organization/includes/user_integration_api.php',  // Users > Integrations: Test connection (AD / Database)
+    'integ_check'           => 'organization/includes/user_integration_api.php',  // Users > Integrations: "Check" sa Add / Edit user (subok lang)
 
     // Permissions (admin lang; organization/includes/permissions_api.php)
     'perm_subjects'         => 'organization/includes/permissions_api.php',  // listahan ng department / position / user
@@ -161,6 +181,45 @@ $ajax_endpoints = [
     'perm_enforce_portal'   => 'organization/includes/permissions_api.php',  // Enforce all bawat portal (User / Admin)
     'perm_subject_remove'   => 'organization/includes/permissions_api.php',  // alisin ang idinagdag (0 user lang)
     'perm_order_save'       => 'organization/includes/permissions_api.php',  // hierarchy ng positions (drag & drop)
+    'perm_subject_users'    => 'organization/includes/permissions_api.php',  // mga user ng position / department (modal)
+    'perm_subject_rename'   => 'organization/includes/permissions_api.php',  // palitan ang pangalan (pati sa account ng users)
+    'perm_subject_delete'   => 'organization/includes/permissions_api.php',  // burahin (blangko sa account ng users)
+    'perm_group_save'       => 'organization/includes/permissions_api.php',  // groups ng positions
+    'netmon_list'           => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_get'            => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_chart'          => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_events'         => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_save'           => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_clone'          => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_delete'         => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_pause'          => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_maint'          => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_check'          => 'netmon/netmon_api.php',                // Network Monitor
+    'netmon_manual'         => 'netmon/netmon_api.php',                // Network Monitor (Manual type)
+    'netmon_push_token'     => 'netmon/netmon_api.php',                // Network Monitor (Push URL)
+    'netmon_export'         => 'netmon/netmon_api.php',                // Network Monitor (backup file)
+    'netmon_import'         => 'netmon/netmon_api.php',                // Network Monitor (backup file)
+    'netmon_secret'         => 'netmon/netmon_api.php',                // Network Monitor
+    'pcinv_list'            => 'pcinv/pcinv_api.php',                 // PC Inventory
+    'pcinv_get'             => 'pcinv/pcinv_api.php',                 // PC Inventory
+    'pcinv_scan'            => 'pcinv/pcinv_api.php',                 // PC Inventory (Scan now)
+    'pcinv_save'            => 'pcinv/pcinv_api.php',                 // PC Inventory (edit)
+    'pcinv_delete'          => 'pcinv/pcinv_api.php',                 // PC Inventory
+    'pcinv_link'            => 'pcinv/pcinv_api.php',                 // PC Inventory (link asset)
+    'pcinv_rdp'             => 'pcinv/pcinv_api.php',                 // PC Inventory (Connect RDP -> .rdp)
+    'pcinv_cred'            => 'pcinv/pcinv_api.php',                 // PC Inventory (credential vault)
+    'consult_list'          => 'consult/consult_api.php',             // System Consultations
+    'consult_get'           => 'consult/consult_api.php',             // System Consultations
+    'consult_meta'          => 'consult/consult_api.php',             // System Consultations
+    'consult_save'          => 'consult/consult_api.php',             // System Consultations
+    'consult_status'        => 'consult/consult_api.php',             // System Consultations
+    'consult_delete'        => 'consult/consult_api.php',             // System Consultations
+    'consult_start'         => 'consult/consult_api.php',             // System Consultations
+    'consult_exit'          => 'consult/consult_api.php',             // System Consultations
+    'consult_notes'         => 'consult/consult_api.php',             // System Consultations
+    'consult_note_save'     => 'consult/consult_api.php',             // System Consultations
+    'consult_note_status'   => 'consult/consult_api.php',             // System Consultations
+    'consult_note_delete'   => 'consult/consult_api.php',             // System Consultations
     'perm_user_roles'       => 'organization/includes/permissions_api.php',  // dagdag na roles ng user
     'perm_preview'          => 'organization/includes/permissions_api.php',  // resulta ng role combo (View as)
     'perm_view_as'          => 'organization/includes/permissions_api.php',  // simulan ang "View as"
@@ -172,6 +231,7 @@ $ajax_endpoints = [
 
     // Logs
     'fetch_logs'            => 'activity_logs/fetch_logs.php',                        // rows ng Logs page (admin lang)
+    'fetch_db_audit'        => 'activity_logs/fetch_db_audit.php',                    // Logs > Database (MySQL audit log)
 ];
 
 // Control Panel: sa staging lang (wala ang files nito sa production)
@@ -276,6 +336,9 @@ if (in_array($page, $print_pages)) {
 <!-- Toast notifications (kanang-ibaba): showToast(), ?msg= at .alert -> toast -->
 <link rel="stylesheet" href="../assets/css/toast.css">
 <script src="../assets/js/toast.js"></script>
+<?php if (!empty($_SESSION['itsm_dummy_mail'])): /* STAGING: dummy email (shared/helpers/mailer.php) -> toast */ ?>
+<script>itsmDummyMail(<?= json_encode($_SESSION['itsm_dummy_mail'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>);</script>
+<?php unset($_SESSION['itsm_dummy_mail']); endif; ?>
 <!-- Confirm pop-up (Bootstrap) na may warning icon: itsmConfirm({...}) -->
 <script src="../assets/js/confirm_modal.js"></script>
 <?php
@@ -290,6 +353,16 @@ echo perm_boot_script($conn);
 ?>
 <link rel="stylesheet" href="../assets/css/perm_gate.css">
 <script src="../assets/js/perm_gate.js"></script>
+<!-- Kahon + comment sa page: Consultation mode at "Mark on the page" ng feedback / issue -->
+<link rel="stylesheet" href="../assets/css/consult_mode.css">
+<script src="../assets/js/mark_anchor.js?v=<?= @filemtime(__DIR__ . '/../assets/js/mark_anchor.js') ?>" defer></script>   <!-- kahon na nakadikit sa mismong element (bago ang feedback_mark / consult_mode) -->
+<script src="../assets/js/feedback_mark.js?v=<?= @filemtime(__DIR__ . '/../assets/js/feedback_mark.js') ?>" defer></script>
+<?php if (function_exists('consult_active') && ($consultOn = consult_active())): /* CONSULTATION MODE: bar + kahon + comment (walang nase-save) */ ?>
+<script>window.ITSM_CONSULT = <?= json_encode(['id' => (int) $consultOn['id'], 'code' => (string) $consultOn['code'], 'title' => (string) $consultOn['title']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<?php endif; ?>
+<?php if (($_SESSION['user_type'] ?? '') === 'admin'): /* laging naka-load: itsmConsult.start() / stop() nang walang reload */ ?>
+<script src="../assets/js/consult_mode.js?v=<?= @filemtime(__DIR__ . '/../assets/js/consult_mode.js') ?>" defer></script>
+<?php endif; ?>
 <?php if (($_SESSION['user_type'] ?? '') === 'admin'): ?>
 <!-- User profile pop-up: click sa pangalan ng user = itsmUserProfile.open(id) -->
 <link rel="stylesheet" href="../assets/css/user_profile.css">
@@ -357,6 +430,9 @@ if (perm_allowed($conn, 'logs.view', (($_SESSION['user_type'] ?? '') === 'admin'
                         break;
                     case "inventory/credentials":
                         include "inventory/credentials.php";
+                        break;
+                    case 'inventory/asset_audit':             // Audit & Check (asset_ledger.php)
+                        include 'inventory/asset_audit.php';
                         break;
                     case 'inventory/asset_listing':
                         include 'inventory/asset_listing.php';
@@ -587,12 +663,35 @@ if (perm_allowed($conn, 'logs.view', (($_SESSION['user_type'] ?? '') === 'admin'
                     include "signature/signature.php";
                     break;
 
+                    case "profile":                            // My profile (shared)
+                    include "../shared/profile/profile_page.php";
+                    break;
+
                     // Permissions: sino ang puwedeng gumawa ng ano (admin lang; hindi pa enforced)
                     case "organization/permissions":
                     include "organization/permissions.php";
                     break;
 
                     // Logs: user logs + system logs (admin lang)
+                    // System Consultations: talaan + Consultation mode (admin lang)
+                    case "consultations":
+                    include "consult/consultations.php";
+                    break;
+
+                    // Network Monitor: uptime ng internet ng branches at ng mga server (admin lang)
+                    case "netmon/board":
+                    include "netmon/board.php";
+                    break;
+
+                    case "netmon/incidents":
+                    include "netmon/incidents.php";
+                    break;
+
+                    // PC Inventory: scan ng network + agent report + RDP (admin lang)
+                    case "pcinv/devices":
+                    include "pcinv/devices.php";
+                    break;
+
                     case "logs":
                     include "activity_logs/logs.php";
                     break;

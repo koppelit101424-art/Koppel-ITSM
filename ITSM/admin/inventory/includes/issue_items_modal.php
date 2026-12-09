@@ -296,6 +296,7 @@ $iiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
             <td class="ii-n"></td>
             <td><div class="ii-item-name">${esc(it.name)}${it.group && it.group.toLowerCase() !== it.name.toLowerCase() ? ' <span class="badge text-bg-light">' + esc(it.group) + '</span>' : ''}</div>
                 <div class="ii-item-sub"><code>${esc(it.code)}</code> · ${esc([it.brand, it.model].filter(Boolean).join(' ') || '—')}${serial ? ' · SN ' + esc(it.serial) : ''}</div>
+                ${it.prev ? `<div class="ii-item-sub text-muted"><i class="bi bi-clock-history me-1"></i>Last with ${esc(it.prev)}</div>` : ''}
                 <span class="ii-msg"></span></td>
             <td class="text-end ii-stock"></td>
             <td><input type="number" class="form-control form-control-sm ii-qty" min="1" value="${qty || 1}" aria-label="Quantity"${serial ? ' readonly' : ''}></td>

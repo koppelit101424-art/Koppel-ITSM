@@ -37,3 +37,24 @@
 #faView .lmr-nav-prev { left: max(10px, calc(50% - 570px - 60px)); right: auto; } #faView .lmr-nav-next { right: max(10px, calc(50% - 570px - 60px)); left: auto; }
 .fb-details .btn-outline-primary { --bs-btn-color: #1E3A8A; --bs-btn-border-color: #1E3A8A; --bs-btn-hover-bg: #1E3A8A; --bs-btn-hover-border-color: #1E3A8A; --bs-btn-active-bg: #1E3A8A; --bs-btn-active-border-color: #1E3A8A; }
 .fb-details .lmr-field p { font-weight: 500; font-size: .92rem; }
+
+/* ---------- "Mark on the page" sa form + mga marka sa detalye ---------- */
+.fb-markbox { display: flex; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 1px dashed #c7d2fe; border-radius: 10px; background: #f8faff; }
+.fb-markbox-ico { width: 2.2rem; height: 2.2rem; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px; background: #e0e7ff; color: #3730a3; font-size: 1.05rem; }
+.fb-markbox-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.fb-markbox-txt small { color: #64748b; }
+.fb-marks { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.fb-marks:empty { display: none; }
+.fb-marks li, .fb-mark-row { display: flex; align-items: center; gap: .6rem; padding: .4rem .55rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+.fb-mark-no { width: 1.5rem; height: 1.5rem; flex: 0 0 auto; border-radius: 50% 50% 50% 4px; display: grid; place-items: center; background: #ef4444; color: #fff; font-size: .72rem; font-weight: 800; }
+.fb-mark-txt { flex: 1 1 auto; min-width: 0; font-size: .84rem; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-mark-txt b { margin-right: .4rem; color: #0f172a; }
+.fb-marks li button { border: 0; background: none; color: #64748b; }
+.fb-marks-view { margin-top: .75rem; }
+.fb-marks-view h6 { font-size: .8rem; font-weight: 700; color: #334155; margin-bottom: .4rem; }
+.fb-shots .fb-marks-view { flex: 1 1 100%; }
+/* Hindi lumalampas sa card: ang row ng marka ay kasya sa lapad, text hanggang 2 linya, button sa isang linya */
+.fb-shots .fb-marks-view, .fb-marks-view { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.fb-mark-row { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.fb-mark-row .fb-mark-txt { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; word-break: break-word; }
+.fb-mark-row .btn { flex: 0 0 auto; white-space: nowrap; }

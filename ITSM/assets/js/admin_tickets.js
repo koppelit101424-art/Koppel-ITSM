@@ -46,7 +46,8 @@ jQuery(function ($) {
     };
     const setData = (tr, d) => { tr.dataset.at = JSON.stringify(d); };
     const FINAL = ['resolved', 'closed', 'canceled'];
-    const groupOf = d => FINAL.includes(d.status) ? d.status : 'open';
+    // Archived = walang galaw nang N araw (Settings > Tickets); hindi kasama sa ibang chip
+    const groupOf = d => d.archived ? 'archived' : (FINAL.includes(d.status) ? d.status : 'open');
 
     // =====================================================================
     //  1. DATATABLE + FILTER
@@ -104,7 +105,7 @@ jQuery(function ($) {
         if (group === 'open' && g !== 'open') return false;
         if (group === 'unassigned' && (g !== 'open' || d.assigned)) return false;
         if (group === 'mine' && (g !== 'open' || d.assigned !== cfg.me)) return false;
-        if (FINAL.includes(group) && d.status !== group) return false;
+        if ((FINAL.includes(group) || group === 'archived') && g !== group) return false;
         if (extra.category && d.category !== extra.category) return false;
         if (extra.priority && d.priority !== extra.priority) return false;
         if (extra.impact && d.impact !== extra.impact) return false;
@@ -138,13 +139,14 @@ jQuery(function ($) {
         ['escalated','Escalated',            '#dc2626', ['escalated']]
     ];
     const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
-    const isOpen = d => !FINAL.includes(d.status);
+    const isOpen = d => groupOf(d) === 'open';
     const FOCUS = {
         breach: ['SLA breached', d => isOpen(d) && d.sla === 'breach', 'open'],
         risk:   ['SLA at risk', d => isOpen(d) && d.sla === 'risk', 'open'],
         urgent: ['High & highest priority', d => isOpen(d) && (d.priority === 'high' || d.priority === 'highest'), 'open'],
         today:  ['New today', d => d.created === today(), 'all'],
-        mine:   ['Open & assigned to me', d => isOpen(d) && d.assigned === cfg.me, 'open']
+        mine:   ['Open & assigned to me', d => isOpen(d) && d.assigned === cfg.me, 'open'],
+        reopen: ['Reopen requests', d => !!d.reopen, 'all']
     };
     OPEN_SEGS.forEach(([k, label, , sts]) => { FOCUS['st-' + k] = [label, d => sts.includes(d.status), 'open']; });
 
@@ -177,11 +179,12 @@ jQuery(function ($) {
     if (focusChip) focusChip.addEventListener('click', () => setFocus(null));
 
     function renderOverview(rows) {
-        const n = { open: 0, unassigned: 0, breach: 0, risk: 0, urgent: 0, today: 0, mine: 0 };
+        const n = { open: 0, unassigned: 0, breach: 0, risk: 0, urgent: 0, today: 0, mine: 0, reopen: 0 };
         const seg = {};
         const t = today();
         rows.forEach(d => {
             if (d.created === t) n.today++;
+            if (d.reopen) n.reopen++;
             if (!isOpen(d)) return;
             n.open++;
             if (!d.assigned) n.unassigned++;
@@ -223,7 +226,7 @@ jQuery(function ($) {
     document.getElementById('atFilterReset').addEventListener('click', e => { e.preventDefault(); filterForm.reset(); applyFilter(); });
 
     function recount() {
-        const c = { open: 0, unassigned: 0, mine: 0, resolved: 0, closed: 0, canceled: 0, all: 0 };
+        const c = { open: 0, unassigned: 0, mine: 0, resolved: 0, closed: 0, canceled: 0, archived: 0, all: 0 };
         table.rows().nodes().each(tr => {
             const d = rowData(tr);
             if (!d) return;
@@ -352,7 +355,7 @@ jQuery(function ($) {
         const meta = cfg.meta[d.status] || ['blue', 'fa-circle'];
         document.getElementById('atStatusSub').textContent = `${d.number} · ${d.subject}`;
         document.getElementById('atStatusCurrent').innerHTML = `<span class="lmr-status lmr-tone-${meta[0]}">${esc(cap(d.status))}</span>`;
-        const next = cfg.flow[d.status] || [];
+        const next = Array.isArray(d.next) ? d.next : (cfg.flow[d.status] || []);   // ayon sa sagot ng customer (server)
         sOpts.innerHTML = next.length ? next.map(s => {
             const m = cfg.meta[s] || ['blue', 'fa-circle'];
             return `<label class="lmr-status-option lmr-tone-${m[0]}">
@@ -392,7 +395,7 @@ jQuery(function ($) {
             .then(res => readJson(res, 'Could not update the status.'))
             .then(() => {
                 sModal.hide();
-                renderRow(tr, Object.assign({}, d, { status: picked.value }));
+                renderRow(tr, Object.assign({}, d, { status: picked.value, next: null, archived: false }));
                 toast(`${d.number} is now ${cap(picked.value)}.`, 'success');
             })
             .catch(err => toast(err.message, 'danger'))
@@ -465,7 +468,7 @@ jQuery(function ($) {
             .then(res => readJson(res, 'Could not update the assignment.'))
             .then(r => {
                 aModal.hide();
-                renderRow(tr, Object.assign({}, d, { assigned: r.assigned_id, assignee: r.assigned_name, status: r.status || d.status }));
+                renderRow(tr, Object.assign({}, d, { assigned: r.assigned_id, assignee: r.assigned_name, status: r.status || d.status, next: null, archived: false }));
                 toast(`${d.number}: ${r.message}`, 'success');
             })
             .catch(err => toast(err.message, 'danger'))

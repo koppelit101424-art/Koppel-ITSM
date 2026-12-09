@@ -87,6 +87,8 @@ $ajax_endpoints = [
     'ticket_delta'          => 'ticket/includes/ticket_delta.php',          // mga bago mula sa cursor (realtime sync)
     'send_message'          => 'ticket/includes/send_message.php',          // magpadala ng mensahe
     'rate_ticket'           => 'ticket/crud/rate_ticket.php',               // CSAT rating
+    'confirm_ticket'        => 'ticket/crud/confirm_ticket.php',            // Resolved / Not resolved ng customer
+    'reopen_ticket'         => 'ticket/crud/reopen_ticket.php',             // Request to reopen (may reason)
     'update_ticket_status'  => 'ticket/includes/update_ticket_status.php',  // isara ang ticket
 
     // Paggawa ng ticket
@@ -107,6 +109,8 @@ $ajax_endpoints = [
     'help'                  => '../shared/help/api.php',                     // Help Center: tanong, articles, AI, insights
     'get_welcome'           => '../shared/welcome/api.php',                  // Welcome / Quick view pop-up
     'notifications'         => '../shared/notifications/api.php',            // bell: listahan + basa na
+    'signature_api'         => '../admin/signature/signature_api.php',       // My Signatures (iisang file sa admin)
+    'profile_api'           => '../shared/profile/profile_api.php',          // My profile: pangalan, Employee ID, email
 
     // Logs: bawat click / input / validation (assets/js/ui_tracker.js)
     'ui_log'                => '../shared/logs/ui_log.php',
@@ -173,6 +177,9 @@ $print_pages = [
 <!-- Toast notifications (kanang-ibaba): showToast(), ?msg= at .alert -> toast -->
 <link rel="stylesheet" href="../assets/css/toast.css">
 <script src="../assets/js/toast.js"></script>
+<?php if (!empty($_SESSION['itsm_dummy_mail'])): /* STAGING: dummy email (shared/helpers/mailer.php) -> toast */ ?>
+<script>itsmDummyMail(<?= json_encode($_SESSION['itsm_dummy_mail'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>);</script>
+<?php unset($_SESSION['itsm_dummy_mail']); endif; ?>
 <?php endif; ?>
 <?php if ($page !== 'login'): ?>
 <!-- Confirm pop-up (Bootstrap) na may warning icon: itsmConfirm({...}) -->
@@ -192,6 +199,10 @@ echo perm_boot_script($conn);
 ?>
 <link rel="stylesheet" href="../assets/css/perm_gate.css">
 <script src="../assets/js/perm_gate.js"></script>
+<!-- Feedback: "Mark on the page" (kahon + note habang nagre-report) at "Show on page" -->
+<link rel="stylesheet" href="../assets/css/consult_mode.css">
+<script src="../assets/js/mark_anchor.js?v=<?= @filemtime(__DIR__ . '/../assets/js/mark_anchor.js') ?>" defer></script>   <!-- kahon na nakadikit sa mismong element (bago ang feedback_mark / consult_mode) -->
+<script src="../assets/js/feedback_mark.js?v=<?= @filemtime(__DIR__ . '/../assets/js/feedback_mark.js') ?>" defer></script>
 <?php endif; ?>
 <!-- Status ng koneksyon: assets/js/net_status.js (dapat bago ang form_guard.js) -->
 <script src="../assets/js/net_status.js"></script>
@@ -243,6 +254,12 @@ $isPrintPage = in_array($page, $print_pages);
                         break;
                     case "ticket/purch_lmr":
                         include "ticket/purch_lmr.php";
+                        break;
+                    case "signature":                          // My Signatures (iisang file sa admin)
+                        include "../admin/signature/signature.php";
+                        break;
+                    case "profile":                            // My profile (shared)
+                        include "../shared/profile/profile_page.php";
                         break;
 
                    case "ticket/view_request":

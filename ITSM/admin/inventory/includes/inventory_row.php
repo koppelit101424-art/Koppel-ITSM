@@ -35,17 +35,22 @@ if (!function_exists('inventory_base_sql')) {
      */
     function inventory_base_sql(): string
     {
+        // ASSET LEDGER (asset_ledger.php): status, may hawak, location, desktop
+        global $conn;
+        require_once __DIR__ . '/asset_ledger.php';
+        $ledger = ($conn instanceof mysqli) && asset_ready($conn);
         return "SELECT
                     i.*,
                     t.type_name,
                     s.cpu, s.ram, s.rom, s.motherboard, s.os, s.`key`, s.antivirus, s.comp_name,
                     c.condition_name,
-                    q.qr_code_path
+                    q.qr_code_path" . ($ledger ? asset_select_cols() : '') . "
                 FROM item_tb i
                 LEFT JOIN item_type t          ON i.type_id = t.type_id
                 LEFT JOIN laptop_pc_specs s    ON i.item_id = s.item_id
                 LEFT JOIN item_condition_tb c  ON i.condition_id = c.condition_id
-                LEFT JOIN qr_tb q              ON i.item_id = q.item_id
+                LEFT JOIN qr_tb q              ON i.item_id = q.item_id"
+             . ($ledger ? asset_base_joins() : '') . "
                 WHERE 1=1";
     }
 
@@ -63,6 +68,10 @@ if (!function_exists('inventory_base_sql')) {
      */
     function inventory_status(array $row): array
     {
+        // Bagong status (asset_ledger.php): kinuwenta na ng SQL
+        if (!empty($row['asset_state'])) {
+            return ['key' => (string) $row['asset_state'], 'label' => asset_state_label((string) $row['asset_state'])];
+        }
         if ((int) $row['quantity'] > 0) {
             return ['key' => 'stock', 'label' => 'In Stock'];
         }
@@ -131,6 +140,18 @@ if (!function_exists('inventory_base_sql')) {
             'compname'    => $row['comp_name'] ?? '',
             'qr'          => $qr,
             'group-id'    => (int) ($row['group_id'] ?? 0) ?: '',   // item_groups.php (walang laman = mag-isa)
+            // ASSET LEDGER: para sa Details pop-up at Change status
+            'state'       => $status['key'],
+            'lifecycle'   => $row['lifecycle'] ?? '',
+            'holder'      => $row['holder_name'] ?? '',
+            'holder-id'   => $row['holder_id'] ?? '',
+            'holder-n'    => (int) ($row['open_n'] ?? 0),
+            'holder-since'=> !empty($row['holder_since']) ? date('m-d-Y', strtotime((string) $row['holder_since'])) : '',
+            'location'    => $row['location_name'] ?? '',
+            'location-id' => $row['location_id'] ?? '',
+            'desktop'     => $row['parent_desktop_label'] ?? '',
+            'desktop-id'  => $row['parent_desktop_id'] ?? '',
+            'tracking'    => $row['tracking_mode'] ?? '',
         ];
 
         $html = '<tr';
@@ -192,8 +213,24 @@ if (!function_exists('inventory_base_sql')) {
         $html .= '<td data-order="' . $e($receivedIso) . '">' . $e($receivedTxt) . "</td>\n";
 
         // 6 status
-        $html .= '<td class="inv-st"><span class="inv-pill inv-pill-' . $status['key'] . '">'
-               . $e($status['label']) . "</span></td>\n";
+        // (sa ilalim ng pill: sino ang may hawak / nasaang desktop / location)
+        $where = '';
+        $holderN = (int) ($row['open_n'] ?? 0);
+        if (in_array($status['key'], ['deployed', 'borrowed'], true) && ($row['holder_name'] ?? '') !== '') {
+            $where = $row['holder_name'] . ($holderN > 1 ? ' +' . ($holderN - 1) : '');
+        } elseif ($status['key'] === 'installed') {
+            $where = (string) ($row['parent_desktop_label'] ?? '');
+        } elseif ($status['key'] === 'stock' && $holderN > 0 && ($row['tracking_mode'] ?? '') !== 'consumable') {
+            $where = $holderN . ' out';
+        }
+        $loc = (string) ($row['location_name'] ?? '');
+        $html .= '<td class="inv-st" data-search="' . $e($status['label'] . ' ' . $where . ' ' . $loc) . '"><span class="inv-pill inv-pill-' . $e($status['key']) . '">'
+               . $e($status['label']) . '</span>'
+               . ($where !== '' || $loc !== ''
+                    ? '<span class="inv-st-sub">' . ($where !== '' ? '<span class="inv-st-who"><i class="bi bi-person"></i>' . $e($where) . '</span>' : '')
+                      . ($loc !== '' ? '<span class="inv-st-loc"><i class="bi bi-geo-alt"></i>' . $e($loc) . '</span>' : '') . '</span>'
+                    : '')
+               . "</td>\n";
 
         // Expand lang (inv-xcol): Condition
         $html .= '<td class="inv-xcol">'

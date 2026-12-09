@@ -146,6 +146,7 @@
             }
             if (g === 'feedback') document.querySelectorAll('[data-fb-id]').forEach(x => { if (ids.has(x.dataset.fbId)) on.add(x); });
             if (g === 'announce') document.querySelectorAll('.an-card[data-an-id]').forEach(c => { if (ids.has(c.dataset.anId)) on.add(c); });
+            if (g === 'netmon') document.querySelectorAll('#nmGroups [data-monitor-id]').forEach(c => { if (ids.has(c.dataset.monitorId)) on.add(c); });   // Network Monitor (Down / Up)
         }
         marked.forEach(x => { if (!on.has(x)) x.classList.remove('nb-new'); });
         on.forEach(x => x.classList.add('nb-new'));
@@ -186,6 +187,7 @@
         if (card) opened('announce', [card.dataset.anId]);
     });
     document.addEventListener('fb:drawn', () => markRows());
+    document.addEventListener('nm:drawn', () => markRows());           // Network Monitor: muling iginuhit ang cards
     if (window.jQuery) jQuery(document).on('draw.dt', () => setTimeout(markRows, 0));
 
     /* May bagong dating: ring + title (walang toast) */

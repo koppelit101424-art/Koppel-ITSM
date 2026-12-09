@@ -44,7 +44,9 @@ if (!function_exists('audit_install')) {
     function audit_excluded_tables(): array
     {
         return ['activity_logs', 'audit_change_tb', 'ticket_logs', 'purch_request_history_tb', 'request_logs', 'user_tb_backup',
-                'notification_tb', 'ticket_read_tb'];   // ticket_read_tb: bawat pagbukas ng ticket (hindi pagbabago ng data)   // notifications: daan-daang row bawat announcement (may sariling log ang pinagmulan)
+                'notification_tb', 'ticket_read_tb',
+                'asset_move_tb',
+                'netmon_state_tb', 'netmon_beat_tb', 'netmon_stat_tb'];   // Network Monitor: resulta ng bawat check (worker, bawat ilang segundo)   // asset_move_tb: sariling history ng assets (append-only; asset_ledger.php)   // ticket_read_tb: bawat pagbukas ng ticket (hindi pagbabago ng data)   // notifications: daan-daang row bawat announcement (may sariling log ang pinagmulan)
     }
 
     /* Column na sikreto: "(changed)" lang ang naitatala */

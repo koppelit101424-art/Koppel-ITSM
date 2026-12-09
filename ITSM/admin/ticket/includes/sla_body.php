@@ -63,6 +63,11 @@ $stars = function ($avg) {
             <div class="sla-kpi-label"><i class="fa-solid fa-face-smile me-1"></i>Customer satisfaction</div>
             <?php if ($sum['csat']['n']): ?>
             <div class="sla-kpi-big"><?= number_format($sum['csat']['avg'], 1) ?><small> / 5</small> <span class="sla-stars"><?= $stars($sum['csat']['avg']) ?></span></div>
+            <!-- CSAT = 4-5 stars, DSAT = 1-2 stars (bahagi ng lahat ng rating). PRIVATE ang rating bawat ticket. -->
+            <div class="sla-sat">
+                <span class="sla-sat-chip is-csat" title="Satisfied: 4 or 5 stars"><b><?= number_format($sum['csat']['csat'], 0) ?>%</b> CSAT</span>
+                <span class="sla-sat-chip is-dsat" title="Dissatisfied: 1 or 2 stars"><b><?= number_format($sum['csat']['dsat'], 0) ?>%</b> DSAT</span>
+            </div>
             <div class="sla-dist">
                 <?php $max = max($sum['csat']['dist']) ?: 1; for ($i = 5; $i >= 1; $i--): $n = $sum['csat']['dist'][$i]; ?>
                 <div class="sla-dist-row" title="<?= $n ?> rating<?= $n === 1 ? '' : 's' ?>"><span><?= $i ?>★</span><span class="sla-dist-bar"><span style="width:<?= round($n / $max * 100) ?>%"></span></span><b><?= $n ?></b></div>
@@ -102,7 +107,7 @@ $stars = function ($avg) {
                     <tr>
                         <th>#</th><th>IT staff</th><th class="text-center">Open</th><th class="text-center">Resolved</th>
                         <th class="text-center">Met</th><th class="text-center">Failed</th><th style="min-width:150px">SLA met</th>
-                        <th class="text-center">Avg resolution</th><th>CSAT</th>
+                        <th class="text-center">Avg resolution</th><th title="Satisfied (4-5 stars) and dissatisfied (1-2 stars) share of ratings">CSAT / DSAT</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -134,7 +139,9 @@ $stars = function ($avg) {
                         <td class="text-center text-nowrap"><?= $h(sla_dur($a['avg_res'])) ?></td>
                         <td class="text-nowrap">
                             <?php if ($a['csat'] !== null): ?>
-                            <span class="sla-stars sm"><?= $stars($a['csat']) ?></span> <small class="text-muted"><?= number_format($a['csat'], 1) ?> (<?= (int) $a['csat_n'] ?>)</small>
+                            <span class="sla-sat-chip sm is-csat" title="Satisfied: 4 or 5 stars"><?= number_format($a['csat_pct'], 0) ?>%</span>
+                            <span class="sla-sat-chip sm is-dsat" title="Dissatisfied: 1 or 2 stars"><?= number_format($a['dsat_pct'], 0) ?>%</span>
+                            <small class="text-muted" title="Average stars (number of ratings)"><?= number_format($a['csat'], 1) ?>★ (<?= (int) $a['csat_n'] ?>)</small>
                             <?php else: ?><small class="text-muted">Not rated</small><?php endif; ?>
                         </td>
                     </tr>

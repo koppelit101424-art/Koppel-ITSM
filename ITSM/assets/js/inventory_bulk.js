@@ -50,7 +50,9 @@ jQuery(function () {
         ${window.openIssueItems ? `<span class="inv-bulk-sep"></span>
         <button type="button" class="inv-bulk-btn" data-action="issue" data-perm="assets.issue" title="Issue selected to a user" aria-label="Issue selected"><i class="fas fa-file-signature"></i></button>
         <button type="button" class="inv-bulk-btn" data-action="borrow" data-perm="assets.issue" title="Lend selected (Borrow)" aria-label="Borrow selected"><i class="fas fa-hand-holding"></i></button>` : ''}
-        ${window.INV_CAN_DELETE ? '<button type="button" class="inv-bulk-btn inv-bulk-danger" data-action="delete" data-perm="assets.delete" title="Delete selected" aria-label="Delete selected"><i class="bi bi-trash3"></i></button>' : ''}
+        ${window.INV_ASSET_ON && !window.INV_ARCHIVE_VIEW ? '<button type="button" class="inv-bulk-btn" data-action="status" data-perm="assets.status" title="Change status / location of selected" aria-label="Change status or location"><i class="bi bi-flag"></i></button>' : ''}
+        ${window.INV_ARCHIVE_VIEW ? '<button type="button" class="inv-bulk-btn" data-action="restore" data-perm="assets.delete" title="Restore selected from the Archive" aria-label="Restore selected"><i class="bi bi-arrow-up-circle"></i></button>' : ''}
+        ${window.INV_CAN_DELETE ? `<button type="button" class="inv-bulk-btn inv-bulk-danger" data-action="delete" data-perm="assets.delete" title="${window.INV_ARCHIVE_VIEW ? 'Delete selected permanently' : (window.INV_ASSET_ON ? 'Move selected to the Archive' : 'Delete selected')}" aria-label="Delete selected"><i class="bi ${window.INV_ASSET_ON && !window.INV_ARCHIVE_VIEW ? 'bi-archive' : 'bi-trash3'}"></i></button>` : ''}
         <button type="button" class="inv-bulk-btn" data-action="cancel" title="Cancel" aria-label="Cancel"><i class="bi bi-x-lg"></i></button>`;
     document.body.appendChild(bar);
 
@@ -165,12 +167,17 @@ jQuery(function () {
                 + (tr.dataset.brand ? ' (' + tr.dataset.brand + ')' : ''));
         });
 
+        // ARCHIVE (asset_ledger.php): Delete = ilipat sa Archive; sa Archive view lang ang tunay na pagbura
+        const s = n > 1 ? 's' : '';
+        const archive = window.INV_ASSET_ON && !window.INV_ARCHIVE_VIEW;
         itsmConfirm({
-            title: `Delete ${n} selected item${n > 1 ? 's' : ''}?`,
-            message: 'These items will be permanently removed from the inventory. This action cannot be undone.',
+            title: archive ? `Move ${n} selected item${s} to the Archive?`
+                 : (window.INV_ARCHIVE_VIEW ? `Delete ${n} item${s} permanently?` : `Delete ${n} selected item${s}?`),
+            message: archive ? 'They will be hidden from the list. Their history is kept and you can restore them from Archive.'
+                 : 'These items will be permanently removed from the inventory. This action cannot be undone.',
             items: labels,
-            note: 'Items that are currently issued will be skipped.',
-            confirmText: `Delete ${n} item${n > 1 ? 's' : ''}`,
+            note: `Items that are currently issued will be skipped.`,
+            confirmText: archive ? `Archive ${n} item${s}` : `Delete ${n} item${s}`,
             variant: 'danger',
             onConfirm: () => runDelete(btn)
         });
@@ -180,6 +187,7 @@ jQuery(function () {
     function runDelete(btn) {
         const body = new URLSearchParams();
         selected.forEach(id => body.append('item_ids[]', id));
+        if (window.INV_ARCHIVE_VIEW) body.append('permanent', '1');
 
         btn.disabled = true;
         return fetch('?ajax=delete_items', { method: 'POST', body, credentials: 'same-origin' })
@@ -214,6 +222,9 @@ jQuery(function () {
             case 'select-all':   selectFiltered(true); break;
             case 'unselect-all': clearAll(); break;
             case 'delete':       deleteSelected(btn); break;
+            // Asset ledger (assets/js/asset_tools.js)
+            case 'status':       window.openAssetStatus?.([...selected]); break;
+            case 'restore':      window.assetRestore?.([...selected]); break;
             // Mga napili lang (functions sa all_assets.php)
             case 'print':        window.printInventory?.(selectedNodes()); break;
             case 'export':       window.exportInventoryCSV?.(selectedNodes()); break;

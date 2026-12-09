@@ -120,17 +120,13 @@ function sla_tickets(mysqli $conn, string $from, string $to, ?int $adminId = nul
     $st->close();
     if (!$tickets) return [];
 
-    // Lahat ng status log at rating sa iisang query (walang query bawat ticket)
+    // Lahat ng status log sa iisang query (walang query bawat ticket)
     $ids = implode(',', array_map('intval', array_column($tickets, 'ticket_id')));
     $logs = [];
     foreach ($conn->query("SELECT ticket_id, old_value, new_value, created_at FROM ticket_logs
                            WHERE field_name = 'status' AND ticket_id IN ($ids) ORDER BY created_at ASC, log_id ASC") as $l) {
         $logs[(int) $l['ticket_id']][] = ['old' => strtolower(trim((string) $l['old_value'])), 'new' => strtolower(trim((string) $l['new_value'])),
                                           'at' => strtotime($l['created_at']), 'when' => $l['created_at']];
-    }
-    $ratings = [];
-    foreach ($conn->query("SELECT ticket_id, MAX(rating) AS r FROM ticket_ratings WHERE ticket_id IN ($ids) GROUP BY ticket_id") as $r) {
-        $ratings[(int) $r['ticket_id']] = (int) $r['r'];
     }
 
     $out = [];
@@ -155,7 +151,7 @@ function sla_tickets(mysqli $conn, string $from, string $to, ?int $adminId = nul
             'admin' => (string) ($t['admin_name'] ?: 'Unassigned'),
             'response_min' => $rm, 'resolution_min' => $sm, 'target_response' => $tr, 'target_resolution' => $ts,
             'response_met' => $rm !== null && $rm <= $tr, 'resolution_met' => $sm !== null && $sm <= $ts,
-            'rating' => $ratings[$id] ?? null,
+            'rating' => null,   // PRIVATE: walang rating bawat ticket; CSAT / DSAT lang sa kabuuan
         ];
         $row['met'] = $row['response_met'] && $row['resolution_met'];
         if ($withLogs) {
@@ -210,31 +206,45 @@ function sla_summary(mysqli $conn, array $rows, string $from, string $to) {
         if (!isset($admins[$k]) && $k) $admins[$k] = ['id' => $k, 'name' => (string) ($r['fullname'] ?: 'Unassigned'), 'total' => 0, 'met' => 0, 'res' => []];
     }
 
-    // CSAT: rating ng mga ticket na ginawa sa loob ng petsa
-    $csat = []; $csatAll = ['sum' => 0, 'n' => 0];
-    $st = $conn->prepare("SELECT t.assigned_to, SUM(r.rating) AS s, COUNT(*) AS n FROM ticket_ratings r JOIN ticket_tb t ON t.ticket_id = r.ticket_id
-                          WHERE DATE(t.date_created) BETWEEN ? AND ? GROUP BY t.assigned_to");
-    $st->bind_param('ss', $from, $to);
+    /*
+     * CSAT / DSAT (kabuuan lang; PRIVATE ang rating bawat ticket)
+     *   CSAT % = 4-5 stars / lahat ng rating    DSAT % = 1-2 stars / lahat
+     *   Bago: ticket_csat_tb (bawat resolve / close; petsa ng rating, IT na naka-assign noon)
+     *   Luma: ticket_ratings ng mga ticket na walang bagong rating (petsa ng ticket)
+     */
+    $hasCsat = ($r = $conn->query("SHOW TABLES LIKE 'ticket_csat_tb'")) && $r->num_rows > 0;
+    $sql = "SELECT t.assigned_to AS agent, r.rating FROM ticket_ratings r JOIN ticket_tb t ON t.ticket_id = r.ticket_id
+            WHERE DATE(t.date_created) BETWEEN ? AND ?"
+         . ($hasCsat ? " AND NOT EXISTS (SELECT 1 FROM ticket_csat_tb c2 WHERE c2.ticket_id = r.ticket_id)
+            UNION ALL
+            SELECT COALESCE(c.agent_id, 0), c.rating FROM ticket_csat_tb c WHERE DATE(c.created_at) BETWEEN ? AND ?" : '');
+    $st = $conn->prepare($sql);
+    if ($hasCsat) $st->bind_param('ssss', $from, $to, $from, $to); else $st->bind_param('ss', $from, $to);
     $st->execute();
+    $csat = []; $csatAll = ['sum' => 0, 'n' => 0, 'good' => 0, 'bad' => 0];
+    $dist = array_fill(1, 5, 0);
     foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
-        $csat[(int) $r['assigned_to']] = ['avg' => round($r['s'] / $r['n'], 2), 'n' => (int) $r['n']];
-        $csatAll['sum'] += $r['s']; $csatAll['n'] += $r['n'];
+        $k = (int) $r['agent']; $v = (int) $r['rating'];
+        if ($v < 1 || $v > 5) continue;
+        $csat[$k] ??= ['sum' => 0, 'n' => 0, 'good' => 0, 'bad' => 0];
+        foreach ([&$csat[$k], &$csatAll] as &$c) { $c['sum'] += $v; $c['n']++; if ($v >= 4) $c['good']++; if ($v <= 2) $c['bad']++; }
+        unset($c);
+        $dist[$v]++;
     }
     $st->close();
-    $dist = array_fill(1, 5, 0);
-    $st = $conn->prepare('SELECT r.rating, COUNT(*) FROM ticket_ratings r JOIN ticket_tb t ON t.ticket_id = r.ticket_id
-                          WHERE DATE(t.date_created) BETWEEN ? AND ? GROUP BY r.rating');
-    $st->bind_param('ss', $from, $to);
-    $st->execute();
-    foreach ($st->get_result()->fetch_all() as [$rating, $n]) if (isset($dist[(int) $rating])) $dist[(int) $rating] = (int) $n;
-    $st->close();
+    $rate = static fn(array $c) => [
+        'avg'  => $c['n'] ? round($c['sum'] / $c['n'], 2) : null, 'n' => $c['n'],
+        'csat' => $c['n'] ? round($c['good'] / $c['n'] * 100, 1) : null,
+        'dsat' => $c['n'] ? round($c['bad'] / $c['n'] * 100, 1) : null,
+    ];
 
     $board = [];
     foreach ($admins as $k => $a) {
         $board[] = [
             'id' => $k, 'name' => $a['name'], 'open' => $open[$k] ?? 0, 'total' => $a['total'], 'met' => $a['met'],
             'failed' => $a['total'] - $a['met'], 'pct' => $pct($a['met'], $a['total']), 'avg_res' => $avg($a['res']),
-            'csat' => $csat[$k]['avg'] ?? null, 'csat_n' => $csat[$k]['n'] ?? 0,
+            'csat' => isset($csat[$k]) ? $rate($csat[$k])['avg'] : null, 'csat_n' => $csat[$k]['n'] ?? 0,
+            'csat_pct' => isset($csat[$k]) ? $rate($csat[$k])['csat'] : null, 'dsat_pct' => isset($csat[$k]) ? $rate($csat[$k])['dsat'] : null,
         ];
     }
     usort($board, fn($x, $y) => [($y['pct'] ?? -1), $y['total']] <=> [($x['pct'] ?? -1), $x['total']]);
@@ -254,7 +264,7 @@ function sla_summary(mysqli $conn, array $rows, string $from, string $to) {
         'priority' => $prioOut,
         'board'    => $board,
         'open'     => $openTotal,
-        'csat'     => ['avg' => $csatAll['n'] ? round($csatAll['sum'] / $csatAll['n'], 2) : null, 'n' => $csatAll['n'], 'dist' => $dist],
+        'csat'     => $rate($csatAll) + ['dist' => $dist],   // avg, n, csat %, dsat %, dist
     ];
 }
 

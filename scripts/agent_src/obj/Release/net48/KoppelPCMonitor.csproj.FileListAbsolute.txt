@@ -1,0 +1,9 @@
+/tmp/claude-1000/s/665964086062/scratchpad/agbuild/KoppelPCMonitor.exe.config
+/tmp/claude-1000/s/665964086062/scratchpad/agbuild/KoppelPCMonitor.exe
+/var/www/html/Koppel-ITSM-staging/scripts/agent_src/obj/Release/net48/KoppelPCMonitor.GeneratedMSBuildEditorConfig.editorconfig
+/var/www/html/Koppel-ITSM-staging/scripts/agent_src/obj/Release/net48/KoppelPCMonitor.AssemblyInfoInputs.cache
+/var/www/html/Koppel-ITSM-staging/scripts/agent_src/obj/Release/net48/KoppelPCMonitor.AssemblyInfo.cs
+/var/www/html/Koppel-ITSM-staging/scripts/agent_src/obj/Release/net48/KoppelPCMonitor.csproj.CoreCompileInputs.cache
+/var/www/html/Koppel-ITSM-staging/scripts/agent_src/obj/Release/net48/KoppelPCMonitor.exe
+/tmp/claude-1000/s/196938341166/scratchpad/agentbuild/KoppelPCMonitor.exe.config
+/tmp/claude-1000/s/196938341166/scratchpad/agentbuild/KoppelPCMonitor.exe

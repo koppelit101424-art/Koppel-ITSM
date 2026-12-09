@@ -27,6 +27,11 @@
  *                                  -> dagdag na roles ng user (bukod sa position niya)
  *              perm_preview        GET  roles (JSON), department, user_id
  *                                  -> resulta ng role combo (para sa "View as")
+ *              perm_subject_users  GET  scope, key -> mga user na may ganitong position / department
+ *              perm_subject_rename POST scope, key, name -> palitan ang pangalan (pati sa account ng users)
+ *              perm_subject_delete POST scope, key[, confirm=1] -> burahin; walang confirm = listahan ng apektado
+ *              perm_group_save     POST op=create|rename|delete|add|remove|move, ... -> groups ng positions
+ *              @default (scope=default, key=@default): Allow lang; para sa lahat ng user
  *              perm_view_as        POST mode=roles (roles JSON, department) | mode=user (user_id)
  *                                  -> simulan ang "View as" (exit: shared/permissions/view_as_exit.php)
  *
@@ -64,7 +69,7 @@ if (!perm_schema($conn)) {
 }
 
 $action = (string) ($_GET['ajax'] ?? '');
-$SCOPES = ['department', 'position', 'user'];
+$SCOPES = ['department', 'position', 'user', 'default'];
 $me     = (int) ($_SESSION['user_id'] ?? 0);
 
 /* Bilang ng rule bawat subject ng isang scope: [scope_key(lower) => [allow, deny]] */
@@ -82,6 +87,10 @@ $ruleCounts = static function (string $scope) use ($conn): array {
 
 /* Totoong pangalan ng subject (o null kapag wala / blangko) */
 $subjectInfo = static function (string $scope, string $key) use ($conn): ?array {
+    if ($scope === 'default') {                                       // @default: lahat ng user
+        $n = (int) $conn->query('SELECT COUNT(*) FROM user_tb WHERE is_active = 1')->fetch_row()[0];
+        return ['key' => '@default', 'name' => '@default', 'users' => $n, 'is_default' => true];
+    }
     if ($scope === 'user') {
         $id = (int) $key;
         $st = $conn->prepare('SELECT user_id, fullname, TRIM(position) p, TRIM(department) d, company, is_active, user_type FROM user_tb WHERE user_id = ?');
@@ -239,19 +248,26 @@ if ($action === 'perm_subjects') {
         [$a, $d] = $counts[$lk] ?? [0, 0];
         $list[] = ['key' => $name, 'name' => $name, 'users' => 0, 'active' => 0, 'allow' => $a, 'deny' => $d, 'added' => $added];
     }
-    $rank = $type === 'position' ? perm_rank_map($conn) : [];
+    $rank = $type === 'position' ? perm_rank_map($conn, 'position', true) : [];
+    $gMap = [];                                                       // name_key => group_id
+    $groups = $type === 'position' ? perm_groups($conn) : [];
+    foreach ($groups as $g) foreach ($g['members'] as $mk) $gMap[$mk] = $g['id'];
     foreach ($list as &$it) {
         $lk = strtolower($it['name']);
         $it['added'] = isset($addedSet[$lk]);
         if ($type === 'position') {
             $it['extra'] = $xc[$lk][0] ?? 0;                           // may dagdag na role na ganito
             $it['rank']  = $rank[$lk] ?? null;
+            $it['group'] = $gMap[$lk] ?? 0;
         }
     }
     unset($it);
     // Positions: ayon sa hierarchy (walang rank = sa ibaba, A-Z). Departments: A-Z
     usort($list, static fn($x, $y) => ((($x['rank'] ?? PHP_INT_MAX) <=> ($y['rank'] ?? PHP_INT_MAX)) ?: strcasecmp($x['name'], $y['name'])));
-    $json(200, ['success' => true, 'items' => $list, 'ranked' => count($rank)]);
+    $dc = $conn->query("SELECT SUM(effect = 1) FROM perm_rule_tb WHERE scope = 'default'")->fetch_row()[0];
+    $json(200, ['success' => true, 'items' => $list, 'ranked' => count($rank),
+                'groups' => array_map(static fn($g) => ['id' => $g['id'], 'name' => $g['name']], $groups),
+                'default' => ['allow' => (int) $dc]]);
 }
 
 // ============================================================================
@@ -310,7 +326,7 @@ if ($action === 'perm_save') {
         if (!isset($valid[$k])) continue;                              // hindi kilalang key
         $v = (int) $v;
         if ($v !== 0 && $v !== 1) continue;
-        if ($scope === 'department' && $v === 0) continue;             // department: Allow lang
+        if (($scope === 'department' || $scope === 'default') && $v === 0) continue;   // department / @default: Allow lang
         $clean[$k] = $v;
     }
 
@@ -338,7 +354,7 @@ if ($action === 'perm_save') {
 
     $allow = count(array_filter($clean, static fn($v) => $v === 1));
     $deny  = count($clean) - $allow;
-    $label = ucfirst($scope) . ' "' . $info['name'] . '"';
+    $label = $scope === 'default' ? '@default' : ucfirst($scope) . ' "' . $info['name'] . '"';
     if (function_exists('log_activity')) {
         log_activity('edit', 'permissions', 'updated permissions of ' . $label . ': ' . $allow . ' allowed, ' . $deny . ' denied',
                      ['scope' => $scope, 'key' => $key, 'allowed' => $allow, 'denied' => $deny]);
@@ -720,6 +736,244 @@ if ($action === 'perm_view_as') {
 // ============================================================================
 //  CHECK ACCESS (resulta + dahilan para sa isang user)
 // ============================================================================
+// ============================================================================
+//  MGA USER NG ISANG POSITION / DEPARTMENT (modal ng "N users")
+// ============================================================================
+if ($action === 'perm_subject_users') {
+    $scope = (string) ($_GET['scope'] ?? '');
+    $key   = trim((string) ($_GET['key'] ?? ''));
+    if (!in_array($scope, ['department', 'position', 'default'], true)) $json(400, ['success' => false, 'message' => 'Invalid request.']);
+    $out = [];
+    if ($scope === 'default') {
+        $res = $conn->query('SELECT user_id, fullname, emp_id, TRIM(position) p, TRIM(department) d, is_active, user_type FROM user_tb WHERE is_active = 1 ORDER BY fullname');
+        while ($res && $u = $res->fetch_assoc()) $out[] = $u + ['via' => 'account'];
+    } else {
+        $col = $scope === 'position' ? 'position' : 'department';
+        $st = $conn->prepare("SELECT user_id, fullname, emp_id, TRIM(position) p, TRIM(department) d, is_active, user_type FROM user_tb WHERE TRIM($col) = ? ORDER BY is_active DESC, fullname");
+        $st->bind_param('s', $key);
+        $st->execute();
+        foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $u) $out[] = $u + ['via' => 'account'];
+        $st->close();
+        $xt = $scope === 'position' ? ['perm_user_role_tb', 'role_name'] : ['perm_user_dept_tb', 'dept_name'];
+        $st = $conn->prepare("SELECT u.user_id, u.fullname, u.emp_id, TRIM(u.position) p, TRIM(u.department) d, u.is_active, u.user_type
+                                FROM {$xt[0]} x JOIN user_tb u ON u.user_id = x.user_id WHERE TRIM(x.{$xt[1]}) = ? ORDER BY u.fullname");
+        $st->bind_param('s', $key);
+        $st->execute();
+        foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $u) $out[] = $u + ['via' => 'extra'];
+        $st->close();
+    }
+    $json(200, ['success' => true, 'users' => array_map(static fn($u) => [
+        'id' => (int) $u['user_id'], 'name' => trim((string) $u['fullname']), 'emp_id' => (string) $u['emp_id'],
+        'position' => (string) $u['p'], 'department' => (string) $u['d'], 'active' => (int) $u['is_active'] === 1,
+        'user_type' => strtolower(trim((string) $u['user_type'])), 'via' => $u['via']], $out)]);
+}
+
+// ============================================================================
+//  PALITAN ANG PANGALAN (position / department): pati sa account ng LAHAT ng user
+// ============================================================================
+/* Lahat ng lugar ng pangalan: [sql, types-builder]. $old / $new = pangalan */
+$renameSqls = static function (string $scope): array {
+    if ($scope === 'position') return [
+        ["UPDATE user_tb SET position = ? WHERE TRIM(position) = ?", 'nn'],
+        ["UPDATE perm_rule_tb SET scope_key = ? WHERE scope = 'position' AND TRIM(scope_key) = ?", 'nn'],
+        ["UPDATE perm_subject_tb SET name = ? WHERE scope = 'position' AND TRIM(name) = ?", 'nn'],
+        ["UPDATE perm_user_role_tb SET role_name = ? WHERE TRIM(role_name) = ?", 'nn'],
+        ["UPDATE perm_order_tb SET name = ?, name_key = LOWER(?) WHERE scope = 'position' AND name_key = LOWER(?)", 'nno'],
+        ["UPDATE perm_group_member_tb SET name_key = LOWER(?) WHERE name_key = LOWER(?)", 'no'],
+    ];
+    return [
+        ["UPDATE user_tb SET department = ? WHERE TRIM(department) = ?", 'nn'],
+        ["UPDATE perm_rule_tb SET scope_key = ? WHERE scope = 'department' AND TRIM(scope_key) = ?", 'nn'],
+        ["UPDATE perm_subject_tb SET name = ? WHERE scope = 'department' AND TRIM(name) = ?", 'nn'],
+        ["UPDATE perm_user_dept_tb SET dept_name = ? WHERE TRIM(dept_name) = ?", 'nn'],
+        ["UPDATE master_file_deptlist SET dept_name = ? WHERE TRIM(dept_name) = ?", 'nn'],
+        ["UPDATE purch_dept_head_tb SET department = ?, dept_key = LOWER(?) WHERE dept_key = LOWER(?)", 'nno'],
+        ["UPDATE purch_lmr_prefix_tb SET name = ?, name_key = LOWER(?) WHERE kind = 'department' AND name_key = LOWER(?)", 'nno'],
+    ];
+};
+$tableExists = static function (string $sql) use ($conn): bool {
+    if (!preg_match('/^(?:UPDATE|DELETE FROM)\s+(\w+)/', $sql, $m)) return true;
+    static $cache = [];
+    return $cache[$m[1]] ??= (bool) $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($m[1]) . "'")->num_rows;
+};
+
+if ($action === 'perm_subject_rename') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') $json(405, ['success' => false, 'message' => 'Invalid request.']);
+    $scope = (string) ($_POST['scope'] ?? '');
+    if (!in_array($scope, ['department', 'position'], true)) $json(400, ['success' => false, 'message' => 'Invalid request.']);
+    $info = $subjectInfo($scope, (string) ($_POST['key'] ?? ''));
+    if (!$info) $json(404, ['success' => false, 'message' => 'This ' . $scope . ' was not found.']);
+    $old  = $info['key'];
+    $new  = preg_replace('/\s+/u', ' ', trim((string) ($_POST['name'] ?? '')));
+    if ($new === '' || mb_strlen($new) > 100) $json(422, ['success' => false, 'message' => 'Enter a name of up to 100 characters.', 'errors' => ['name' => 'Enter a name of up to 100 characters.']]);
+    if (perm_is_blank_group($new)) $json(422, ['success' => false, 'message' => '"' . $new . '" cannot be used.', 'errors' => ['name' => '"' . $new . '" cannot be used.']]);
+    if ($new === $old) $json(200, ['success' => true, 'key' => $old, 'message' => 'No change.']);
+    if (strcasecmp($new, $old) !== 0 && $subjectInfo($scope, $new)) {
+        $json(409, ['success' => false, 'message' => 'A ' . $scope . ' named "' . $new . '" already exists.', 'errors' => ['name' => 'This name already exists.']]);
+    }
+    $conn->begin_transaction();
+    $n = 0;
+    try {
+        foreach ($renameSqls($scope) as [$sql, $pat]) {
+            if (!$tableExists($sql)) continue;
+            $vals = array_map(static fn($c) => $c === 'n' ? $new : $old, str_split($pat));
+            $vals[count($vals) - 1] = $old;                             // huli laging ang luma (WHERE)
+            if ($pat === 'nno') $vals = [$new, $new, $old];
+            if ($pat === 'no')  $vals = [$new, $old];
+            $st = $conn->prepare($sql);
+            if (!$st || !$st->bind_param(str_repeat('s', count($vals)), ...$vals) || !$st->execute()) throw new RuntimeException($conn->error);
+            if (strpos($sql, 'UPDATE user_tb') === 0) $n = $st->affected_rows;
+            $st->close();
+        }
+        if (!$conn->commit()) throw new RuntimeException($conn->error);
+    } catch (Throwable $e) {
+        $conn->rollback();
+        if (function_exists('log_system')) log_system('error', 'perm_subject_rename', 'Rename failed: ' . $e->getMessage(), ['scope' => $scope], 'permissions');
+        $json(500, ['success' => false, 'message' => 'Could not rename. Nothing was changed.']);
+    }
+    if (function_exists('log_activity')) log_activity('edit', 'permissions', 'renamed the ' . $scope . ' "' . $old . '" to "' . $new . '" (' . $n . ' user accounts updated)', ['scope' => $scope, 'old' => $old, 'new' => $new]);
+    $json(200, ['success' => true, 'key' => $new, 'users' => $n, 'message' => ucfirst($scope) . ' renamed to "' . $new . '". ' . $n . ' user account' . ($n === 1 ? '' : 's') . ' updated.']);
+}
+
+// ============================================================================
+//  BURAHIN (position / department): blangko sa account ng users + lahat ng setting
+// ============================================================================
+if ($action === 'perm_subject_delete') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') $json(405, ['success' => false, 'message' => 'Invalid request.']);
+    $scope = (string) ($_POST['scope'] ?? '');
+    if (!in_array($scope, ['department', 'position'], true)) $json(400, ['success' => false, 'message' => 'Invalid request.']);
+    $info = $subjectInfo($scope, (string) ($_POST['key'] ?? ''));
+    if (!$info) $json(404, ['success' => false, 'message' => 'This ' . $scope . ' was not found.']);
+    $key = $info['key'];
+    $col = $scope === 'position' ? 'position' : 'department';
+    $xt  = $scope === 'position' ? ['perm_user_role_tb', 'role_name'] : ['perm_user_dept_tb', 'dept_name'];
+    // Mga apektadong user (account + dagdag)
+    $st = $conn->prepare("SELECT u.user_id, u.fullname, u.is_active, 'account' via FROM user_tb u WHERE TRIM(u.$col) = ?
+                          UNION SELECT u.user_id, u.fullname, u.is_active, 'extra' FROM {$xt[0]} x JOIN user_tb u ON u.user_id = x.user_id WHERE TRIM(x.{$xt[1]}) = ?
+                          ORDER BY fullname");
+    $st->bind_param('ss', $key, $key);
+    $st->execute();
+    $users = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    if (empty($_POST['confirm'])) {
+        $json(200, ['success' => true, 'preview' => true, 'key' => $key, 'rules' => count($subjectRules($scope, $key)),
+                    'users' => array_map(static fn($u) => ['id' => (int) $u['user_id'], 'name' => trim((string) $u['fullname']), 'active' => (int) $u['is_active'] === 1, 'via' => $u['via']], $users)]);
+    }
+    $sqls = [
+        ["UPDATE user_tb SET $col = '' WHERE TRIM($col) = ?", 1],
+        ["DELETE FROM perm_rule_tb WHERE scope = '$scope' AND TRIM(scope_key) = ?", 1],
+        ["DELETE FROM perm_subject_tb WHERE scope = '$scope' AND TRIM(name) = ?", 1],
+        ["DELETE FROM {$xt[0]} WHERE TRIM({$xt[1]}) = ?", 1],
+    ];
+    if ($scope === 'position') {
+        $sqls[] = ["DELETE FROM perm_order_tb WHERE scope = 'position' AND name_key = LOWER(?)", 1];
+        $sqls[] = ["DELETE FROM perm_group_member_tb WHERE name_key = LOWER(?)", 1];
+    } else {
+        $sqls[] = ["DELETE FROM master_file_deptlist WHERE TRIM(dept_name) = ?", 1];
+        $sqls[] = ["DELETE FROM purch_dept_head_tb WHERE dept_key = LOWER(?)", 1];
+    }
+    $conn->begin_transaction();
+    $n = 0;
+    try {
+        foreach ($sqls as [$sql]) {
+            if (!$tableExists($sql)) continue;
+            $st = $conn->prepare($sql);
+            if (!$st || !$st->bind_param('s', $key) || !$st->execute()) throw new RuntimeException($conn->error);
+            if (strpos($sql, 'UPDATE user_tb') === 0) $n = $st->affected_rows;
+            $st->close();
+        }
+        if (!$conn->commit()) throw new RuntimeException($conn->error);
+    } catch (Throwable $e) {
+        $conn->rollback();
+        if (function_exists('log_system')) log_system('error', 'perm_subject_delete', 'Delete failed: ' . $e->getMessage(), ['scope' => $scope], 'permissions');
+        $json(500, ['success' => false, 'message' => 'Could not delete. Nothing was changed.']);
+    }
+    if (function_exists('log_activity')) log_activity('delete', 'permissions', 'deleted the ' . $scope . ' "' . $key . '": cleared on ' . $n . ' user account(s), settings removed',
+                                                      ['scope' => $scope, 'key' => $key, 'users' => array_column($users, 'user_id')], 'warning');
+    $json(200, ['success' => true, 'users' => $n, 'message' => ucfirst($scope) . ' "' . $key . '" deleted. ' . $n . ' user' . ($n === 1 ? ' has' : 's have') . ' no ' . $scope . ' now.']);
+}
+
+// ============================================================================
+//  GROUPS NG POSITIONS (pag-aayos lang; nasa itaas ng hierarchy ang mga miyembro)
+//  op=create (name, names JSON) | rename (id, name) | delete (id) |
+//     add (id, names JSON) | remove (names JSON) | move (id, dir=up|down)
+// ============================================================================
+if ($action === 'perm_group_save') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') $json(405, ['success' => false, 'message' => 'Invalid request.']);
+    $op    = (string) ($_POST['op'] ?? '');
+    $id    = (int) ($_POST['id'] ?? 0);
+    $name  = preg_replace('/\s+/u', ' ', trim((string) ($_POST['name'] ?? '')));
+    $names = json_decode((string) ($_POST['names'] ?? '[]'), true);
+    $keys  = [];
+    foreach (is_array($names) ? $names : [] as $nm) {
+        if (is_string($nm) && !perm_is_blank_group($nm) && mb_strlen($nm) <= 150) $keys[strtolower(trim($nm))] = true;
+    }
+    $keys = array_keys($keys);
+    $group = null;
+    if ($id) {
+        $r = $conn->query('SELECT group_id, name, rank_no FROM perm_group_tb WHERE group_id = ' . $id)->fetch_assoc();
+        if (!$r) $json(404, ['success' => false, 'message' => 'This group no longer exists.']);
+        $group = $r;
+    }
+    $bad = static fn() => $json(422, ['success' => false, 'message' => 'Enter a group name of up to 100 characters.', 'errors' => ['name' => 'Enter a group name of up to 100 characters.']]);
+    $setMembers = static function (int $gid, array $keys) use ($conn) {
+        $st = $conn->prepare('REPLACE INTO perm_group_member_tb (name_key, group_id) VALUES (?, ?)');
+        foreach ($keys as $k) { $st->bind_param('si', $k, $gid); $st->execute(); }
+    };
+    if ($op === 'create') {
+        if ($name === '' || mb_strlen($name) > 100) $bad();
+        if (!$keys) $json(422, ['success' => false, 'message' => 'Select at least one position.']);
+        $rank = (int) $conn->query('SELECT COALESCE(MAX(rank_no), 0) + 1 FROM perm_group_tb')->fetch_row()[0];
+        $st = $conn->prepare('INSERT INTO perm_group_tb (name, rank_no, created_by) VALUES (?, ?, ?)');
+        if (!$st->bind_param('sii', $name, $rank, $me) || !$st->execute()) $json(409, ['success' => false, 'message' => 'A group named "' . $name . '" already exists.', 'errors' => ['name' => 'This name already exists.']]);
+        $setMembers((int) $conn->insert_id, $keys);
+        $msg = 'Group "' . $name . '" created with ' . count($keys) . ' position' . (count($keys) === 1 ? '' : 's') . '.';
+    } elseif ($op === 'rename' && $group) {
+        if ($name === '' || mb_strlen($name) > 100) $bad();
+        $st = $conn->prepare('UPDATE perm_group_tb SET name = ? WHERE group_id = ?');
+        if (!$st->bind_param('si', $name, $id) || !$st->execute()) $json(409, ['success' => false, 'message' => 'A group named "' . $name . '" already exists.', 'errors' => ['name' => 'This name already exists.']]);
+        $msg = 'Group renamed to "' . $name . '".';
+    } elseif ($op === 'delete' && $group) {
+        $conn->query('DELETE FROM perm_group_member_tb WHERE group_id = ' . $id);
+        $conn->query('DELETE FROM perm_group_tb WHERE group_id = ' . $id);
+        $msg = 'Group "' . $group['name'] . '" removed. Its positions are back with the others.';
+    } elseif ($op === 'add' && $group) {
+        if (!$keys) $json(422, ['success' => false, 'message' => 'Select at least one position.']);
+        $setMembers($id, $keys);
+        $msg = count($keys) . ' position' . (count($keys) === 1 ? '' : 's') . ' moved to "' . $group['name'] . '".';
+    } elseif ($op === 'remove') {
+        if (!$keys) $json(422, ['success' => false, 'message' => 'Select at least one position.']);
+        $in = implode(',', array_fill(0, count($keys), '?'));
+        $st = $conn->prepare("DELETE FROM perm_group_member_tb WHERE name_key IN ($in)");
+        $st->bind_param(str_repeat('s', count($keys)), ...$keys);
+        $st->execute();
+        $msg = count($keys) . ' position' . (count($keys) === 1 ? '' : 's') . ' removed from the group.';
+    } elseif ($op === 'move' && $group) {
+        $all = $conn->query('SELECT group_id FROM perm_group_tb ORDER BY rank_no, group_id')->fetch_all();
+        $ids = array_map(static fn($r) => (int) $r[0], $all);
+        $i = array_search($id, $ids, true);
+        $j = ($_POST['dir'] ?? '') === 'up' ? $i - 1 : $i + 1;
+        if ($j >= 0 && $j < count($ids)) { [$ids[$i], $ids[$j]] = [$ids[$j], $ids[$i]]; }
+        $st = $conn->prepare('UPDATE perm_group_tb SET rank_no = ? WHERE group_id = ?');
+        foreach ($ids as $n => $gid) { $r = $n + 1; $st->bind_param('ii', $r, $gid); $st->execute(); }
+        $msg = 'Group order saved.';
+    } else {
+        $json(400, ['success' => false, 'message' => 'Invalid request.']);
+    }
+    // Isulat ang bagong buong ayos sa perm_order_tb (group muna), para pareho sa engine
+    $order = perm_rank_map($conn, 'position', true);
+    $names = [];
+    $res = $conn->query("SELECT name_key, name FROM perm_order_tb WHERE scope = 'position'");
+    while ($res && $r = $res->fetch_row()) $names[$r[0]] = $r[1];
+    $res = $conn->query("SELECT DISTINCT LOWER(TRIM(position)), TRIM(position) FROM user_tb UNION SELECT LOWER(TRIM(name)), TRIM(name) FROM perm_subject_tb WHERE scope = 'position'");
+    while ($res && $r = $res->fetch_row()) $names[$r[0]] ??= $r[1];          // tamang laki ng letra
+    $conn->query("DELETE FROM perm_order_tb WHERE scope = 'position'");
+    $st = $conn->prepare("INSERT INTO perm_order_tb (scope, name_key, name, rank_no, updated_by) VALUES ('position', ?, ?, ?, ?)");
+    foreach ($order as $k => $r) { $nm = $names[$k] ?? $k; $st->bind_param('ssii', $k, $nm, $r, $me); $st->execute(); }
+    if (function_exists('log_activity')) log_activity('edit', 'permissions', 'position groups: ' . $msg, ['op' => $op]);
+    $json(200, ['success' => true, 'message' => $msg]);
+}
+
 if ($action === 'perm_check') {
     $eff = perm_effective($conn, (int) ($_GET['user_id'] ?? 0));
     if (!$eff) $json(404, ['success' => false, 'message' => 'This user was not found.']);

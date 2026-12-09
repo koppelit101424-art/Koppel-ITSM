@@ -49,6 +49,9 @@ if (!defined('ITSM_PORTAL') || !isset($conn)) {
 }
 
 require_once __DIR__ . '/purch_table.php';
+require_once __DIR__ . '/purch_approval.php';
+// Naka-ON ang approval: ang pirma (Approve) ang nagpapalit ng Pending -> LMR Approved, kaya wala sila sa dropdown
+$paStatusOpts = pa_active($conn) ? array_values(array_diff(purch_selectable_statuses(), pa_signed_statuses())) : purch_selectable_statuses();
 
 $viewer = purch_viewer($conn);
 
@@ -126,6 +129,9 @@ if ($viewer['has_tools']) {
 <link rel="stylesheet" href="../assets/css/lmr_table.css">
 <link rel="stylesheet" href="../assets/css/assets_page.css">
 <link rel="stylesheet" href="../assets/css/purch_page.css">
+<link rel="stylesheet" href="../assets/css/lmr_approval.css">   <!-- Approve pop-up (kapareho ng IT LMR) -->
+<link rel="stylesheet" href="../assets/css/purch_approval.css">
+<link rel="stylesheet" href="../assets/css/lmr_form_viewer.css">   <!-- live na LMR form (galing sa IT LMR) -->
 
 <?php
 /*
@@ -230,8 +236,9 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                 <div class="col-6">
                     <label class="form-label" for="pfView">Request View</label>
                     <select id="pfView" name="view" class="form-select">
-                        <option value="">All Requests</option>
+                        <option value=""><?= $viewer['is_admin'] ? 'All Requests' : 'All my requests' ?></option>
                         <option value="assigned">Assigned to Me</option>
+                        <?php if ($viewer['is_admin']):   // admin lang: lahat ng purchaser (staff: sa kanya lang ang nakikita) ?>
                         <option value="unassigned">Unassigned</option>
                         <?php foreach ($viewPeople as $co => $people): ?>
                         <optgroup label="Assigned to: <?= $h($co) ?>">
@@ -240,6 +247,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                             <?php endforeach; ?>
                         </optgroup>
                         <?php endforeach; ?>
+                        <?php endif; ?>
                     </select>
                 </div>
                 <div class="col-6">
@@ -338,6 +346,39 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
     </div>
 
     <div class="card-body">
+        <!--
+          TABS (isang LMR = isang tab; assets/js/purch_tabs.js, tugma sa purch_tab_of()):
+            Pending   -> may item na Pending (pirma pa)
+            Active    -> hindi pa tapos at may galaw sa loob ng 30 araw (susi: 'ongoing')
+            Rejected  -> lahat ng item ay Rejected / Cancelled
+            Closed    -> tapos na: Closed (status o order status)
+            Archived  -> hindi pa tapos at 30 araw nang walang galaw (purch_archive_days)
+          Ang nakikita ay ayon pa rin sa saklaw ng user (staff: naka-assign lang; admin: lahat).
+        -->
+        <?php
+            $ptN = ['pending' => 0, 'ongoing' => 0, 'rejected' => 0, 'closed' => 0, 'archived' => 0, 'mine' => 0];
+            $ptDays = purch_archive_days();
+            $ptMe = (int) $viewer['user_id'];
+            foreach ($groups as $items) {
+                $ptN[purch_tab_of($items)]++;
+                if (array_filter($viewer['pa']['asked'][(int) ($items[0]['lmr_id'] ?? 0)] ?? [], static fn($u) => in_array($ptMe, $u, true))) $ptN['mine']++;   // For My Signature
+            }
+        ?>
+        <div class="la-tabs purch-tabbar">
+        <div class="purch-tablist" role="tablist" aria-label="Purchasing LMR lists" id="purchTabs">
+            <button type="button" class="la-tab" role="tab" data-pt-tab="pending" aria-selected="false" title="Waiting for signatures (Prepared by, Checked by, Approver)"><i class="bi bi-hourglass-split"></i>Pending<span class="la-tab-n" data-pt-n="pending"><?= $ptN['pending'] ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-pt-tab="ongoing" aria-selected="false" title="Not closed and updated in the last <?= $ptDays ?> days"><i class="bi bi-arrow-repeat"></i>Active Requests<span class="la-tab-n" data-pt-n="ongoing"><?= $ptN['ongoing'] ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-pt-tab="rejected" aria-selected="false" title="Rejected or cancelled"><i class="bi bi-x-circle"></i>Rejected<span class="la-tab-n" data-pt-n="rejected"><?= $ptN['rejected'] ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-pt-tab="closed" aria-selected="false" title="Finished requests (Closed)"><i class="bi bi-lock"></i>Closed<span class="la-tab-n" data-pt-n="closed"><?= $ptN['closed'] ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-pt-tab="archived" aria-selected="false" title="Not closed and no update for <?= $ptDays ?> days or more"><i class="bi bi-archive"></i>Archived<span class="la-tab-n" data-pt-n="archived"><?= $ptN['archived'] ?></span></button>
+            <button type="button" class="la-tab pt-tab-mine" role="tab" data-pt-tab="mine" aria-selected="false" title="Someone asked you to sign these LMRs"><i class="bi bi-pen"></i>For My Signature<span class="la-tab-n<?= $ptN['mine'] ? ' is-hot' : '' ?>" data-pt-n="mine"><?= $ptN['mine'] ?></span></button>
+        </div>
+        <!-- Isang button: Expand all LMRs <-> Collapse all LMRs (mga LMR na may maraming item; purch_lmr.js) -->
+        <div class="purch-allbtns" id="purchAllBtns">
+            <button type="button" id="purchAllToggle" aria-pressed="false"><i class="bi bi-arrows-expand"></i><span>Expand all LMRs</span></button>
+        </div>
+        </div>
+        <p class="la-tab-note" id="purchTabNote" hidden><i class="bi bi-info-circle"></i><span></span></p>
         <?php include __DIR__ . '/../../admin/inventory/includes/table_skeleton.php';   // skeleton habang nag-iinit ang table ?>
         <!-- Naka-apply na quick filter / yugto -->
         <div class="pp-focus d-none" id="ppFocus">
@@ -362,15 +403,6 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
             <?php endforeach; ?>
         </div>
 
-        <!-- Paalala para madaling makita kung paano buksan ang detalye -->
-        <div class="purch-hintbar">
-        <div class="purch-hint"><i class="bi bi-hand-index me-1"></i>One row per LMR. Click a row to see its details and activity. Right-click for actions. Click <i class="bi bi-chevron-right"></i> to show all items of an LMR.</div>
-        <!-- Lahat ng LMR na may maraming item (purch_lmr.js) -->
-        <div class="purch-allbtns" id="purchAllBtns">
-            <button type="button" id="purchExpandAll" title="Show the items of every LMR in the list"><i class="bi bi-arrows-expand"></i>Expand all LMRs</button>
-            <button type="button" id="purchCollapseAll" title="Show one row per LMR"><i class="bi bi-arrows-collapse"></i>Collapse all LMRs</button>
-        </div>
-        </div>
 
         <div class="lmr-table-wrap purch-table-wrap ap-table-wrap"><!-- walang .table-responsive: table lang ang may scroll -->
             <table id="requestsTable" class="table inv-table lmr-table align-middle" data-view="compact">
@@ -747,7 +779,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                     <div class="col-12"><div class="pd-group-lbl"><i class="bi bi-signpost-split me-1"></i>Progress</div></div>
                     <div class="col-12">
                         <label class="form-label" for="purchStatus">Status</label>
-                        <select id="purchStatus" class="form-select"><?= purch_options(purch_selectable_statuses()) ?></select>
+                        <select id="purchStatus" class="form-select"><?= purch_options($paStatusOpts) ?></select>
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label" for="purchOrderStatus">Order Status</label>
@@ -937,7 +969,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                         <label class="form-label" for="bulkStatus">Status</label>
                         <select id="bulkStatus" class="form-select">
                             <option value="">No Change</option>
-                            <?= purch_options(purch_selectable_statuses()) ?>
+                            <?= purch_options($paStatusOpts) ?>
                         </select>
                     </div>
                     <div class="col-md-4">
@@ -994,7 +1026,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
             <div class="modal-header lmr-modal-head">
                 <div class="min-w-0">
                     <h5 class="modal-title mb-0" id="pcrTitle"><i class="bi bi-cart-plus me-2"></i>Create Purchasing LMR</h5>
-                    <div class="small text-white-50">Add one or more items. They share one LMR number.</div>
+                    <div class="small text-white-50" id="pcrSub">Add one or more items. They share one LMR number.</div>
                 </div>
                 <button type="button" class="btn-close btn-close-white m-0 ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1156,7 +1188,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
             <div class="modal-header lmr-modal-head">
                 <div class="min-w-0">
                     <h5 class="modal-title mb-0" id="psTitle"><i class="bi bi-gear me-2"></i>Purchasing LMR Settings</h5>
-                    <div class="small text-white-50">LMR number format, prefixes and request categories</div>
+                    <div class="small text-white-50">LMR number format, prefixes<?= !empty($viewer['is_admin']) ? ', request categories, approvers and signatures' : ' and request categories' ?></div>
                 </div>
                 <button type="button" class="btn-close btn-close-white m-0 ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1188,6 +1220,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                             <i class="bi bi-collection"></i><span>Request Categories</span>
                             <span class="ps-nav-badge" id="psNavCatCount">0</span>
                         </button>
+                        <?php if (!empty($viewer['is_admin'])) { $paPart = 'nav'; include __DIR__ . '/purch_approval_modals.php'; }   // Approvers + lugar ng pirma (admin) ?>
                     </div>
 
                     <div class="ps-nav-foot">
@@ -1331,6 +1364,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
                                 <div class="ps-list" id="pcList" role="list"></div>
                             </section>
                         </section>
+                        <?php if (!empty($viewer['is_admin'])) { $paPart = 'panes'; include __DIR__ . '/purch_approval_modals.php'; } ?>
                     </div>
                 </div>
             </div>
@@ -1458,6 +1492,7 @@ $ppOrder    = ['order acknowledged' => 'fa-clipboard-check', 'goods received' =>
 </div>
 <?php endif; ?>
 
+<?php $paPart = 'modal'; include __DIR__ . '/purch_approval_modals.php';   // Approve / Sign pop-up ?>
 <script>
 /* Settings para sa assets/js/purch_lmr.js */
 window.PURCH = {
@@ -1467,6 +1502,7 @@ window.PURCH = {
     now:            <?= time() ?>,                 // oras ng server (live: ?since=)
     canDelete:      <?= $viewer['can_delete'] ? 'true' : 'false' ?>,      // admin lang
     openStatuses:   <?= json_encode(purch_open_statuses()) ?>,
+    archiveDays:    <?= (int) purch_archive_days() ?>,                    // purch_tabs.js: Archived
     isPurchasing:   <?= $viewer['is_purchasing'] ? 'true' : 'false' ?>,
     // Naka-select agad ang sariling company; HINDI kapag lahat ng company ang nakikita (natatago ang LMR ng iba)
     defaultCompany: <?= json_encode($viewer['has_tools'] && ($viewer['scope'] ?? '') !== 'all' ? strtolower(trim($viewer['company'])) : '') ?>,
@@ -1481,11 +1517,14 @@ window.PURCH = {
 </script>
 <script src="../assets/js/table_view_mode.js"></script>
 <script src="../assets/js/assets_page.js"></script>
+<script src="../assets/js/lmr_form_viewer.js"></script>   <!-- live na LMR form: mini preview + viewer -->
 <script src="../assets/js/purch_lmr.js"></script>
 <script src="../assets/js/purch_page.js"></script>
+<script src="../assets/js/purch_tabs.js"></script>
 <script src="../assets/js/purch_lmr_create.js"></script>
 <script src="../assets/js/purch_report.js"></script>
 <?php if ($showSettings): ?>
 <script src="../assets/js/purch_lmr_settings.js"></script>
 <?php endif; ?>
+<script src="../assets/js/purch_approval.js"></script>
 <?php $conn->close(); ?>

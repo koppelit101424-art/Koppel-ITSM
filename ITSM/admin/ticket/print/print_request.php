@@ -48,6 +48,10 @@ while ($row = $result->fetch_assoc()) {
 }
 
 $itBoxText = $itBox ? lmr_print_box($conn, $lmr_no) : [];
+// v3.xx: signature over printed name (Pre-approver / IT Supervisor). ?map=1 = drag & drop ng lugar (IT LMR settings, admin)
+require_once __DIR__ . '/../../../shared/helpers/lmr_approval.php';
+$laMapMode = !empty($_GET['map']) && ($_SESSION['user_type'] ?? '') === 'admin';
+$laSig = la_print_overlay($conn, $lmr_no, $laMapMode);
 
 if (empty($items)) {
     die('No items found for LMR No: ' . htmlspecialchars($lmr_no));
@@ -152,7 +156,10 @@ $recStmt->close();
     table td {
     white-space: pre-wrap;
 }
+    /* Landscape bilang default; ang laki ng papel ay nasa print dialog pa rin (A4, Letter o Legal) */
+    @page { size: landscape; margin: 10mm; }
   </style>
+  <?= $laSig['css'] ?>
 </head>
 <body>
   <div class="">
@@ -221,6 +228,7 @@ $recStmt->close();
       </tbody>
         
     </table>
+    <?= $laSig['open'] ?>
     <table style="border-top: none;">
       <tr class="f">
             <td colspan="2">PREPARED BY: </td>
@@ -233,7 +241,7 @@ $recStmt->close();
             <td class="distribution"> DISTRIBUTION</td>
         </tr>
         <tr>
-            <td colspan="2" class="prepared_by"><?= $fullname ?></td>
+            <td colspan="2" class="prepared_by"><?php /* pangalan ng NAG-APPROVE lang (signature over printed name, la_print_overlay) */ ?></td>
           <?php
           $sql = "SELECT fullname FROM user_tb WHERE position = 'IT Supervisor' LIMIT 1";
           $result = $conn->query($sql);
@@ -246,7 +254,7 @@ $recStmt->close();
           }
           ?>
 
-          <td class="checked_by"><?= htmlspecialchars($supervisorName); ?></td>
+          <td class="checked_by"><?php /* IT Supervisor na NAG-SIGN lang (la_print_overlay) */ ?></td>
             <td class="recom_by"></td>
             <td class="noted_by"></td>
             <td class="approved_by"></td>
@@ -255,8 +263,8 @@ $recStmt->close();
             <td class="distributions">Original Copy (Purchasing Dept.) <br> Duplicate Copy (Requititioning Dept) </td>
         </tr>      
         <tr class="l">
-            <td colspan="2"> Date:<?= $shared['date_created'] ?></td>
-            <td>  Date</td>
+            <td colspan="2"> Date:<?= $laSig['date']('pre') ?: $shared['date_created'] ?></td>
+            <td>  Date<?= ($d = $laSig['date']('sup')) !== '' ? ':' . $d : '' ?></td>
             <td>  Date</td>
             <td>  Date</td>
             <td class="distribution">  Date</td>
@@ -265,15 +273,11 @@ $recStmt->close();
             <td class="distribution"></td>
         </tr>
     </table>
+    <?= $laSig['close'] ?>
 
   </div>
 
-<script>
-  // Auto print on page load
-  window.onload = function() {
-    window.print();
-  };
-</script>
+<?= $laSig['js'] /* auto print kapag loaded na ang mga signature (walang print sa map mode) */ ?>
 </body>
 </html>
 <?php $conn->close(); ?>

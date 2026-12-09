@@ -383,3 +383,131 @@
 .tv-sys-link:hover { text-decoration: underline; }
 .tv-sys-link:focus-visible { outline: 2px solid var(--tv-navy, #1E3A8A); outline-offset: 2px; border-radius: .2rem; }
 .tv-sys-time { font-size: .68rem; color: #94a3b8; }
+
+/* ---------- Attachments (kanang panel): maliit na preview, click = view ---------- */
+.tv-files { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .5rem; }
+.tv-files > .tv-none { grid-column: 1 / -1; }
+.tv-tile { position: relative; display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.tv-tile-btn { display: block; width: 100%; aspect-ratio: 1 / 1; padding: 0; border: 1px solid var(--tv-line); border-radius: .5rem; overflow: hidden; background: #f8fafc; cursor: zoom-in; transition: border-color .15s, box-shadow .15s; }
+.tv-tile-btn:hover, .tv-tile-btn:focus-visible { border-color: var(--tv-navy); box-shadow: 0 0 0 3px rgba(30, 58, 138, .12); outline: 0; }
+.tv-tile-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tv-tile-ico { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; color: var(--fc, var(--tv-navy)); }
+.tv-tile-ico i { font-size: 1.6rem; }
+.tv-tile-ico b { font-size: .65rem; letter-spacing: .04em; color: var(--tv-muted); }
+.tv-tile-name { font-size: .72rem; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-tile-dl { position: absolute; top: .25rem; right: .25rem; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: .35rem; background: rgba(255, 255, 255, .92); color: #475569; font-size: .7rem; opacity: 0; transition: opacity .15s; box-shadow: 0 1px 2px rgba(15, 23, 42, .15); }
+.tv-tile:hover .tv-tile-dl, .tv-tile-dl:focus-visible { opacity: 1; }
+@media (hover: none) { .tv-tile-dl { opacity: 1; } }
+
+/* ---------- Tanong ng rating sa usapan (kind 'rate') ---------- */
+/* Customer: card na nakagitna */
+.tv-rc {
+    --rc-gold: #f5a524;
+    position: relative; width: min(360px, 100%); margin: 1.1rem auto; padding: 1.6rem 1.25rem 1rem;
+    background: #fff; border: 1px solid #eef0f4; border-radius: 1.1rem; text-align: center;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -12px rgba(15, 23, 42, .18);
+}
+.tv-rc::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; border-radius: 1.1rem 1.1rem 0 0; background: linear-gradient(90deg, #fbbf24, #f59e0b, #fb923c); }
+.tv-rc-badge {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #fde68a, #f59e0b); color: #fff; font-size: .95rem;
+    box-shadow: 0 0 0 4px #fff, 0 4px 10px -2px rgba(245, 158, 11, .55);
+}
+.tv-rc-badge.is-ok { background: linear-gradient(135deg, #86efac, #16a34a); box-shadow: 0 0 0 4px #fff, 0 4px 10px -2px rgba(22, 163, 74, .45); }
+.tv-rc-title { font-weight: 700; font-size: 1rem; color: #0f172a; letter-spacing: -.01em; }
+.tv-rc-sub { margin-top: .2rem; font-size: .8rem; color: var(--tv-muted); }
+.tv-rc-sub b { color: #334155; font-weight: 600; }
+.tv-rc-stars { display: flex; justify-content: center; gap: .3rem; margin: .85rem 0 .15rem; }
+.tv-rc-star {
+    width: 42px; height: 42px; border: 0; border-radius: .7rem; background: #f8fafc; color: #dbe1ea;
+    font-size: 1.35rem; display: inline-flex; align-items: center; justify-content: center;
+    transition: color .12s, background-color .12s, transform .12s;
+}
+.tv-rc-star:hover { transform: translateY(-2px) scale(1.06); }
+.tv-rc-star.on { color: var(--rc-gold); background: #fff7e6; }
+.tv-rc-star:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 2px; }
+.tv-rc-label { min-height: 1.4em; font-size: .8rem; font-weight: 600; color: #94a3b8; display: inline-flex; align-items: center; gap: .35rem; }
+.tv-rc-label[data-v="1"], .tv-rc-label[data-v="2"] { color: #dc2626; }
+.tv-rc-label[data-v="3"] { color: #b45309; }
+.tv-rc-label[data-v="4"], .tv-rc-label[data-v="5"] { color: #16a34a; }
+.tv-rc-more { margin-top: .65rem; animation: tvRcIn .18s ease-out; }
+.tv-rc-more[hidden] { display: none; }
+@keyframes tvRcIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.tv-rc-text { font-size: .82rem; border-radius: .7rem; resize: none; background: #f8fafc; border-color: #e5e7eb; }
+.tv-rc-text:focus { background: #fff; }
+.tv-rc-send {
+    width: 100%; margin-top: .55rem; border-radius: .7rem; font-weight: 600; font-size: .85rem; padding: .5rem;
+    background: var(--tv-navy); border: 0; color: #fff;
+}
+.tv-rc-send:hover:not(:disabled) { background: #1e40af; color: #fff; }
+.tv-rc-send:disabled { opacity: .55; color: #fff; }
+.tv-rc-private { margin-top: .85rem; padding-top: .7rem; border-top: 1px dashed #e5e7eb; font-size: .7rem; color: #94a3b8; line-height: 1.35; }
+.tv-rc-private i { margin-right: .35rem; font-size: .65rem; }
+/* Na-rate na (customer lang ang nakakakita) */
+.tv-rc.is-done { padding-top: 1.5rem; }
+.tv-rc.is-done::before { background: linear-gradient(90deg, #4ade80, #16a34a); }
+.tv-rc-given { display: flex; align-items: center; justify-content: center; gap: .5rem; margin-top: .55rem; font-size: .85rem; color: #0f172a; }
+.tv-rc-mini i { color: var(--rc-gold); font-size: .95rem; margin: 0 .05rem; }
+.tv-rc-mini i.off { color: #e2e8f0; }
+.tv-rc-comment { margin: .6rem auto 0; padding: .5rem .75rem; max-width: 280px; background: #f8fafc; border-radius: .7rem; font-size: .8rem; color: #334155; overflow-wrap: anywhere; }
+/* IT: paalala lang (walang rating na makikita) */
+.tv-rc-staff {
+    display: flex; align-items: center; gap: .5rem; width: fit-content; max-width: 92%; margin: .9rem auto;
+    padding: .4rem .85rem; border-radius: 999px; background: #f1f5f9; color: #64748b; font-size: .72rem;
+}
+.tv-rc-staff i { color: #94a3b8; font-size: .7rem; flex: none; }
+
+/* ---------- Naayos na ba? 2 button ng customer (Resolved / Not resolved) ---------- */
+.tv-confirm {
+    display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap;
+    margin: 0 .75rem .5rem; padding: .55rem .6rem .55rem .85rem; border: 1px solid #e5e7eb; border-radius: .85rem; background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.tv-confirm-q { display: inline-flex; align-items: center; gap: .45rem; font-size: .84rem; font-weight: 600; color: #0f172a; }
+.tv-confirm-q i { color: var(--tv-navy); }
+.tv-confirm-btns { display: inline-flex; gap: .4rem; }
+.tv-confirm-btn {
+    display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .85rem; border-radius: 999px;
+    font-size: .8rem; font-weight: 600; border: 1px solid; background: #fff; transition: background-color .12s, color .12s, box-shadow .12s;
+}
+.tv-confirm-btn.is-ok { color: #15803d; border-color: #86efac; }
+.tv-confirm-btn.is-ok:hover, .tv-confirm-btn.is-ok.on { background: #16a34a; border-color: #16a34a; color: #fff; }
+.tv-confirm-btn.is-no { color: #b91c1c; border-color: #fca5a5; }
+.tv-confirm-btn.is-no:hover, .tv-confirm-btn.is-no.on { background: #dc2626; border-color: #dc2626; color: #fff; }
+.tv-confirm-btn:focus-visible { outline: 2px solid var(--tv-navy); outline-offset: 2px; }
+.tv-confirm-btn:disabled { opacity: .6; }
+.tv-confirm.is-answered { justify-content: flex-start; padding: .45rem .85rem; font-size: .82rem; }
+.tv-confirm.is-answered > i { font-size: .95rem; }
+.tv-confirm.is-ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.tv-confirm.is-no { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.tv-confirm.is-answered .tv-confirm-q { font-weight: 500; color: inherit; }
+.tv-confirm-change { margin-left: auto; border: 0; background: none; padding: 0; font-size: .78rem; font-weight: 600; color: var(--tv-navy); }
+.tv-confirm-change:hover { text-decoration: underline; }
+/* Notice sa usapan */
+.tv-sys-confirm.is-ok .tv-sys-ico { background: #dcfce7; color: #16a34a; }
+.tv-sys-confirm.is-no .tv-sys-ico { background: #fee2e2; color: #dc2626; }
+.tv-sys-confirm.is-ask .tv-sys-ico { background: #e0e7ff; color: #1E3A8A; }
+
+/* ---------- Request to reopen (customer) + notice sa usapan (ticket_view.js / ticket_chat.js) ---------- */
+.tv-reopen { margin: 0 .9rem .6rem; padding: .6rem .8rem; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; display: grid; gap: .5rem; font-size: .83rem; color: #0f172a; }
+.tv-reopen-row { display: flex; align-items: center; gap: .6rem; }
+.tv-reopen-row > i { color: var(--tv-navy); font-size: .95rem; flex: none; }
+.tv-reopen-row > span { flex: 1; min-width: 0; }
+.tv-reopen-row small { display: block; color: #64748b; font-size: .76rem; margin-top: .1rem; overflow-wrap: anywhere; }
+.tv-reopen-open, .tv-reopen-send {
+    flex: none; display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--tv-navy); background: var(--tv-navy);
+    color: #fff; border-radius: 999px; padding: .32rem .85rem; font-size: .78rem; font-weight: 600;
+}
+.tv-reopen-open:hover, .tv-reopen-send:hover:not(:disabled) { filter: brightness(1.12); }
+.tv-reopen-send:disabled { opacity: .5; }
+.tv-reopen-cancel { border: 0; background: none; color: #475569; font-size: .78rem; font-weight: 600; padding: .3rem .5rem; }
+.tv-reopen-lbl { font-weight: 600; font-size: .82rem; margin: 0; }
+.tv-reopen textarea { font-size: .83rem; resize: vertical; }
+.tv-reopen-foot { display: flex; align-items: center; gap: .5rem; }
+.tv-reopen-hint { flex: 1; color: #64748b; font-size: .74rem; }
+.tv-reopen.is-pending { background: #fffbeb; border-color: #fde68a; }
+.tv-reopen.is-pending .tv-reopen-row > i { color: #b45309; }
+.tv-reopen-last { display: flex; gap: .45rem; align-items: flex-start; font-size: .77rem; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: .4rem .55rem; overflow-wrap: anywhere; }
+.tv-reopen-last i { margin-top: .15rem; }
+.tv-sys-reason { display: block; font-weight: 400; color: #475569; margin-top: .15rem; overflow-wrap: anywhere; }

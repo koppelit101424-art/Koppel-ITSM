@@ -98,3 +98,28 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--koppel); outlin
 .au-btn2:hover { background: #E1E6EF; color: var(--ink); }
 .au-tight { margin: -.5rem 0 1.25rem; }
 .au-link { font-weight: 600; }
+
+/* ---------- v3.00: SIGN IN WITH YOUR WINDOWS ACCOUNT ---------- */
+.au-sso { margin-bottom: 1.25rem; }
+.au-sso-btn { width: 100%; }
+.au-sso-btn[disabled] { cursor: progress; opacity: .8; }
+.au-sso-msg { margin: .5rem 0 0; font-size: .9rem; color: var(--soft); }
+.au-sso-msg:empty { display: none; }
+.au-or { display: flex; align-items: center; gap: .75rem; margin: 1rem 0 0; color: var(--soft); font-size: .875rem; }
+.au-or::before, .au-or::after { content: ""; flex: 1; height: 1px; background: #D5DBE6; }
+
+/* ---------- v3.00: PAG-ALAM KUNG NAKA-JOIN SA AD ANG PC + PROFILE CARD ---------- */
+.au-sso-wait { margin-bottom: 1rem; }
+.au-sso-wait .au-avatar { color: var(--koppel); }
+.au-sso-wait .au-who b { color: var(--soft); }
+/* v3.00: checking animation sa profile card (umiikot na singsing sa avatar) */
+.au-card .au-avatar { position: relative; }
+.au-card.is-checking .au-avatar::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--koppel); border-right-color: var(--koppel); animation: au-spin .8s linear infinite; }
+.au-card.is-checking { border-color: #B9C8E4; }
+.au-spin { flex: none; width: 1.1rem; height: 1.1rem; border: 2px solid #C9D4E8; border-top-color: var(--koppel); border-radius: 50%; animation: au-spin .8s linear infinite; }
+@keyframes au-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .au-spin, .au-card.is-checking .au-avatar::after { animation-duration: 2s; } }
+.au-sso-card { margin-bottom: .75rem; cursor: default; }
+.au-sso-none .au-note { margin: .25rem 0 1rem; }
+.au-sso-pc { margin: -.35rem 0 1.25rem .15rem; font-size: .8rem; color: var(--soft); }
+[hidden] { display: none !important; }

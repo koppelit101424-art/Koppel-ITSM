@@ -18,6 +18,7 @@ include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
 require_once __DIR__ . '/../../../shared/helpers/permissions.php';
 require_once __DIR__ . '/ticket_list_row.php';
+require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
 
 header('Content-Type: application/json; charset=utf-8');
 $me = (int) $_SESSION['user_id'];
@@ -36,7 +37,7 @@ $ctx = [
     'conn'        => $conn,                                   // SLA state ng open ticket (tl_sla_state)
     'me'          => $me,                                     // NEW / UPDATED ng user na ito
 ];
-$visible = fn($t) => $t && ($canAll || (int) $t['assigned_to'] === $me);
+$visible = fn($t) => $t && tf_can_see($conn, $t['assigned_to'], $me);   // Triage o sa kanya (ticket_flow.php)
 
 // Lahat ng nagbago mula sa "since" (bagong ticket o may bagong log)
 if (isset($_GET['since'])) {

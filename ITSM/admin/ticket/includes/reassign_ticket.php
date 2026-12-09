@@ -4,9 +4,12 @@
  *  REASSIGN TICKET (AJAX)
  * ============================================================================
  *  ANO ITO : Palit ng naka-assign na IT staff ng ticket (o Unassigned).
- *              - unang assign       -> status "in progress"
- *              - Unassigned         -> status "waiting for support"
- *              - reassign lang      -> walang palit ng status
+ *              - mula Triage / walang assigned papunta sa tao -> "in progress"
+ *                (Assign, Assign to me)
+ *              - pasa mula sa isang tao papunta sa iba        -> "escalated"
+ *                (kapag aktibo pa ang ticket; hindi ang resolved / canceled)
+ *              - Unassigned / ibinalik sa Triage              -> "waiting for support"
+ *            (shared/helpers/ticket_flow.php: tf_is_unassigned)
  *            May log at email (pagkatapos sumagot sa browser).
  *  GAMIT   : POST ?page=ticket/includes/reassign_ticket  { ticket_id, admin_id }
  *            (assets/js/admin_tickets.js, admin_ticket_view.js)
@@ -19,6 +22,7 @@ include __DIR__ . '/../../../includes/db.php';
 // PERMISSIONS (kapag naka-ON ang module)
 require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
 require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';    // tv_notify (realtime)
+require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';    // automatic na status
 perm_require($conn, 'atickets.reassign', true);
 
 $ticket_id = $_POST['ticket_id'] ?? null;
@@ -94,6 +98,12 @@ if (strtolower((string) $current['status']) === 'closed') {
     echo json_encode(['success' => false, 'message' => 'A closed ticket cannot be reassigned.']);
     exit;
 }
+/* Triage: kahit sino ay puwedeng mag-claim / mag-assign; may assignee na: siya lang ang makakapasa */
+if (!tf_can_see($conn, $current['assigned_to'], (int) $_SESSION['user_id'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'This ticket is assigned to someone else.']);
+    exit;
+}
 
 $userName = function ($id) use ($conn) {
     $st = $conn->prepare("SELECT fullname FROM user_tb WHERE user_id = ?");
@@ -104,17 +114,27 @@ $userName = function ($id) use ($conn) {
     return $r['fullname'] ?? null;
 };
 
-$was_unassigned  = empty($current['assigned_to']);
+$was_unassigned  = tf_is_unassigned($current['assigned_to']);   // NULL / 0 / 1 (Triage)
 $old_assigned_id = (int) $current['assigned_to'];
 $old_status      = (string) $current['status'];
 $old_name        = $old_assigned_id ? ($userName($old_assigned_id) ?? 'Unassigned') : 'Unassigned';
 
-if ($admin_id === 0) {
-    // UNASSIGN
-    $stmt = $conn->prepare("UPDATE ticket_tb SET assigned_to = NULL, status = 'waiting for support' WHERE ticket_id = ?");
-    $stmt->bind_param('i', $ticket_id);
-    $new_status = 'waiting for support';
-    $new_name   = 'Unassigned';
+$old_lc   = strtolower($old_status);
+$is_open  = !in_array($old_lc, tf_final_statuses(), true);
+$action   = 'update';
+if ($admin_id === 0 || $admin_id === TF_TRIAGE_ID) {
+    // UNASSIGN / balik sa Triage
+    if ($admin_id === TF_TRIAGE_ID) {
+        $stmt = $conn->prepare("UPDATE ticket_tb SET assigned_to = ?, status = IF(LOWER(status) IN ('canceled','resolved','closed'), status, 'waiting for support') WHERE ticket_id = ?");
+        $stmt->bind_param('ii', $admin_id, $ticket_id);
+        $new_status = $is_open ? 'waiting for support' : $old_status;
+        $new_name   = 'Triage';
+    } else {
+        $stmt = $conn->prepare("UPDATE ticket_tb SET assigned_to = NULL, status = IF(LOWER(status) IN ('canceled','resolved','closed'), status, 'waiting for support') WHERE ticket_id = ?");
+        $stmt->bind_param('i', $ticket_id);
+        $new_status = $is_open ? 'waiting for support' : $old_status;
+        $new_name   = 'Unassigned';
+    }
 } else {
     // Admin lang ang puwedeng i-assign
     $st = $conn->prepare("SELECT fullname FROM user_tb WHERE user_id = ? AND user_type = 'admin'");
@@ -127,12 +147,17 @@ if ($admin_id === 0) {
         echo json_encode(['success' => false, 'message' => 'Please choose a valid IT staff.']);
         exit;
     }
-    if ($was_unassigned) {
-        // ASSIGN FIRST TIME
+    if ($was_unassigned && $is_open) {
+        // MULA TRIAGE -> TAO (Assign / Assign to me): in progress
         $stmt = $conn->prepare("UPDATE ticket_tb SET assigned_to = ?, status = 'in progress' WHERE ticket_id = ?");
         $new_status = 'in progress';
+    } elseif (!$was_unassigned && $old_assigned_id !== $admin_id && $is_open) {
+        // PASA SA IBANG TAO: escalated
+        $stmt = $conn->prepare("UPDATE ticket_tb SET assigned_to = ?, status = 'escalated' WHERE ticket_id = ?");
+        $new_status = 'escalated';
+        $action     = 'escalated';
     } else {
-        // REASSIGN ONLY
+        // Pareho ang tao, o tapos na ang ticket: assignee lang
         $stmt = $conn->prepare("UPDATE ticket_tb SET assigned_to = ? WHERE ticket_id = ?");
         $new_status = $old_status;
     }
@@ -159,9 +184,9 @@ if ($old_status != $new_status) {
     $stmt = $conn->prepare("
         INSERT INTO ticket_logs
         (ticket_id, changed_by, action_type, field_name, old_value, new_value, created_at, is_public)
-        VALUES (?, ?, 'update', 'status', ?, ?, NOW(), 1)
+        VALUES (?, ?, ?, 'status', ?, ?, NOW(), 1)
     ");
-    $stmt->bind_param("iiss", $ticket_id, $changed_by, $old_status, $new_status);
+    $stmt->bind_param("iisss", $ticket_id, $changed_by, $action, $old_status, $new_status);
     $stmt->execute();
     $stmt->close();
 }

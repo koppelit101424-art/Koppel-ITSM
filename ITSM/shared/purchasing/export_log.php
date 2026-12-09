@@ -77,7 +77,7 @@ $val = static function (string $k, $v): string {
     $v = is_scalar($v) ? trim((string) $v) : '';
     return in_array($k, ['status', 'priority', 'order_status', 'goods_received'], true) && $v !== '' ? purch_label($v) : $v;
 };
-$base = static fn(array $d) => [$d['lmr_no'], $d['id'], $d['company'], $d['requestor'], $d['department'], $d['item'], $d['category'], $d['description'],
+$base = static fn(array $d) => [$d['lmr_label'] ?? $d['lmr_no'], $d['id'],          // hindi pa approved: CMPNY-DEPT-YYMM-XXXXX (hindi REQ-…) $d['company'], $d['requestor'], $d['department'], $d['item'], $d['category'], $d['description'],
                                 $d['quantity'], $d['uom'], $d['priority_label'], $d['needed'], $d['remarks'], $d['purchaser'], $d['po']];
 $baseHead = ['LMR No.', 'Request ID', 'Company', 'Requested By', 'Department', 'Item', 'Category', 'Description',
              'Qty', 'UoM', 'Urgency', 'Date Needed', 'Remarks', 'Assigned To', 'PO No.'];

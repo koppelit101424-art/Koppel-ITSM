@@ -17,6 +17,7 @@
 include __DIR__ . '/../../../includes/auth.php';
 include __DIR__ . '/../../../includes/db.php';
 require_once __DIR__ . '/../../../shared/helpers/permissions.php';
+require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
 
 $canAll = perm_allowed($conn, 'atickets.view_all', true);
 if (!$canAll && !perm_allowed($conn, 'atickets.view_assigned', true)) {
@@ -33,7 +34,7 @@ $tickets = [];
 $logs    = [];
 if ($ids) {
     $in  = implode(',', $ids);                   // puro int
-    $own = $canAll ? '' : " AND t.assigned_to = $me";
+    $own = ' AND ' . tf_visible_sql($conn, 't', $me);   // Triage o sa kanya (ticket_flow.php)
     $res = $conn->query("
         SELECT t.ticket_id, t.ticket_number, t.ticket_category, t.impact, t.priority, t.subject,
                t.subject_details, t.issue, t.status, t.date_created,

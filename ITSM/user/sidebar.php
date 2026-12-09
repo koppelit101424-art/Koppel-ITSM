@@ -51,6 +51,7 @@ $navLink = function (string $href, string $icon, string $label, bool $active, st
         <div class="menu-group-title">Support</div>
         <?= $navLink(itsm_href('user', 'feedback'), 'bi bi-chat-square-text', 'Feedback', $page == 'feedback', ' data-nb="feedback"') ?>
         <?= $navLink(itsm_href('user', 'help/center'), 'bi bi-question-circle', 'Help Center', $page == 'help/center') ?>
+        <?= $navLink(itsm_href('user', 'signature'), 'bi bi-pen', 'My Signatures', $page == 'signature') ?>
         <?= $navLink(itsm_href('user', 'about'), 'bi bi-info-circle', 'About ITSM', $page == 'about') ?>
     </div>
 

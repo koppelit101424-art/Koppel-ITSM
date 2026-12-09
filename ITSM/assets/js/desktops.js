@@ -228,6 +228,8 @@ jQuery(function ($) {
             this.textContent = show(val);
             this.classList.toggle('dsk-empty', !(val && String(val).trim()));
         });
+        // Naka-link na parts + History (assets/js/asset_tools.js)
+        if (window.assetDesktopFill) window.assetDesktopFill(d.id);
         updateNav();
     }
 

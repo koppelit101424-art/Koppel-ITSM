@@ -108,7 +108,7 @@ mysqli_report($reportMode);
 
 $n = count($done);
 if (function_exists('log_activity')) {
-    log_activity('cancel', 'purchasing', 'cancelled ' . ($one ? '1 item of ' : '') . 'Purchasing LMR ' . $lmrNo, ['request_ids' => array_keys($done), 'reason' => $reason], 'warning');
+    log_activity('cancel', 'purchasing', 'cancelled ' . ($one ? '1 item of ' : '') . 'Purchasing LMR ' . purch_lmr_label($conn, $lmrNo), ['request_ids' => array_keys($done), 'reason' => $reason], 'warning');
 }
 $reply(200, ['success' => true, 'ids' => array_keys($done),
-             'message' => $lmrNo . ($one ? ': item cancelled.' : ' was cancelled (' . $n . ' item' . ($n === 1 ? '' : 's') . ').')]);
+             'message' => purch_lmr_label($conn, $lmrNo) . ($one ? ': item cancelled.' : ' was cancelled (' . $n . ' item' . ($n === 1 ? '' : 's') . ').')]);

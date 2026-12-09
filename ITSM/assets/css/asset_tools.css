@@ -1,0 +1,81 @@
+/*
+ * ============================================================================
+ *  ASSET TOOLS  (History timeline, status sa Details, Audit & Check page)
+ * ============================================================================
+ *  ANO ITO : Itsura ng assets/js/asset_tools.js, asset_audit.js at ng
+ *            admin/inventory/asset_audit.php.
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/asset_tools.css">
+ *  DATA    : —
+ *  OUTPUT  : CSS lang
+ * ============================================================================
+ */
+
+/* ---------- HISTORY TIMELINE ---------- */
+.ah-list { list-style: none; margin: 0; padding: 0; position: relative; }
+.ah-list::before { content: ""; position: absolute; left: 15px; top: 6px; bottom: 6px; width: 2px; background: #e2e8f0; }
+.ah-row { position: relative; display: flex; gap: .75rem; padding: .35rem 0; }
+.ah-dot {
+    position: relative; z-index: 1; flex: none; width: 32px; height: 32px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .85rem;
+    background: #f1f5f9; color: #475569; border: 2px solid #fff; box-shadow: 0 0 0 1px #e2e8f0;
+}
+.ah-blue   { background: #dbeafe; color: #1e40af; }
+.ah-green  { background: #dcfce7; color: #166534; }
+.ah-amber  { background: #fef3c7; color: #92400e; }
+.ah-red    { background: #fee2e2; color: #991b1b; }
+.ah-indigo { background: #e0e7ff; color: #3730a3; }
+.ah-gray   { background: #f1f5f9; color: #475569; }
+.ah-body { min-width: 0; flex: 1; padding-top: .3rem; }
+.ah-title { font-weight: 600; font-size: .9rem; color: #0f172a; }
+.ah-item { font-size: .8rem; color: #334155; }
+.ah-item i { margin-right: .3rem; opacity: .6; }
+.ah-detail { font-size: .8rem; color: #475569; word-break: break-word; }
+.ah-note { font-size: .8rem; color: #334155; background: #f8fafc; border-left: 3px solid #cbd5e1; padding: .2rem .5rem; margin-top: .2rem; white-space: pre-wrap; word-break: break-word; }
+.ah-meta { font-size: .72rem; color: #94a3b8; margin-top: .1rem; }
+.ah-empty { color: #94a3b8; font-size: .85rem; padding: .5rem 0; }
+.ah-empty i { margin-right: .4rem; }
+.ah-prev { font-size: .85rem; background: #eff6ff; color: #1e3a8a; border-radius: .5rem; padding: .45rem .7rem; margin-bottom: .6rem; }
+.ah-prev i { margin-right: .4rem; }
+.ah-scroll { max-height: 360px; overflow-y: auto; padding-right: .25rem; }
+
+/* ---------- ITEM DETAILS: status ---------- */
+.asd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.asd-grid label { display: block; font-size: .75rem; color: #64748b; margin-bottom: .15rem; }
+.asd-grid > div > span { font-weight: 600; font-size: .9rem; word-break: break-word; }
+@media (max-width: 767.98px) { .asd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- AUDIT & CHECK PAGE ---------- */
+.aa-tabs .nav-link { font-weight: 600; }
+.aa-card { background: #fff; border: 1px solid #e2e8f0; border-radius: .85rem; padding: 1rem 1.1rem; }
+.aa-scan { display: flex; gap: .5rem; }
+.aa-scan input { font-size: 1.1rem; }
+.aa-progress { height: .6rem; border-radius: 999px; }
+.aa-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.aa-num { border: 1px solid #e2e8f0; border-radius: .75rem; padding: .6rem .8rem; }
+.aa-num b { display: block; font-size: 1.4rem; line-height: 1.1; }
+.aa-num span { font-size: .78rem; color: #64748b; }
+.aa-num.aa-ok b { color: #166534; }
+.aa-num.aa-bad b { color: #b91c1c; }
+.aa-num.aa-warn b { color: #b45309; }
+.aa-feed { list-style: none; padding: 0; margin: 0; max-height: 340px; overflow-y: auto; }
+.aa-feed li { display: flex; align-items: center; gap: .6rem; padding: .4rem .2rem; border-bottom: 1px solid #f1f5f9; font-size: .88rem; }
+.aa-feed li .aa-res { flex: none; }
+.aa-feed li .aa-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aa-flash { animation: aaFlash 1.2s ease-out; }
+@keyframes aaFlash { from { background: #fef9c3; } to { background: transparent; } }
+.aa-list { max-height: 360px; overflow-y: auto; }
+.aa-list table { font-size: .86rem; }
+.aa-camera { width: 100%; max-height: 260px; border-radius: .6rem; background: #0f172a; }
+
+/* Data check */
+.dc-item { border: 1px solid #e2e8f0; border-radius: .75rem; margin-bottom: .6rem; background: #fff; }
+.dc-head { display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem; cursor: pointer; user-select: none; }
+.dc-head .dc-n { flex: none; min-width: 2.2rem; text-align: center; font-weight: 700; border-radius: 999px; padding: .1rem .5rem; font-size: .85rem; }
+.dc-error .dc-n { background: #fee2e2; color: #991b1b; }
+.dc-warn  .dc-n { background: #fef3c7; color: #92400e; }
+.dc-info  .dc-n { background: #e0e7ff; color: #3730a3; }
+.dc-zero  .dc-n { background: #dcfce7; color: #166534; }
+.dc-title { font-weight: 600; }
+.dc-hint { font-size: .8rem; color: #64748b; }
+.dc-body { border-top: 1px solid #f1f5f9; padding: .4rem .9rem .7rem; max-height: 320px; overflow-y: auto; }
+.dc-body table { font-size: .85rem; margin: 0; }

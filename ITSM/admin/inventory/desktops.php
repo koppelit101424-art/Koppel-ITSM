@@ -178,5 +178,9 @@ $dskStats = [
 <?php include __DIR__ . '/includes/desktop_modal.php'; ?>
 <script src="../assets/js/table_view_mode.js"></script>
 <script src="../assets/js/assets_page.js"></script>
+<?php if (!empty($dskAssetOn)): ?>
+<link rel="stylesheet" href="../assets/css/asset_tools.css">
+<script src="../assets/js/asset_tools.js"></script>
+<?php endif; ?>
 <script src="../assets/js/desktops.js"></script>
 <script src="../assets/js/desktops_page.js"></script>

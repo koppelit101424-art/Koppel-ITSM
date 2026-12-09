@@ -23,7 +23,7 @@
 .lp-t-gray  { --c: #6b7280; --bg: #f3f4f6; }
 
 /* ---------- PIPELINE (stage -> stage) ---------- */
-.lp-pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem; }
+.lp-pipe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
 .lp-stage {
     position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: .6rem;
     align-items: center; padding: .75rem .8rem; border: 1px solid #eef0f4; border-radius: .75rem; background: #fff; text-align: left;

@@ -9,24 +9,63 @@ $filterType = $_GET['type'] ?? '';
 $dateFrom = $_GET['date_from'] ?? '';
 $dateTo = $_GET['date_to'] ?? '';            
 $filterCondition = $_GET['condition'] ?? '';
+$filterLocation = $_GET['location'] ?? '';   // desktop_area_tb (asset_ledger.php)
+
+// ASSET LEDGER: status / location / archive (admin/inventory/includes/asset_ledger.php)
+require_once __DIR__ . '/asset_ledger.php';
+$assetOn = asset_ready($conn);
+
+/*
+ * ----------------------------------------------------------------------------
+ *  TAB: Equipment | Consumables  (GET kind)
+ * ----------------------------------------------------------------------------
+ *  ANO ITO : Hiwalay ang hindi nauubos (Equipment: asset / bulk) at ang
+ *            nauubos (Consumables). Batay sa Tracking mode ng item type
+ *            (Audit & Check > Item types; asset_tracking_sql()).
+ *  DATA    : kind = equipment | consumables | all
+ *            Walang kind sa Assets page -> equipment; ?view_item=ID -> ang tab
+ *            ng item na iyon; status=consumable -> consumables.
+ *            Ibang page na nag-i-include nito (hal. Dashboard) -> all.
+ *  OUTPUT  : $filterKind, $kindSql (dagdag na AND), $kindTypeSql (sa item_type t)
+ * ----------------------------------------------------------------------------
+ */
+$filterKind = is_string($_GET['kind'] ?? null) ? $_GET['kind'] : '';
+if (!in_array($filterKind, ['equipment', 'consumables', 'all'], true)) {
+    $filterKind = '';
+    if (($_GET['page'] ?? '') !== 'inventory/all_assets') $filterKind = 'all';
+    elseif ($filterStatus === 'consumable' || $filterStatus === 'consumed') $filterKind = 'consumables';
+    elseif (ctype_digit((string) ($_GET['view_item'] ?? ''))) {
+        $kvId = (int) $_GET['view_item'];
+        $kv = $conn->query('SELECT ' . ($assetOn ? asset_tracking_sql() : "IF(i.type_id = 8, 'consumable', 'asset')")
+                         . " FROM item_tb i LEFT JOIN item_type t ON t.type_id = i.type_id WHERE i.item_id = $kvId");
+        $filterKind = ($kv && ($kv->fetch_row()[0] ?? '') === 'consumable') ? 'consumables' : 'equipment';
+    } else $filterKind = 'equipment';
+}
+$kindTrackSql = $assetOn ? asset_tracking_sql() : "IF(i.type_id = 8, 'consumable', 'asset')";
+$kindSql = $filterKind === 'consumables' ? " AND $kindTrackSql = 'consumable'"
+         : ($filterKind === 'equipment' ? " AND $kindTrackSql <> 'consumable'" : '');
+// item_type lang (t): pareho ng asset_tracking_sql() pero walang i
+$kindTypeSql = $assetOn ? "COALESCE(t.tracking_mode, IF(t.type_id = 8, 'consumable', 'asset'))" : "IF(t.type_id = 8, 'consumable', 'asset')";
+$kindTypeWhere = $filterKind === 'consumables' ? " WHERE $kindTypeSql = 'consumable'"
+               : ($filterKind === 'equipment' ? " WHERE $kindTypeSql <> 'consumable'" : '');
 
 // Fetch items
 $itemsArr = [];
-$itemQuery = $conn->query("SELECT DISTINCT name FROM item_tb ORDER BY name ASC");
+$itemQuery = $conn->query("SELECT DISTINCT i.name FROM item_tb i LEFT JOIN item_type t ON t.type_id = i.type_id WHERE 1=1" . $kindSql . " ORDER BY i.name ASC");
 while($i = $itemQuery->fetch_assoc()){
     $itemsArr[] = $i['name'];
 }
 
 // Fetch brands
 $brandsArr = [];
-$brandQuery = $conn->query("SELECT DISTINCT brand FROM item_tb ORDER BY brand ASC");
+$brandQuery = $conn->query("SELECT DISTINCT i.brand FROM item_tb i LEFT JOIN item_type t ON t.type_id = i.type_id WHERE 1=1" . $kindSql . " ORDER BY i.brand ASC");
 while($b = $brandQuery->fetch_assoc()){
     $brandsArr[] = $b['brand'];
 }
 
 // Fetch types
 $typesArr = [];
-$typeQuery = $conn->query("SELECT type_id, type_name FROM item_type ORDER BY type_name ASC");
+$typeQuery = $conn->query("SELECT t.type_id, t.type_name FROM item_type t" . $kindTypeWhere . " ORDER BY t.type_name ASC");
 while($t = $typeQuery->fetch_assoc()){
     $typesArr[] = $t;
 }
@@ -37,6 +76,7 @@ $sql = inventory_base_sql();
 
 $params = [];
 $types = "";
+$sql .= $kindSql;   // tab: Equipment | Consumables
 
 if($filterItem){
     $sql .= " AND i.name = ?";
@@ -56,7 +96,36 @@ if($filterType){
     $types .= "i";
 }
 
-if($filterStatus){
+// Archive: nakatago maliban kung "Archived" ang pinili
+if ($assetOn && $filterStatus !== 'archived') {
+    $sql .= " AND IFNULL(i.is_archived, 0) = 0";
+}
+if ($assetOn && $filterLocation !== '') {
+    $sql .= " AND i.location_id = ?";
+    $params[] = (int) $filterLocation;
+    $types .= "i";
+}
+
+if ($assetOn && $filterStatus) {
+    // Bagong status (iisang tuntunin: asset_state_sql)
+    //   use       = Deployed + Borrowed + Installed (dating "In use")
+    //   attention = In Repair + Missing + No record (kailangang asikasuhin)
+    $stateSql = asset_state_sql();
+    if ($filterStatus === 'low') {
+        $lowT = (int) ($conn->query("SELECT setting_value FROM system_settings WHERE setting_key = 'low_stock_threshold'")->fetch_row()[0] ?? 5);
+        $sql .= " AND i.quantity > 0 AND i.quantity <= " . $lowT;
+    } elseif ($filterStatus === 'use') {
+        $sql .= " AND $stateSql IN ('deployed', 'borrowed', 'installed')";
+    } elseif ($filterStatus === 'consumable') {
+        $sql .= " AND " . asset_tracking_sql() . " = 'consumable'";
+    } elseif ($filterStatus === 'attention') {
+        $sql .= " AND $stateSql IN ('repair', 'missing', 'unknown')";
+    } elseif (isset(asset_states()[$filterStatus])) {
+        $sql .= " AND $stateSql = ?";
+        $params[] = $filterStatus;
+        $types .= "s";
+    }
+} elseif($filterStatus){
     if($filterStatus == "stock"){
         $sql .= " AND i.quantity > 0";
     }

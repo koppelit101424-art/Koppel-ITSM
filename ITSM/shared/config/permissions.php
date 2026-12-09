@@ -124,6 +124,8 @@ if (!function_exists('perm_catalog')) {
                         'assets.return'      => ['Return', 'status', 'Mark items as returned'],                           // ajax=return_transaction
                         'assets.qr'          => ['Generate QR', 'create', 'Create missing QR codes'],                      // inventory/includes/generate_missing_qr
                         'assets.export'      => ['Export', 'export', 'Download as CSV'],
+                        'assets.status'      => ['Change status / location', 'status', 'In repair, missing, retired, disposed; move location; install in a desktop'], // ajax=asset_update
+                        'assets.audit'       => ['Audit & data check', 'manage', 'Scan assets in a physical audit and fix record problems'],              // ?page=inventory/asset_audit, ajax=asset_audit_*, asset_check
                     ]],
                     'transactions' => ['label' => 'Issuance', 'icon' => 'bi-arrow-left-right', 'actions' => [
                         'tx.view'            => ['View', 'view', 'See all issuances and returns'],                         // ?page=inventory/transactions
@@ -147,6 +149,20 @@ if (!function_exists('perm_catalog')) {
                         'creds.delete'       => ['Delete', 'delete', 'Remove credentials'],                                // ajax=credential_delete
                         'creds.import'       => ['Import', 'create', 'Add many from a CSV file'],                          // ajax=import_credentials
                         'creds.export'       => ['Export', 'export', 'Download with passwords as CSV'],                    // ajax=export_credentials
+                    ]],
+                    'netmon' => ['label' => 'Network Monitor', 'icon' => 'bi-activity', 'actions' => [
+                        'netmon.view'        => ['View', 'view', 'See the uptime board, details and incidents; Check now'],   // ?page=netmon/board, netmon/incidents, ajax=netmon_list|get|chart|events|check
+                        'netmon.reveal'      => ['Show / copy passwords', 'view', 'See or copy saved login passwords'],     // ajax=netmon_secret
+                        'netmon.create'      => ['Add', 'create', 'Add or copy a monitored branch / server'],              // ajax=netmon_save (bago), netmon_clone
+                        'netmon.edit'        => ['Edit', 'edit', 'Change details, logins, pause and maintenance'],         // ajax=netmon_save (edit), netmon_pause, netmon_maint
+                        'netmon.delete'      => ['Delete', 'delete', 'Remove an entry and its history'],                   // ajax=netmon_delete
+                    ]],
+                    'pcinv' => ['label' => 'PC Inventory', 'icon' => 'bi-pc-display', 'actions' => [
+                        'apcinv.view'   => ['View', 'view', 'See the PC / device list and details'],                        // ?page=pcinv/devices, ajax=pcinv_list|get
+                        'apcinv.scan'   => ['Scan now', 'manage', 'Run a network scan and manage scan ranges'],             // ajax=pcinv_scan
+                        'apcinv.edit'   => ['Edit', 'edit', 'Edit a device, link an asset, delete'],                        // ajax=pcinv_save|delete|link
+                        'apcinv.rdp'    => ['Connect RDP', 'manage', 'Open a remote desktop session to a PC'],              // ajax=pcinv_rdp
+                        'apcinv.creds'  => ['Show / copy passwords', 'view', 'See or copy saved device passwords'],         // ajax=pcinv_cred
                     ]],
                     'announcements' => ['label' => 'Announcements', 'icon' => 'bi-megaphone', 'actions' => [
                         'aannounce.view'     => ['View', 'view', 'See posted announcements in the admin portal'],          // admin ?page=announcement/announcements
@@ -231,9 +247,9 @@ if (!function_exists('perm_catalog')) {
                             array_merge($requester, ['dashboard.view', 'atickets.view_all', 'atickets.view_assigned', 'atickets.create',
                                 'atickets.reply', 'atickets.update', 'aitlmr.view', 'aitlmr.create', 'aitlmr.edit', 'aitlmr.status',
                                 'aitlmr.recommend', 'aitlmr.issuance', 'aitlmr.print', 'aitlmr.export', 'sla.view', 'assets.view', 'assets.create',
-                                'assets.edit', 'assets.issue', 'assets.return', 'assets.qr', 'assets.export', 'tx.view', 'tx.edit',
+                                'assets.edit', 'assets.issue', 'assets.return', 'assets.qr', 'assets.export', 'assets.status', 'assets.audit', 'tx.view', 'tx.edit',
                                 'tx.print', 'tx.export', 'desktops.view', 'desktops.create', 'desktops.edit', 'desktops.assign', 'desktops.qr',
-                                'desktops.export', 'creds.view', 'users.view', 'aannounce.view'])],
+                                'desktops.export', 'creds.view', 'apcinv.view', 'apcinv.scan', 'apcinv.rdp', 'users.view', 'aannounce.view'])],
             'viewer' => ['View only', 'Can see lists but cannot change anything', array_values(array_filter(array_keys(perm_keys()),
                             static fn($k) => in_array(perm_type($k), ['view'], true) && $k !== 'creds.reveal'))],
             'everything' => ['Full access', 'Every action in both portals (like an admin)',

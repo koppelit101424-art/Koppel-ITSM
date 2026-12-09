@@ -131,6 +131,7 @@ if (!function_exists('notif_ready')) {
             'asset'    => ['asset_new'],
             'issued'   => ['asset_issued'],
             'feedback' => ['fb_new', 'fb_update'],
+            'netmon'   => ['netmon_down', 'netmon_up', 'netmon_cert', 'netmon_domain'],    // Network Monitor (Down / Up ulit / malapit mag-expire)
         ];
     }
 
@@ -206,6 +207,11 @@ if (!function_exists('notif_ready')) {
                 return 'index.php?page=ticket/purch_lmr&request_id=' . (int) $n['ref_id'];
             case 'asset_new':
                 return 'index.php?page=inventory/all_assets';
+            case 'netmon_down':
+            case 'netmon_up':
+            case 'netmon_cert':
+            case 'netmon_domain':
+                return $portal === 'admin' ? 'index.php?page=netmon/board&monitor=' . (int) $n['ref_id'] : 'index.php';
             case 'asset_issued':
                 return $portal === 'admin' ? 'index.php?page=inventory/transactions' : 'index.php?page=transaction/transactions';
         }

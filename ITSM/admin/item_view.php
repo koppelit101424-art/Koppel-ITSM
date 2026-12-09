@@ -67,6 +67,21 @@ $item = $result->fetch_assoc();
 if (!$item) {
     die("Item not found.");
 }
+
+/* ASSET STATUS AT LOCATION (asset_ledger.php; walang history dito: public ang QR page) */
+$ivState = null;
+$ivLocation = '';
+require_once __DIR__ . '/inventory/includes/asset_ledger.php';
+if (asset_ready($conn)) {
+    $ivSt = $conn->prepare('SELECT ' . asset_state_sql() . ' st, aloc.area FROM item_tb i LEFT JOIN item_type t ON t.type_id = i.type_id '
+                         . asset_base_joins() . ' WHERE i.item_id = ?');
+    $ivId = (int) $item_id;
+    $ivSt->bind_param('i', $ivId);
+    $ivSt->execute();
+    $ivRow = $ivSt->get_result()->fetch_assoc();
+    $ivSt->close();
+    if ($ivRow) { $ivState = asset_state_label((string) $ivRow['st']); $ivLocation = (string) ($ivRow['area'] ?? ''); }
+}
 ?>
 
 <!DOCTYPE html>
@@ -168,6 +183,13 @@ h2 {
 
             <div class="label">Condition</div>
             <div class="value"><?= htmlspecialchars($item['condition_name'] ?? 'N/A') ?></div>
+            <?php if ($ivState !== null): ?>
+            <div class="label">Asset Status</div>
+            <div class="value"><?= htmlspecialchars($ivState) ?></div>
+
+            <div class="label">Location</div>
+            <div class="value"><?= htmlspecialchars($ivLocation !== '' ? $ivLocation : 'N/A') ?></div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

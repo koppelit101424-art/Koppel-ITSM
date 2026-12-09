@@ -19,7 +19,7 @@
  *                         Source, Purchaser, Remarks
  *
  *            Itaas: header, REQUEST PIPELINE (Pending -> Proceed Request ->
- *            On Stock -> Closed, at Ended: Rejected / Canceled; click = filter),
+ *            Closed, at Ended: Rejected / Canceled; click = filter),
  *            NEEDS ACTION (Overdue, Due in 7 days, Pending 7+ days); skeleton
  *            habang nag-iinit ang table. Galaw: assets/js/lmr_page.js
  *
@@ -46,6 +46,7 @@ if (!perm_allowed($conn, 'aitlmr.view')) {
     return;
 }
 
+lmr_auto_close_pending($conn);   // Pending na N araw na (Age) -> Closed, may markang "From Pending"
 $rows     = lmr_rows($conn);
 $statuses = lmr_statuses();
 
@@ -103,6 +104,7 @@ $lmrNos = count(array_unique(array_filter(array_map(static fn($r) => (string) $r
 <link rel="stylesheet" href="../assets/css/lmr_table.css">
 <link rel="stylesheet" href="../assets/css/assets_page.css">
 <link rel="stylesheet" href="../assets/css/lmr_page.css">
+<link rel="stylesheet" href="../assets/css/lmr_approval.css">
 
 <!--
   ============================================================================
@@ -127,7 +129,7 @@ $lmrNos = count(array_unique(array_filter(array_map(static fn($r) => (string) $r
     <section class="lp-card lp-pipe-card">
         <div class="lp-card-title"><i class="fa-solid fa-route me-1"></i>Request pipeline</div>
         <div class="lp-pipe" role="group" aria-label="Filter by stage">
-            <?php foreach (['pending' => 'Waiting for review', 'proceed request' => 'Being processed', 'on stock' => 'Ready to issue', 'closed' => 'Done'] as $k => $hint): $s = $statuses[$k]; ?>
+            <?php foreach (['pending' => 'Waiting for review', 'proceed request' => 'Being processed', 'closed' => 'Done'] as $k => $hint): $s = $statuses[$k]; ?>
             <button type="button" class="lp-stage lp-t-<?= $h($s['tone']) ?>" data-lp-stage="<?= $h($k) ?>" title="<?= $h($hint) ?>">
                 <span class="lp-stage-ico"><i class="fa-solid <?= $h($s['icon']) ?>"></i></span>
                 <span class="lp-stage-n" data-lp-count="<?= $h($k) ?>"><?= (int) $counts[$k] ?></span>
@@ -242,6 +244,11 @@ $lmrNos = count(array_unique(array_filter(array_map(static fn($r) => (string) $r
             <button type="button" class="btn btn-sm btn-outline-secondary" data-lmr-page-action="export" data-perm="aitlmr.export" title="Export the requests shown in the table">
                 <i class="fas fa-file-csv me-1"></i> Export CSV
             </button>
+            <?php if (($_SESSION['user_type'] ?? '') === 'admin'): ?>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="laSettingsBtn" title="Approvers and where signatures go on the form">
+                <i class="bi bi-gear me-1"></i> Settings
+            </button>
+            <?php endif; ?>
             <button type="button" class="btn btn-sm btn-primary" data-lmr-page-action="create" data-perm="aitlmr.create">
                 <i class="fas fa-plus me-1"></i> Create LMR
             </button>
@@ -249,6 +256,25 @@ $lmrNos = count(array_unique(array_filter(array_map(static fn($r) => (string) $r
     </div>
 
     <div class="card-body">
+        <!-- For Approval (Pending) | Active Requests | Closed | Archive (ayon sa Age = araw mula sa huling galaw): lmr_requests.js -->
+        <?php
+            $laPendRows = array_filter($rows, static fn($r) => lmr_status_key($r['status']) === 'pending');
+            $laPendLmrs = count(array_unique(array_map(static fn($r) => (string) $r['lmr_no'], $laPendRows)));   // For Approval: isang row bawat LMR
+            // Age + Archive: lampas sa N araw -> Closed (kung Closed) o Archive (kung hindi)
+            $laDays = la_archive_days($conn);
+            $laTabN = ['other' => 0, 'closed' => 0, 'archive' => 0];
+            foreach ($rows as $r) {
+                $b = lmr_bucket(lmr_status_key($r['status']), lmr_row_age($r), $laDays, (string) ($r['arch_flag'] ?? '') === '1');
+                if (isset($laTabN[$b])) $laTabN[$b]++;
+            }
+        ?>
+        <div class="la-tabs" role="tablist" aria-label="IT LMR lists">
+            <button type="button" class="la-tab" role="tab" data-la-tab="approval" aria-selected="false"><i class="bi bi-pen"></i>For Approval<span class="la-tab-n" data-la-n="approval"><?= $laPendLmrs ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-la-tab="other" aria-selected="false"><i class="bi bi-arrow-repeat"></i>Active Requests<span class="la-tab-n" data-la-n="other"><?= $laTabN['other'] ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-la-tab="closed" aria-selected="false" title="Closed requests with no activity for <?= $laDays ?> days"><i class="bi bi-lock"></i>Closed<span class="la-tab-n" data-la-n="closed"><?= $laTabN['closed'] ?></span></button>
+            <button type="button" class="la-tab" role="tab" data-la-tab="archive" aria-selected="false" title="Archived by hand, or not closed and no activity for <?= $laDays ?> days"><i class="bi bi-archive"></i>Archive<span class="la-tab-n" data-la-n="archive"><?= $laTabN['archive'] ?></span></button>
+        </div>
+        <p class="la-tab-note" id="laTabNote" hidden><i class="bi bi-info-circle"></i><span></span></p>
         <?php include __DIR__ . '/../inventory/includes/table_skeleton.php';   // skeleton habang nag-iinit ang table ?>
         <!-- Naka-apply na "Needs action" filter -->
         <div class="lp-focus d-none" id="lpFocus">
@@ -694,7 +720,10 @@ window.LMR = {
     users:        <?= json_encode($users, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>,
     purchasers:   <?= json_encode($purchasers, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>,
     assetItems:   <?= json_encode($assetItems, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>,
-    assetDescs:   <?= json_encode($assetDescs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>
+    assetDescs:   <?= json_encode($assetDescs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+    sigPage:      <?= json_encode(itsm_href('admin', 'signature')) ?>,
+    sampleLmr:    <?= json_encode((string) ($rows[0]['lmr_no'] ?? '')) ?>,
+    archiveDays:  <?= (int) $laDays ?>
 };
 </script>
 <script src="../assets/js/table_view_mode.js"></script>
@@ -703,4 +732,6 @@ window.LMR = {
 <script src="../assets/js/assets_page.js"></script>
 <script src="../assets/js/lmr_requests.js"></script>
 <script src="../assets/js/lmr_page.js"></script>
+<?php include __DIR__ . '/includes/lmr_approval_modals.php';   // Approve / Sign + Settings (approvers, lugar ng signature) ?>
+<script src="../assets/js/lmr_approval.js"></script>
 <?php $conn->close(); ?>

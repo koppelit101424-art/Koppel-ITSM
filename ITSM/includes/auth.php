@@ -40,6 +40,13 @@ itsm_session_start('admin');
 require_once __DIR__ . '/../shared/helpers/impersonate.php';
 itsm_imp_boot();
 
+/*
+ * CONSULTATION MODE (Admin > System Consultations): nakakaikot pero walang
+ * nase-save. Harang dito, gaya ng "View as". shared/helpers/consult.php
+ */
+require_once __DIR__ . '/../shared/helpers/consult.php';
+itsm_consult_boot();
+
 
 itsm_slot_boot();
 

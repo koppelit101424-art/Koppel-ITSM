@@ -1,0 +1,1 @@
+Live status: the PC now tells Koppel ITSM how often it reports, so ITSM shows it Offline within minutes when it is turned off or disconnected.

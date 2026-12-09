@@ -9,6 +9,7 @@ include 'includes/db.php';
 
 // Mailer helper: iisang SMTP setup para sa lahat ng email (shared/helpers/mailer.php)
 require_once __DIR__ . '/shared/helpers/mailer.php';
+require_once __DIR__ . '/shared/helpers/integrations.php';   // v3.00: AD ang may-ari ng password ng ilang user
 
 $message = "";
 $kind = 'error';
@@ -16,6 +17,7 @@ $kind = 'error';
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     $email = trim($_POST['email']);
+    $user  = null;                                   // huwag gamitin ang lumang $user (hal. galing sa db config)
 
     $stmt = $conn->prepare("SELECT user_id, fullname FROM user_tb WHERE email = ?");
     $stmt->bind_param("s", $email);
@@ -26,6 +28,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if ($result->num_rows == 1) {
 
         $user = $result->fetch_assoc();
+    }
+    if (!empty($user) && (int) integ_user($conn, (int) $user['user_id'])['dbms_on'] === 1) {
+        // Database account ang password: ang DBA ang nagpapalit
+        $message = 'This account signs in with its database account password. Ask the database admin to reset it.';
+        $kind = 'info';
+        log_activity('password_reset_request', 'auth', 'asked for a password reset, but the account signs in with a database account',
+            ['email' => $email], 'info', ['id' => $user['user_id'], 'name' => $user['fullname']]);
+    } elseif (!empty($user)) {                       // (naka-AD: puwede rin ang ITSM password, kaya puwedeng i-reset)
 
         $token = bin2hex(random_bytes(32));
         $expiry = date("Y-m-d H:i:s", strtotime("+1 hour"));
@@ -94,7 +104,7 @@ auth_page_start('Forgot password');
 ?>
 <h1>Forgot your password?</h1>
 <p class="au-text">Enter the email on your account and we will send a link to set a new password.</p>
-<?php auth_note($message, $kind); ?>
+<?php itsm_dummy_mail_note(); auth_note($message, $kind); ?>
 <form method="post" action="<?= itsm_url('forgot-password') ?>" id="auForm" data-busy="Sending">
     <div class="au-field">
         <label for="email">Email</label>

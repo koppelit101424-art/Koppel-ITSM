@@ -55,7 +55,22 @@
         return d;
     }
 
-    window.TicketUI = { esc, initials, cap, fmtSize, extOf, kindOf, FILE_ICON, readJson };
+    /* Attachments (kanang panel): maliit na preview; click = buksan sa viewer ng pop-up */
+    function attTiles(list) {
+        if (!list.length) return '<li class="tv-none">No attachments</li>';
+        return list.map((a, i) => {
+            const k = a.kind === 'image' ? 'image' : (a.kind === 'pdf' ? 'pdf' : kindOf(a.name));
+            const thumb = k === 'image'
+                ? `<img src="${esc(a.url)}" alt="" loading="lazy">`
+                : `<span class="tv-tile-ico tv-fc-${esc(k)}"><i class="fa-solid ${FILE_ICON[k] || 'fa-file'}"></i><b>${esc(extOf(a.name))}</b></span>`;
+            return `<li class="tv-tile">
+                <button type="button" class="tv-tile-btn" data-tv-preview="${i}" title="View ${esc(a.name)}" aria-label="View ${esc(a.name)}">${thumb}</button>
+                <span class="tv-tile-name" title="${esc(a.name)}">${esc(a.name)}</span>
+                <a class="tv-tile-dl" href="${esc(a.url)}" download title="Download" aria-label="Download ${esc(a.name)}"><i class="fa-solid fa-download"></i></a>
+            </li>`;
+        }).join('');
+    }
+    window.TicketUI = { esc, initials, cap, fmtSize, extOf, kindOf, FILE_ICON, readJson, attTiles };
 
     /* =====================================================================
        1. TICKET CHAT
@@ -171,6 +186,142 @@
                 </div>`;
         }
 
+        /* ---------- Tanong ng rating (kind 'rate'): "How was your experience?" ----------
+         *  opts.canRate = true (user portal, may-ari) -> 1-5 stars, saka comment + Submit
+         *  iba (IT)                                   -> paalala lang: PRIVATE ang rating
+         *                                                (CSAT / DSAT lang sa Performance)
+         *  m.rate = { rating, comment, when } kapag na-rate na (sa nag-rate lang ipinapadala)
+         */
+        const RATE_WORDS = ['', 'Very poor', 'Poor', 'Okay', 'Good', 'Excellent'];
+        const RATE_FACE  = ['', 'fa-face-frown', 'fa-face-meh', 'fa-face-meh-blank', 'fa-face-smile', 'fa-face-grin-stars'];
+        const starRow = n => [1, 2, 3, 4, 5].map(i => `<i class="fa-solid fa-star${i > n ? ' off' : ''}"></i>`).join('');
+        const PRIVATE_NOTE = '<div class="tv-rc-private"><i class="fa-solid fa-lock"></i>Private. IT Support won\'t see your rating. It only counts toward the overall satisfaction score.</div>';
+        function rateHtml(m) {
+            if (!opts.canRate) {
+                return `<div class="tv-rc-staff" data-sid="${m.id}">
+                        <i class="fa-solid fa-lock"></i>
+                        <span>Feedback requested from the customer · ${esc(m.time)}. Ratings are private and only count toward CSAT / DSAT.</span>
+                    </div>`;
+            }
+            const r = m.rate;
+            if (r) {
+                return `<div class="tv-rc is-done" data-sid="${m.id}" data-rc="${m.id}">
+                        <span class="tv-rc-badge is-ok"><i class="fa-solid fa-check"></i></span>
+                        <div class="tv-rc-title">Thanks for your feedback!</div>
+                        <div class="tv-rc-given"><span class="tv-rc-mini">${starRow(r.rating)}</span><b>${esc(RATE_WORDS[r.rating] || '')}</b></div>
+                        ${r.comment ? `<div class="tv-rc-comment">${esc(r.comment)}</div>` : ''}
+                        <div class="tv-rc-private"><i class="fa-solid fa-lock"></i>Only you can see this · ${esc(r.when)}</div>
+                    </div>`;
+            }
+            const who = m.name && !/^(triage|it support|you)$/i.test(m.name) ? `<b>${esc(m.name)}</b>` : 'IT Support';
+            return `<div class="tv-rc" data-sid="${m.id}" data-rc="${m.id}">
+                    <span class="tv-rc-badge"><i class="fa-solid fa-star"></i></span>
+                    <div class="tv-rc-title">How was your experience?</div>
+                    <div class="tv-rc-sub">Rate the help you got from ${who} on this ticket.</div>
+                    <div class="tv-rc-stars" role="radiogroup" aria-label="Rating">
+                        ${[1, 2, 3, 4, 5].map(i => `<button type="button" class="tv-rc-star" data-rc-v="${i}" role="radio" aria-checked="false" aria-label="${i} star${i > 1 ? 's' : ''}: ${RATE_WORDS[i]}"><i class="fa-solid fa-star"></i></button>`).join('')}
+                    </div>
+                    <div class="tv-rc-label" aria-live="polite">Tap a star to rate</div>
+                    <div class="tv-rc-more" hidden>
+                        <textarea class="form-control tv-rc-text" rows="2" maxlength="1000" placeholder="Anything you want to add? (optional)"></textarea>
+                        <button type="button" class="btn tv-rc-send" data-rc-send="${m.id}" disabled><i class="fa-solid fa-paper-plane me-1"></i>Submit rating</button>
+                    </div>
+                    ${PRIVATE_NOTE}
+                </div>`;
+        }
+        // Mga rating mula sa server (sync): palitan ang laman ng card kapag nagbago
+        function setRates(list) {
+            let changed = false;
+            (list || []).forEach(x => {
+                const m = msgData.get(x.id) || win.find(w => w.id === x.id);
+                if (!m) return;
+                const before = JSON.stringify(m.rate || null), after = JSON.stringify(x.rate || null);
+                if (before !== after) { m.rate = x.rate || null; changed = true; }
+            });
+            if (changed) render('anchor');
+        }
+        thread.addEventListener('mouseover', e => {
+            const s = e.target.closest('.tv-rc [data-rc-v]');
+            if (!s) return;
+            const card = s.closest('.tv-rc'), v = +s.dataset.rcV;
+            card.querySelectorAll('[data-rc-v]').forEach(b => b.classList.toggle('on', +b.dataset.rcV <= v));
+            rcLabel(card, v);
+        });
+        thread.addEventListener('mouseout', e => {
+            const card = e.target.closest('.tv-rc');
+            if (!card || card.classList.contains('is-done') || card.contains(e.relatedTarget)) return;
+            const v = +(card.dataset.pick || 0);
+            card.querySelectorAll('[data-rc-v]').forEach(b => b.classList.toggle('on', +b.dataset.rcV <= v));
+            rcLabel(card, v);
+        });
+        thread.addEventListener('click', e => {
+            const s = e.target.closest('.tv-rc [data-rc-v]');
+            if (s) {
+                const card = s.closest('.tv-rc'), v = +s.dataset.rcV;
+                const first = !card.dataset.pick;
+                card.dataset.pick = v;
+                card.querySelectorAll('[data-rc-v]').forEach(b => { b.classList.toggle('on', +b.dataset.rcV <= v); b.setAttribute('aria-checked', String(+b.dataset.rcV === v)); });
+                rcLabel(card, v);
+                const more = card.querySelector('.tv-rc-more');
+                more.hidden = false;
+                card.querySelector('.tv-rc-send').disabled = false;
+                if (first) {                                    // ipakita ang comment box (manatili sa ibaba kung nandoon)
+                    const stick = nearBottom();
+                    if (stick) toBottom(); else card.scrollIntoView({ block: 'nearest' });
+                }
+                return;
+            }
+            const send = e.target.closest('[data-rc-send]');
+            if (!send || !opts.onRate) return;
+            const card = send.closest('.tv-rc'), id = +send.dataset.rcSend, v = +(card.dataset.pick || 0);
+            if (!v) return;
+            send.disabled = true;
+            send.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Sending…';
+            Promise.resolve(opts.onRate(id, v, card.querySelector('.tv-rc-text').value.trim()))
+                .then(rate => { if (rate) setRates([{ id, rate }]); })
+                .catch(err => { toast(err.message, 'danger'); send.disabled = false; send.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i>Submit rating'; });
+        });
+        // Label sa ilalim ng stars: mukha + salita (hal. 😀 Excellent)
+        function rcLabel(card, v) {
+            const lb = card.querySelector('.tv-rc-label');
+            if (!lb) return;
+            lb.innerHTML = v ? `<i class="fa-regular ${RATE_FACE[v]}"></i>${RATE_WORDS[v]}` : 'Tap a star to rate';
+            lb.dataset.v = v || '';
+        }
+
+        /* ---------- Sagot ng customer: "Resolved" / "Not resolved" (kind 'confirm') ---------- */
+        function confirmHtml(m) {
+            if (String(m.text).toLowerCase() === 'ask') {        // IT: "Ask customer" (Settings > Tickets)
+                return `<div class="tv-sys tv-sys-confirm is-ask" data-sid="${m.id}">
+                        <span class="tv-sys-ico"><i class="fa-regular fa-circle-question"></i></span>
+                        <span class="tv-sys-text"><b>${esc(m.name)}</b> asked if the problem is fixed.</span>
+                        <span class="tv-sys-time">${esc(m.time)}</span>
+                    </div>`;
+            }
+            const ok = String(m.text).toLowerCase() === 'resolved';
+            return `<div class="tv-sys tv-sys-confirm ${ok ? 'is-ok' : 'is-no'}" data-sid="${m.id}">
+                    <span class="tv-sys-ico"><i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-xmark'}"></i></span>
+                    <span class="tv-sys-text"><b>${esc(m.name)}</b> marked the problem as <b>${ok ? 'Resolved' : 'Not resolved'}</b>.</span>
+                    <span class="tv-sys-time">${esc(m.time)}</span>
+                </div>`;
+        }
+
+        /* Request to reopen (kind 'reopen'): "request|reopened|declined\n<reason>" (ticket_flow.php) */
+        function reopenHtml(m) {
+            const raw = String(m.text || '');
+            const cut = raw.indexOf('\n');
+            const what = (cut < 0 ? raw : raw.slice(0, cut)).trim().toLowerCase();
+            const reason = cut < 0 ? '' : raw.slice(cut + 1);
+            const k = { request:  ['is-ask', 'fa-rotate-left',   'asked to <b>reopen</b> the ticket'],
+                        reopened: ['is-ok',  'fa-circle-check',  '<b>reopened</b> the ticket'],
+                        declined: ['is-no',  'fa-circle-xmark',  '<b>declined</b> the request to reopen'] }[what] || ['is-ask', 'fa-rotate-left', 'updated the reopen request'];
+            return `<div class="tv-sys tv-sys-confirm tv-sys-reopen ${k[0]}" data-sid="${m.id}">
+                    <span class="tv-sys-ico"><i class="fa-solid ${k[1]}"></i></span>
+                    <span class="tv-sys-text"><b>${esc(m.name)}</b> ${k[2]}.${reason ? `<span class="tv-sys-reason">“${esc(reason)}”</span>` : ''}</span>
+                    <span class="tv-sys-time">${esc(m.time)}</span>
+                </div>`;
+        }
+
         /* ---------- Buong thread mula sa "win" ---------- */
         function render(keep) {
             let anchor = null;
@@ -189,7 +340,7 @@
                 msgData.set(m.id, m);
                 const prev = win[i - 1], next = win[i + 1];
                 if (!prev || prev.day !== m.day) html += `<div class="tv-day">${esc(m.date)}</div>`;
-                html += m.kind === 'pin' ? noticeHtml(m) : msgHtml(m, same(prev, m), newIds.has(m.id), same(m, next), shown.has(m.id));
+                html += m.kind === 'pin' ? noticeHtml(m) : m.kind === 'rate' ? rateHtml(m) : m.kind === 'confirm' ? confirmHtml(m) : m.kind === 'reopen' ? reopenHtml(m) : msgHtml(m, same(prev, m), newIds.has(m.id), same(m, next), shown.has(m.id));
             });
             if (hasAfter) html += '<button type="button" class="tv-pager" data-tv-page="after"><i class="fa-solid fa-arrow-down"></i> Newer messages</button>';
             thread.innerHTML = html;
@@ -649,6 +800,7 @@
             },
             addLive,
             setPins,
+            setRates,
             toBottom,
             autoGrow,
             focus() { msgBox.focus(); }

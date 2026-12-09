@@ -48,8 +48,11 @@ $t = atv_ticket($conn, $ticket_id, $senderId);
 if (!$t) {
     tv_json(['success' => false, 'message' => 'Ticket not found.'], 404);
 }
-if (strtolower((string) $t['status']) === 'closed') {
-    tv_json(['success' => false, 'message' => 'This ticket is closed.'], 409);
+// Bawal ang chat: Triage pa (waiting for support), canceled, resolved, closed (shared/helpers/ticket_flow.php)
+// Pagkalipas ng 10 minuto na walang sagot ang customer: "waiting for customer" (tf_sweep / cron)
+$chat = tf_chat_state((string) $t['status'], $t['assigned_to']);
+if (!$chat['ok']) {
+    tv_json(['success' => false, 'message' => str_replace('Chat opens once it is assigned to IT staff.', 'Assign it first (Assign to me) to start the chat.', $chat['why'])], 409);
 }
 
 tc_schema($conn);

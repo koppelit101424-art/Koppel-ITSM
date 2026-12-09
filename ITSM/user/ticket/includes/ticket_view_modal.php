@@ -21,7 +21,7 @@
  * ============================================================================
  */
 ?>
-<link rel="stylesheet" href="../assets/css/ticket_view.css">
+<link rel="stylesheet" href="../assets/css/ticket_view.css?v=<?= @filemtime(__DIR__ . '/../../../assets/css/ticket_view.css') ?>">
 
 <div class="modal fade" id="ticketViewModal" tabindex="-1" aria-labelledby="tvTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
@@ -79,6 +79,12 @@
                         <div class="tv-results d-none" id="tvResults" aria-live="polite"></div>
                         <div class="tv-thread" id="tvThread" aria-live="polite"></div>
                         <button type="button" class="tv-newpill d-none" id="tvNewPill"><i class="fa-solid fa-arrow-down"></i> New messages</button>
+
+                        <!-- Naayos na ba? 2 button ng customer (ticket_view.js; ticket_flow.php) -->
+                        <div class="tv-confirm d-none" id="tvConfirm" aria-live="polite"></div>
+
+                        <!-- Request to reopen (resolved / closed; may reason) - ticket_view.js; ticket_flow.php -->
+                        <div class="tv-reopen d-none" id="tvReopen" aria-live="polite"></div>
 
                         <form class="tv-composer-wrap" id="tvComposer" autocomplete="off" data-no-guard>
                             <!-- Sinasagot na mensahe (lumalabas kapag pinindot ang reply) -->
@@ -154,5 +160,5 @@
 <script>
 window.TICKET_VIEW = { openId: <?= (int) ($_GET['open'] ?? 0) ?> };
 </script>
-<script src="../assets/js/ticket_chat.js"></script>
-<script src="../assets/js/ticket_view.js"></script>
+<script src="../assets/js/ticket_chat.js?v=<?= @filemtime(__DIR__ . '/../../../assets/js/ticket_chat.js') ?>"></script>
+<script src="../assets/js/ticket_view.js?v=<?= @filemtime(__DIR__ . '/../../../assets/js/ticket_view.js') ?>"></script>

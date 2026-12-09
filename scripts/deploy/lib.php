@@ -135,7 +135,10 @@ function dp_git(array $args, array $o = []): string
 function dp_db_conf(string $which): array
 {
     $f = dp_conf($which === 'prod' ? 'prod_db' : 'staging_db');
-    if ($which === 'prod' && !is_readable($f)) $f = dp_conf('prod_db_v1');
+    // Kapag hindi na root ang web (scripts/db_accounts_setup.sh): db_admin.php = root, para sa worker lang
+    $adm = dirname($f) . '/db_admin.php';
+    if (is_readable($adm)) $f = $adm;
+    elseif ($which === 'prod' && !is_readable($f)) $f = dp_conf('prod_db_v1');
     if (!is_readable($f)) throw new DeployFail("The $which database settings cannot be read.");
     $v = [];
     foreach (token_get_all((string) file_get_contents($f)) as $t) $tok[] = $t;           // mga comment ay hindi binabasa

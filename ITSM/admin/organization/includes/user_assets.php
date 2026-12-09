@@ -257,3 +257,29 @@ $desktops = $desktopStmt->get_result();
         <?php endif; ?>
     </div>
 </div>
+<?php
+/*
+ * ============================================================================
+ *  ASSET HISTORY NG USER (asset_ledger.php)
+ * ============================================================================
+ *  ANO ITO : Lahat ng natanggap, hiniram, ibinalik at desktop na na-assign sa
+ *            user (kasama ang mga dati nang naibalik), pinakabago muna.
+ *            Dito makikita ang "previous accountability" nang hindi tina-type.
+ *  GAMIT   : kusang naglo-load (assets/js/asset_tools.js, data-asset-history)
+ *  DATA    : GET ?ajax=asset_history&kind=user&id=<user_id>
+ *  OUTPUT  : Card na may timeline
+ * ============================================================================
+ */
+require_once __DIR__ . '/../../inventory/includes/asset_ledger.php';
+if (asset_ready($conn)): ?>
+<link rel="stylesheet" href="../assets/css/asset_tools.css">
+<div class="card mt-3">
+    <div class="card-header text-white">
+        <i class="bi bi-clock-history me-1"></i> Asset History (all items received, borrowed and returned)
+    </div>
+    <div class="card-body">
+        <div data-asset-history="user" data-id="<?= (int) $user_id ?>" class="ah-scroll" style="max-height: 520px;"></div>
+    </div>
+</div>
+<script src="../assets/js/asset_tools.js"></script>
+<?php endif; ?>

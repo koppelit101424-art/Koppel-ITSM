@@ -23,6 +23,9 @@
 
 require_once __DIR__ . '/../../../shared/config/purchasing.php';   // purch_staff_sql()
 require_once __DIR__ . '/../../../shared/helpers/lmr_old_unit.php';   // lumang unit (date of purchase)
+require_once __DIR__ . '/../../../shared/helpers/lmr_approval.php';   // Approve: Pre-approver + IT Supervisor (may signature)
+
+if (!defined('LMR_AUTO_CLOSE_NOTE')) define('LMR_AUTO_CLOSE_NOTE', 'Auto-closed');   // simula ng tala sa request_logs
 
 if (!function_exists('lmr_statuses')) {
 
@@ -40,7 +43,6 @@ if (!function_exists('lmr_statuses')) {
         return [
             'pending'         => ['label' => 'Pending',         'icon' => 'fa-clock',         'tone' => 'amber'],
             'proceed request' => ['label' => 'Proceed Request', 'icon' => 'fa-forward',       'tone' => 'blue'],
-            'on stock'        => ['label' => 'On Stock',        'icon' => 'fa-box',           'tone' => 'green'],
             'closed'          => ['label' => 'Closed',          'icon' => 'fa-lock',          'tone' => 'slate'],
             'rejected'        => ['label' => 'Rejected',        'icon' => 'fa-circle-xmark',  'tone' => 'red'],
             'canceled'        => ['label' => 'Canceled',        'icon' => 'fa-ban',           'tone' => 'gray'],
@@ -50,7 +52,7 @@ if (!function_exists('lmr_statuses')) {
     /* Lumang status sa database na wala na sa listahan (para sa kulay lang) */
     function lmr_legacy_tone(string $key): string
     {
-        $map = ['received' => 'green', 'delivered' => 'green', 'approved' => 'green',
+        $map = ['on stock' => 'green', 'received' => 'green', 'delivered' => 'green', 'approved' => 'green',
                 'requesting item' => 'blue', 'checking request' => 'blue', 'canvassing' => 'blue'];
         return $map[$key] ?? 'gray';
     }
@@ -67,6 +69,173 @@ if (!function_exists('lmr_statuses')) {
         $key = lmr_status_key($status);
         $all = lmr_statuses();
         return $all[$key]['label'] ?? ucwords($key);
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  lmr_age_days() / lmr_bucket()
+     * ------------------------------------------------------------------------
+     *  ANO ITO : Age = ilang araw na mula sa HULING GALAW ng LMR No. (tingnan
+     *            ang lmr_last_act_sql()); nakatago (data-age ng row), hindi column.
+     *            Tab ng request:
+     *              approval -> Pending (kailangan pa ng pirma, kahit luma)
+     *              closed   -> Closed at lampas na sa N araw
+     *              archive  -> hindi Closed at lampas na sa N araw (pareho
+     *                          ang status, para sa tracking)
+     *              other    -> ang iba (bago pa)
+     *            N = la_archive_days() (IT LMR settings; default 30)
+     * ------------------------------------------------------------------------
+     */
+    function lmr_age_days(?string $created): int
+    {
+        if (!$created || strpos($created, '0000') === 0) return 0;
+        $t = strtotime(substr($created, 0, 10));
+        return $t ? max(0, (int) floor((strtotime(date('Y-m-d')) - $t) / 86400)) : 0;
+    }
+
+    /*
+     * MANUAL NA ARCHIVE (right-click > Archive / Unarchive), bawat LMR No.
+     *   archived = 1 -> Archive tab (hindi Pending / Closed) hanggang i-Unarchive
+     *   archived = 0 -> na-Unarchive: ang Age ay binibilang mula sa changed_at,
+     *                   kaya bumabalik sa Active (kahit luma na ang request)
+     * DATA: lmr_archive_tb (additive). lmr_archive_schema() = gawin kapag wala
+     *       (huwag sa loob ng transaction); lmr_archive_ready() = SHOW lang.
+     */
+    function lmr_archive_ready(mysqli $conn, ?bool $set = null): bool
+    {
+        static $has = null;
+        if ($set !== null) $has = $set;
+        if ($has === null) { $r = $conn->query("SHOW TABLES LIKE 'lmr_archive_tb'"); $has = $r && $r->num_rows > 0; }
+        return $has;
+    }
+    function lmr_archive_schema(mysqli $conn): bool
+    {
+        if (lmr_archive_ready($conn)) return true;
+        return lmr_archive_ready($conn, (bool) $conn->query("CREATE TABLE IF NOT EXISTS lmr_archive_tb (
+            lmr_no     VARCHAR(50) NOT NULL PRIMARY KEY,
+            archived   TINYINT(1)  NOT NULL DEFAULT 1,
+            changed_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            changed_by INT         NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"));
+    }
+    /*
+     * ------------------------------------------------------------------------
+     *  lmr_last_act_sql()
+     * ------------------------------------------------------------------------
+     *  ANO ITO : Derived table (lmr_no, at) = HULING GALAW ng bawat LMR No.
+     *            Ito ang basehan kung Active Request pa ito o luma na.
+     *  DATA    : pinakabago sa mga ito (lahat ng item ng iisang LMR No.):
+     *              - pagkagawa (request_tb.date_created)
+     *              - request_logs: status, edit, approve, issue, archive...
+     *                (HINDI kasama ang kusang Auto-closed ng system)
+     *              - issue / return sa Assets (request_issue_tb + transaction_tb)
+     *              - reserba sa stock (request_stock_tb)
+     *              - pirma (lmr_approval_tb)
+     *              - Purchasing LMR na ginawa mula rito (purch_lmr_tb.it_lmr_no)
+     *              - Archive / Unarchive (lmr_archive_tb)
+     *            Ang table na wala pa ay nilalaktawan.
+     *  OUTPUT  : SQL string (gamitin bilang LEFT JOIN (...) la ON la.lmr_no = r.lmr_no)
+     *  BAKIT HINDI date_updated: nagagalaw ito ng maramihang update (migration),
+     *            kaya hindi tunay na galaw.
+     * ------------------------------------------------------------------------
+     */
+    function lmr_last_act_sql(mysqli $conn): string
+    {
+        static $parts = null;
+        if ($parts === null) {
+            $has = static function (string $t, string $col = '') use ($conn): bool {
+                $r = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($t) . "'");
+                if (!$r || $r->num_rows === 0) return false;
+                if ($col === '') return true;
+                $c = $conn->query("SHOW COLUMNS FROM `$t` LIKE '" . $conn->real_escape_string($col) . "'");
+                return $c && $c->num_rows > 0;
+            };
+            $parts = ["SELECT lmr_no, TIMESTAMP(date_created) AS at FROM request_tb WHERE date_created > '1000-01-01'",
+                      "SELECT r.lmr_no, l.created_at FROM request_logs l JOIN request_tb r ON r.request_id = l.request_id
+                       WHERE COALESCE(l.comment, '') NOT LIKE '" . LMR_AUTO_CLOSE_NOTE . "%'"];
+            if ($has('request_issue_tb')) {
+                $parts[] = 'SELECT r.lmr_no, ri.created_at FROM request_issue_tb ri JOIN request_tb r ON r.request_id = ri.request_id';
+                $parts[] = 'SELECT r.lmr_no, tx.action_date FROM request_issue_tb ri JOIN transaction_tb tx ON tx.transaction_id = ri.transaction_id
+                            JOIN request_tb r ON r.request_id = ri.request_id';
+            }
+            if ($has('request_stock_tb'))           $parts[] = 'SELECT r.lmr_no, s.created_at FROM request_stock_tb s JOIN request_tb r ON r.request_id = s.request_id';
+            if ($has('lmr_approval_tb'))            $parts[] = 'SELECT lmr_no, signed_at FROM lmr_approval_tb';
+            if ($has('purch_lmr_tb', 'it_lmr_no'))  $parts[] = "SELECT it_lmr_no, created_at FROM purch_lmr_tb WHERE it_lmr_no IS NOT NULL AND it_lmr_no <> ''";
+            if ($has('lmr_archive_tb'))             $parts[] = 'SELECT lmr_no, changed_at FROM lmr_archive_tb';
+        }
+        return 'SELECT e.lmr_no, MAX(e.at) AS at FROM (' . implode(' UNION ALL ', $parts) . ') e GROUP BY e.lmr_no';
+    }
+
+    /* Age para sa tab: mula sa huling galaw ng LMR No. (last_act); kung wala, sa pagkagawa / Unarchive */
+    function lmr_row_age(array $row): int
+    {
+        if (!empty($row['last_act'])) return lmr_age_days((string) $row['last_act']);
+        $from = (string) ($row['date_created'] ?? '');
+        if (isset($row['arch_flag']) && (string) $row['arch_flag'] === '0' && !empty($row['arch_at']) && substr($row['arch_at'], 0, 10) > substr($from, 0, 10)) $from = (string) $row['arch_at'];
+        return lmr_age_days($from);
+    }
+
+    function lmr_bucket(string $statusKey, int $age, int $days, bool $archived = false): string
+    {
+        if ($statusKey === 'pending') return 'approval';
+        if ($archived) return $statusKey === 'closed' ? 'closed' : 'archive';   // manual na Archive
+        if ($age < $days) return 'other';
+        return $statusKey === 'closed' ? 'closed' : 'archive';
+    }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  lmr_auto_close_pending()
+     * ------------------------------------------------------------------------
+     *  ANO ITO : Ang Pending na N araw nang walang galaw (Age; N = la_archive_days) ay
+     *            ginagawang Closed. May tala sa request_logs (changed_by 0 =
+     *            system) na nagsisimula sa LMR_AUTO_CLOSE_NOTE: iyon ang
+     *            "From Pending" na marka sa row. Ibinabalik sa Assets ang
+     *            reserbang stock (hindi na ito ma-i-issue).
+     *  GAMIT   : tuwing bubuksan ang IT LMR page at pag-save ng Age & archive
+     *  OUTPUT  : [request_id, ...] na na-close
+     * ------------------------------------------------------------------------
+     */
+    function lmr_auto_close_pending(mysqli $conn, ?int $days = null): array
+    {
+        $days = $days ?? la_archive_days($conn);
+        // Walang galaw sa buong LMR No. nang N araw (pirma, edit, atbp. = galaw pa)
+        $res = $conn->query("SELECT r.request_id FROM request_tb r
+                             LEFT JOIN (" . lmr_last_act_sql($conn) . ") la ON la.lmr_no = r.lmr_no
+                             WHERE LOWER(TRIM(r.status)) = 'pending'
+                               AND DATE(COALESCE(la.at, r.date_created)) <= CURDATE() - INTERVAL " . (int) $days . " DAY");
+        $ids = $res ? array_map('intval', array_column($res->fetch_all(MYSQLI_ASSOC), 'request_id')) : [];
+        if (!$ids) return [];
+
+        $note  = LMR_AUTO_CLOSE_NOTE . ': still Pending after ' . $days . ' days.';
+        $label = 'Closed';
+        $done  = [];
+        $conn->begin_transaction();
+        try {
+            $up  = $conn->prepare("UPDATE request_tb SET status = ?, closed_date = IF(closed_date IS NULL, NOW(), closed_date)
+                                   WHERE request_id = ? AND LOWER(TRIM(status)) = 'pending'");
+            $log = $conn->prepare('INSERT INTO request_logs (request_id, changed_by, old_status, new_status, comment) VALUES (?, 0, ?, ?, ?)');
+            $old = 'Pending';
+            foreach ($ids as $id) {
+                $up->bind_param('si', $label, $id);
+                if (!$up->execute()) throw new RuntimeException($up->error);
+                if ($conn->affected_rows < 1) continue;          // may nauna nang nagbago
+                lmr_stock_return($conn, $id);
+                $log->bind_param('isss', $id, $old, $label, $note);
+                if (!$log->execute()) throw new RuntimeException($log->error);
+                $done[] = $id;
+            }
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            if (function_exists('log_system')) log_system('error', 'lmr_auto_close', 'IT LMR auto-close failed: ' . $e->getMessage(), [], 'it_lmr');
+            return [];
+        }
+        if ($done && function_exists('log_activity')) {
+            log_activity('status', 'it_lmr', 'auto-closed ' . count($done) . ' IT LMR item(s) still Pending after ' . $days . ' days',
+                ['request_ids' => $done, 'days' => $days], 'success');
+        }
+        return $done;
     }
 
     /*
@@ -95,7 +264,8 @@ if (!function_exists('lmr_statuses')) {
                        p.fullname AS purchaser_name,
                        COALESCE(s.taken, 0) AS stock_taken, r.source,
                        COALESCE(iss.qty, 0) AS issued_qty, iss.trns AS issued_trns,
-                       COALESCE(iss.ret, 0) AS returned_qty$oldS
+                       COALESCE(iss.ret, 0) AS returned_qty,
+                       ac.at AS auto_closed_at, la.at AS last_act$oldS" . (lmr_archive_ready($conn) ? ', ar.archived AS arch_flag, ar.changed_at AS arch_at' : ', NULL AS arch_flag, NULL AS arch_at') . "
                 FROM request_tb r
                 LEFT JOIN ticket_tb t ON t.ticket_id = r.ticket_id
                 LEFT JOIN user_tb p   ON p.user_id = r.purchaser_id AND r.purchaser_id > 0$oldJ
@@ -109,7 +279,12 @@ if (!function_exists('lmr_statuses')) {
                                   SUM(IF(tx.action = 'returned', tx.quantity, 0)) AS ret
                            FROM request_issue_tb ri JOIN transaction_tb tx ON tx.transaction_id = ri.transaction_id
                            GROUP BY ri.request_id) iss
-                       ON iss.request_id = r.request_id";
+                       ON iss.request_id = r.request_id
+                LEFT JOIN (SELECT request_id, MAX(created_at) AS at FROM request_logs
+                           WHERE comment LIKE '" . LMR_AUTO_CLOSE_NOTE . "%' GROUP BY request_id) ac
+                       ON ac.request_id = r.request_id
+                LEFT JOIN (" . lmr_last_act_sql($conn) . ") la ON la.lmr_no = r.lmr_no"
+             . (lmr_archive_ready($conn) ? ' LEFT JOIN lmr_archive_tb ar ON ar.lmr_no = r.lmr_no' : '');
 
         $ids = array_values(array_filter(array_map('intval', $ids), static fn($id) => $id > 0));
         if ($ids) {
@@ -246,6 +421,47 @@ if (!function_exists('lmr_statuses')) {
      *             Source X, Purchaser X, Remarks X, [⋮]
      * ------------------------------------------------------------------------
      */
+    /*
+     * ------------------------------------------------------------------------
+     *  lmr_approval_cell()  -> approval ng LMR para sa row (Pending lang)
+     * ------------------------------------------------------------------------
+     *  OUTPUT : need ('pre' | 'sup' | ''), sub (linya sa ilalim ng status),
+     *           btn (Approve / Sign, o "Waiting for ...")
+     * ------------------------------------------------------------------------
+     */
+    function lmr_approval_cell(string $lmrNo, string $statusKey): array
+    {
+        static $all = null, $who = null;
+        $none = ['need' => '', 'sub' => '', 'btn' => ''];
+        $conn = $GLOBALS['conn'] ?? null;
+        if (!$conn instanceof mysqli) return $none;
+        if ($all === null) { $all = la_for_lmrs($conn); $who = la_approvers($conn); }
+        $have = $all[$lmrNo] ?? [];
+        $h    = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+        $sub  = '';
+        // ✓ + pangalan ng approver lang (isang linya)
+        $done = static fn(array $x, string $icon, string $word) => '<div class="lmr-sub la-done" data-text="' . $h($word . ' · ' . $x['name']) . '" title="' . $h($word . ' by ' . $x['name'] . ' · ' . date('M j, Y g:i A', strtotime($x['at']))) . '">'
+            . '<i class="bi ' . $icon . '"></i> ' . $h($x['name']) . '</div>';   // check + pangalan lang (nasa title ang "Pre-approved by ...")
+        if (isset($have['pre'])) $sub .= $done($have['pre'], 'bi-check2-circle', 'Pre-approved');
+        if (isset($have['sup'])) $sub .= $done($have['sup'], 'bi-patch-check', 'Signed');
+        if ($statusKey !== 'pending') return ['need' => '', 'sub' => $sub, 'btn' => ''];
+
+        $need = !isset($have['pre']) ? 'pre' : (!isset($have['sup']) ? 'sup' : '');
+        if ($need === '') return ['need' => '', 'sub' => $sub, 'btn' => ''];
+        $s   = la_stages()[$need];
+        $me  = (int) ($_SESSION['user_id'] ?? 0);
+        $lmr = $h($lmrNo);
+        if (in_array($me, $who[$need], true)) {
+            $btn = '<button type="button" class="la-btn" data-la-stage="' . $need . '" title="' . ($need === 'pre' ? 'Review, then approve or reject ' : 'Review, then sign or reject ') . $lmr . '">'
+                 . '<i class="bi bi-eye"></i>Details</button>';
+        } elseif (!$who[$need]) {
+            $btn = '<span class="la-wait" title="Add ' . $h($s['label']) . 's in IT LMR settings">No ' . $h(strtolower($s['label'])) . ' set</span>';
+        } else {
+            $btn = '<span class="la-wait" title="Waiting for the ' . $h($s['label']) . '">Waiting for ' . ($need === 'pre' ? 'pre-approval' : 'IT Supervisor') . '</span>';
+        }
+        return ['need' => $need, 'sub' => $sub, 'btn' => $btn];
+    }
+
     function lmr_row_html(array $row): string
     {
         $row = lmr_utf8($row);
@@ -255,9 +471,18 @@ if (!function_exists('lmr_statuses')) {
         $all = lmr_statuses();
         $tone  = $all[$key]['tone'] ?? lmr_legacy_tone($key);
         $label = lmr_status_label($row['status']);
+        $appr  = lmr_approval_cell($row['lmr_no'], $key);     // For Approval: Approve / Sign o "Waiting"
 
         $neededIso  = ($row['date_needed'] && strpos($row['date_needed'], '0000') !== 0) ? date('Y-m-d', strtotime($row['date_needed'])) : '';
         $createdIso = ($row['date_created'] && strpos($row['date_created'], '0000') !== 0) ? date('Y-m-d', strtotime($row['date_created'])) : '';
+        $age        = lmr_row_age($row);                       // mula sa huling galaw ng LMR No.
+        $archived   = isset($row['arch_flag']) && (string) $row['arch_flag'] === '1';   // manual na Archive
+        // Active: "Purchase" sa halip na ⋮ (gagawa ng Purchasing LMR, naka-fill na + may form na may pirma)
+        $canBuy     = !in_array($key, ['pending', 'closed', 'rejected', 'canceled'], true);
+        // Closed na galing sa Pending (kusang na-close dahil sa Age)
+        $fromPend   = ($key === 'closed' && !empty($row['auto_closed_at']))
+            ? '<div class="lmr-sub lmr-from-pend" title="Closed automatically on ' . htmlspecialchars(date('m-d-Y', strtotime($row['auto_closed_at'])), ENT_QUOTES, 'UTF-8') . ' because it was still Pending"><i class="bi bi-hourglass-bottom"></i> From Pending</div>'
+            : '';
 
         $data = [
             'id'          => $id,
@@ -275,6 +500,8 @@ if (!function_exists('lmr_statuses')) {
             'needed'      => lmr_date($row['date_needed']),
             'created'     => lmr_date($row['date_created']),
             'created_iso' => $createdIso,
+            'age'         => $age,
+            'from_pending'=> ($key === 'closed' && !empty($row['auto_closed_at'])),
             'remarks'     => (string) $row['remarks'],
             'status'      => $key,
             'status_label'=> $label,
@@ -310,7 +537,7 @@ if (!function_exists('lmr_statuses')) {
         // Maliit na linya sa ilalim (Compact lang; nakatago sa Expand)
         $sub = static fn($v) => trim((string) $v) !== '' ? '<div class="lmr-sub">' . $h($v) . '</div>' : '';
 
-        return '<tr data-request-id="' . $id . '" data-lmr-no="' . $h($row['lmr_no']) . '" data-status="' . $h($key) . '" data-request="' . $json . '">'
+        return '<tr data-request-id="' . $id . '" data-lmr-no="' . $h($row['lmr_no']) . '" data-status="' . $h($key) . '" data-approval="' . $appr['need'] . '" data-age="' . $age . '"' . ($archived ? ' data-archived="1"' : '') . ($canBuy ? ' data-buy="1"' : '') . ' data-request="' . $json . '">'
             . '<td class="inv-check-cell"><input type="checkbox" class="form-check-input lmr-row-check" value="' . $id . '" aria-label="Select ' . $h($row['lmr_no'] . ' ' . $row['item']) . '"></td>'
             . '<td data-order="' . $id . '"><span class="lmr-no">' . $h($row['lmr_no']) . '</span></td>'
             . '<td>' . $h($row['requestor']) . $sub($row['request_department']) . '</td>'
@@ -321,12 +548,14 @@ if (!function_exists('lmr_statuses')) {
             . '<td class="text-end" data-order="' . (int) $row['quantity'] . '">' . (int) $row['quantity'] . '<span class="lmr-uom-inline"> ' . $h($row['UoM']) . '</span></td>'
             . '<td class="inv-xcol">' . $h($row['UoM']) . '</td>'
             . '<td class="inv-xcol" data-order="' . $createdIso . '">' . lmr_date($row['date_created']) . '</td>'
-            . '<td data-order="' . $h($label) . '"><span class="lmr-status lmr-tone-' . $tone . '">' . $h($label) . '</span></td>'
+            . '<td data-order="' . $h($label) . '"><span class="lmr-status lmr-tone-' . $tone . '">' . $h($label) . '</span>' . $appr['sub'] . $fromPend . '</td>'
             . '<td data-order="' . $neededIso . '">' . lmr_date($row['date_needed']) . '</td>'
             . '<td class="inv-xcol" data-order="' . $h($src['label']) . '"><span class="lmr-src lmr-src-' . $src['key'] . '" title="' . $h($src['title']) . '">' . $h($src['label']) . '</span></td>'
             . '<td class="inv-xcol">' . (($row['purchaser_name'] ?? '') !== '' ? $h($row['purchaser_name']) : $dash) . '</td>'
             . '<td class="inv-xcol">' . ($remarks !== '' ? '<span class="lmr-desc" title="' . $h($remarks) . '">' . $h($remarks) . '</span>' : $dash) . '</td>'
             . '<td class="lmr-actions-cell">'
+            .   $appr['btn']
+            .   ($canBuy ? '<button type="button" class="la-buy" data-lmr-buy title="Make a Purchasing LMR from ' . $h($row['lmr_no']) . ' (filled in, with the signed form attached)"><i class="bi bi-cart-plus"></i>Purchase</button>' : '')
             .   '<div class="dropdown">'
             .     '<button type="button" class="lmr-act-btn" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" aria-label="Actions for ' . $h($row['lmr_no']) . '" title="Actions"><i class="bi bi-three-dots-vertical"></i></button>'
             .     '<ul class="dropdown-menu dropdown-menu-end shadow-sm">'

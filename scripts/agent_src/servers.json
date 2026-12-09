@@ -1,0 +1,5 @@
+[
+  { "id": "staging", "name": "Staging",      "url": "https://115.88.1.63/Koppel-ITSM-staging" },
+  { "id": "prod1",   "name": "Production 1", "url": "https://115.88.1.63/Koppel-ITSM-1" },
+  { "id": "prod2",   "name": "Production 2", "url": "https://115.88.1.63/Koppel-ITSM-2" }
+]

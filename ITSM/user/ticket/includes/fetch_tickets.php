@@ -14,7 +14,7 @@
  *            ticket_ratings (CSAT rating)
  *
  *  OUTPUT  : HTML: isang <tr class="ticket-row" data-ticket-id="..."
- *            data-group="open|resolved|closed|canceled"> bawat ticket,
+ *            data-group="open|resolved|closed|canceled|archived"> bawat ticket,
  *            pinakabago muna. 9 na <td> (dapat tugma sa <thead> ng
  *            all_tickets.php): Ticket, Subject, Category, Impact, Priority,
  *            Assigned To, Status, Created, CSAT.
@@ -27,6 +27,8 @@ include 'includes/db.php';
 // PERMISSIONS (kapag naka-ON ang module)
 require_once __DIR__ . '/../../../shared/helpers/permissions.php';   // Permissions (Enforce switch)
 perm_require($conn, 'tickets.view_own');
+require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+tf_sweep($conn);   // automatic na status bago ipakita (fallback ng cron; ticket_flow.php)
 
 $user_id = (int) $_SESSION['user_id'];
 
@@ -34,7 +36,9 @@ $stmt = $conn->prepare("
     SELECT t.ticket_id, t.ticket_number, t.ticket_category, t.impact, t.priority,
            t.subject, t.status, t.date_created,
            u.fullname AS assigned_admin,
-           r.rating
+           r.rating,
+           " . tf_last_act_sql('t') . " AS last_act,
+           CASE WHEN LOWER(t.status) IN ('resolved', 'closed') THEN " . tf_reopen_sql('t') . " ELSE NULL END AS reopen_reason
     FROM ticket_tb t
     LEFT JOIN user_tb u ON t.assigned_to = u.user_id AND u.user_type = 'admin'
     LEFT JOIN ticket_ratings r ON t.ticket_id = r.ticket_id
@@ -46,6 +50,7 @@ $stmt->execute();
 $tickets = $stmt->get_result();
 
 $h = fn($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+$archCut = time() - tf_archive_days($conn) * 86400;   // Archived: walang galaw nang N araw (Settings > Tickets)
 
 // Uri ng request -> icon at kulay (kapareho ng tiles sa itaas ng page)
 $cats = [
@@ -65,7 +70,8 @@ $tones = [
 while ($t = $tickets->fetch_assoc()):
     $status   = strtolower(trim((string) $t['status']));
     $tone     = $tones[$status] ?? 'blue';
-    $group    = in_array($status, ['resolved', 'closed', 'canceled'], true) ? $status : 'open';
+    $group    = strtotime((string) $t['last_act']) < $archCut ? 'archived'
+              : (in_array($status, ['resolved', 'closed', 'canceled'], true) ? $status : 'open');
     $catKey   = strtolower((string) $t['ticket_category']);
     $cat      = $cats[$catKey] ?? ['fa-ticket', '', ucfirst($catKey)];
     $prio     = strtolower((string) ($t['priority'] ?: 'medium'));
@@ -90,7 +96,8 @@ while ($t = $tickets->fetch_assoc()):
             <span class="tk-who is-none"><span class="tk-avatar"><i class="fa-solid fa-user"></i></span>Unassigned</span>
         <?php endif; ?>
     </td>
-    <td data-order="<?= $h($status) ?>"><span class="lmr-status lmr-tone-<?= $tone ?>"><?= $h(ucfirst($status)) ?></span></td>
+    <td data-order="<?= $h($status) ?>"><span class="lmr-status lmr-tone-<?= $tone ?>"><?= $h(ucfirst($status)) ?></span><?php if (!empty($t['reopen_reason'])): ?>
+        <span class="tk-reopen-tag" title="Waiting for IT Support to review your reopen request"><i class="fa-solid fa-rotate-left"></i> Reopen requested</span><?php endif; ?></td>
     <td data-order="<?= $ts ? date('Y-m-d H:i:s', $ts) : '' ?>">
         <span class="tk-date"><?= $ts ? date('M d, Y', $ts) : '—' ?><span class="tk-time"><?= $ts ? date('h:i A', $ts) : '' ?></span></span>
     </td>

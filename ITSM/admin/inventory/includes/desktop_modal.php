@@ -25,6 +25,9 @@
  * ============================================================================
  */
 $dskE     = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
+// ASSET LEDGER: History at naka-link na parts sa Details (asset_ledger.php)
+require_once __DIR__ . '/asset_ledger.php';
+$dskAssetOn = asset_ready($conn);
 $dskAreas = $conn->query('SELECT desktop_area_id, area FROM desktop_area_tb ORDER BY area');
 $dskUsers = $conn->query('SELECT user_id, fullname, position, department FROM user_tb WHERE is_active = 1 ORDER BY fullname');
 ?>
@@ -113,6 +116,21 @@ $dskUsers = $conn->query('SELECT user_id, fullname, position, department FROM us
               <p class="mb-0" data-f="remarks" style="white-space: pre-wrap;"></p>
             </div>
           </div>
+          <?php if (!empty($dskAssetOn)): ?>
+          <!-- PARTS NA NAKA-LINK (item_tb.parent_desktop_id) + HISTORY (asset_tools.js: assetDesktopFill) -->
+          <div class="col-md-6">
+            <div class="detail-card dsk-card p-3 rounded-3 bg-light-subtle h-100">
+              <h6 class="dsk-card-head"><i class="bi bi-cpu me-2"></i>Linked parts (from Assets)</h6>
+              <div id="dskAssetParts" class="small"></div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="detail-card dsk-card p-3 rounded-3 bg-light-subtle h-100">
+              <h6 class="dsk-card-head"><i class="bi bi-clock-history me-2"></i>History</h6>
+              <div id="dskAssetHistory" class="ah-scroll"></div>
+            </div>
+          </div>
+          <?php endif; ?>
         </div>
       </div>
 

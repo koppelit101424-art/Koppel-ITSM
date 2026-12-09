@@ -187,9 +187,16 @@ if (!function_exists('live_dispatch')) {
             $d = $list[0]['data'];
             $ref = (int) $list[0]['pk'];
             $owner = (int) ($d['user_id'] ?? 0);
-            $title = $no . ' · ' . live_list(array_map(static fn($r) => (string) ($r['data']['item'] ?? ''), $list));
+            require_once __DIR__ . '/../purchasing/lmr_number.php';            // REQ-… -> CMPNY-DEPT-YYMM-XXXXX
+            $title = purch_lmr_label($db, (string) $no) . ' · ' . live_list(array_map(static fn($r) => (string) ($r['data']['item'] ?? ''), $list));
             $co = (string) (live_q($db, "SELECT company FROM user_tb WHERE user_id = $owner")[0]['company'] ?? '');
             $to = array_merge(live_purch_staff($db, $co), array_filter(array_map(static fn($r) => (int) ($r['data']['purchaser_id'] ?? 0), $list), static fn($p) => $p > 1));
+            // Purchasing LMR approval: staff = naka-assign lang ang nakikita; Pending = Approver lang (admin: lahat)
+            require_once __DIR__ . '/../purchasing/purch_approval.php';
+            $admins = array_map('intval', array_column(live_q($db, "SELECT user_id FROM user_tb WHERE is_active = 1 AND LOWER(TRIM(user_type)) = 'admin'"), 'user_id'));
+            $buyers = array_filter(array_map(static fn($r) => (int) ($r['data']['purchaser_id'] ?? 0), $list), static fn($p) => $p > 1);
+            $to = array_values(array_intersect($to, $admins));
+            $to = pa_active($db) ? array_merge($to, pa_approvers($db)['approve']) : array_merge($to, $buyers);
             notif_push($db, array_diff($to, [$owner]), 'purch_new', $ref, $me, $title,
                 (trim((string) ($d['requestor'] ?? '')) ?: $who) . ' submitted a new Purchasing LMR');
             if ($owner && $owner !== $me) notif_push($db, [$owner], 'purch_activity', $ref, $me, $title, $who . ' created a Purchasing LMR for you');
@@ -213,7 +220,8 @@ if (!function_exists('live_dispatch')) {
             foreach ($grp as $list) {
                 $x = $list[0];
                 [$c, $v] = $upd[(int) $x['request_id']];
-                $title = $x['lmr_no'] . ' · ' . live_list(array_column($list, 'item'));
+                require_once __DIR__ . '/../purchasing/lmr_number.php';
+                $title = purch_lmr_label($db, (string) $x['lmr_no']) . ' · ' . live_list(array_column($list, 'item'));
                 $to = [(int) $x['user_id'], (int) $x['created_by']];
                 $buyers = array_filter(array_map('intval', array_column($list, 'purchaser_id')), static fn($p) => $p > 1);
                 if ($c === 'purchaser_id') {

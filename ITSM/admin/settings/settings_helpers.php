@@ -29,6 +29,15 @@ const ST_DEFAULTS = [
     'default_item_type'    => '',
     'borrow_limit'         => '5',
     'require_approval'     => '0',
+    'ticket_confirm_mode'  => 'always',   // Resolved / Not resolved ng customer: always | ask | off
+    'ticket_not_resolved'  => 'close',    // "Not resolved": close (Close lang) | reopen (balik sa In progress)
+    'ticket_visibility'    => 'assigned', // assigned (Triage = lahat; may assignee = siya lang) | all
+    'ticket_assign_mode'   => 'claim',    // claim (nasa Triage, kahit sino ang kukuha) | round_robin (kusang naka-assign)
+    'ticket_archive_days'  => 30,         // walang galaw nang ganito katagal -> Archived tab ng tickets
+    'pcinv_enabled'        => 0,          // PC Inventory: scan ng network at ulat ng agent
+    'pcinv_scan_ranges'    => '',         // mga range na ise-scan (hal. 10.0.0.0/24) ; '' = ARP cache lang
+    'pcinv_offline_mins'   => 10,         // offline kapag ganito katagal nang walang nakita
+    'ticket_rr_staff'      => '',         // kasali sa round robin: "444,446" ('' = lahat ng aktibong IT staff)
     'email_borrow_subject' => 'Borrow Request Approved',
     'email_borrow_body'    => 'Your request for [ITEM] has been approved. Please collect it by [DATE].',
     'email_return_subject' => 'Item Return Reminder',

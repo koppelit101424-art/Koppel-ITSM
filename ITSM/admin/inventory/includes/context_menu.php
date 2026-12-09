@@ -17,4 +17,15 @@
     <a href="#" id="copyLink" data-perm="assets.create">
     <i class="fas fa-copy text-success me-1"></i> Copy
     </a>
+    <?php if (!empty($assetOn)): /* asset_ledger.php (assets/js/asset_tools.js) */ ?>
+    <a href="#" id="assetStatusLink" data-perm="assets.status">
+    <i class="bi bi-flag text-warning me-1"></i> Status / location…
+    </a>
+    <a href="#" id="assetHistoryLink">
+    <i class="bi bi-clock-history text-secondary me-1"></i> History
+    </a>
+    <a href="#" id="assetRestoreLink" data-perm="assets.delete" style="display:none">
+    <i class="bi bi-arrow-up-circle text-success me-1"></i> Restore
+    </a>
+    <?php endif; ?>
 </div>

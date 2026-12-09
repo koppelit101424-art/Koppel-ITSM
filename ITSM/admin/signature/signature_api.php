@@ -18,8 +18,11 @@
  *  OUTPUT  : JSON (maliban sa image)
  * ============================================================================
  */
-include_once __DIR__ . '/../../includes/auth.php';
-include_once __DIR__ . '/../../includes/db.php';
+// User portal (user/index.php) ang tumawag: naka-login na at may $conn na
+if (!defined('ITSM_PORTAL') || ITSM_PORTAL === 'admin') {
+    include_once __DIR__ . '/../../includes/auth.php';
+    include_once __DIR__ . '/../../includes/db.php';
+}
 require_once __DIR__ . '/../../shared/helpers/signature.php';
 require_once __DIR__ . '/../../shared/helpers/realtime.php';
 

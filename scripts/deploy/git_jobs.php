@@ -69,7 +69,13 @@ function git_secret_lines(string $diff): array
     $bad = [];
     foreach (explode("\n", $diff) as $l) {
         if ($l === '' || $l[0] !== '+' || strncmp($l, '+++', 3) === 0) continue;
-        if (preg_match('~(password|passwd|app_?pass|secret|api_?key|token)[\'"]?\s*(=>|=|:)\s*[\'"][^\'"$<\s]{8,}[\'"]~i', $l) && !preg_match('~CHANGE_ME|\*\*\*|example|type=|placeholder~i', $l)
+        // Hindi secret ang value na file path (hal. 'netmon_secret' => 'netmon/netmon_api.php')
+        // o ang salita mismo ('password'); lahat ng iba pa ay hinaharang pa rin.
+        $vals = preg_match_all('~(password|passwd|app_?pass|secret|api_?key|token)[\'"]?\s*(=>|=|:)\s*[\'"]([^\'"$<\s]{8,})[\'"]~i', $l, $mm) ? $mm[3] : [];
+        $vals = array_filter($vals, static fn($v) => !preg_match('~[/\\\\]|\.php$|^(password|passwd|secret|token|api_?key)$~i', $v));
+        // publicKeyToken="16 hex" = pampublikong ID ng .NET/Windows assembly (hal. Common-Controls), hindi sikreto
+        if ($vals && preg_match('~\bpublicKeyToken=\x22[0-9a-f]{16}\x22~i', $l)) $vals = [];
+        if ($vals && !preg_match('~CHANGE_ME|\*\*\*|example|type=|placeholder~i', $l)
             || preg_match('~gh[opsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}~', $l)) $bad[] = mb_substr(trim($l, "+ \t"), 0, 100);
     }
     return $bad;

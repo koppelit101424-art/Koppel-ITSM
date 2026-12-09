@@ -3,7 +3,7 @@
  *  IT LMR PAGE - pipeline at needs action
  * ============================================================================
  *  ANO ITO : Itaas ng IT LMR page:
- *              - REQUEST PIPELINE: Pending -> Proceed Request -> On Stock -> Closed
+ *              - REQUEST PIPELINE: Pending -> Proceed Request -> Closed
  *                (+ Ended: Rejected, Canceled, All). Click = status chip ng table.
  *              - NEEDS ACTION: Overdue, Due in 7 days, Pending 7+ days.
  *                Click = filter (may "Showing: ... ✕"); i-click ulit = alisin.
@@ -34,7 +34,7 @@
         aging:   ['Pending for 7+ days', d => d.status === 'pending' && d.created_iso && d.created_iso <= dayStr(-7)]
     };
     let focus = null;
-    const KNOWN = ['pending', 'proceed request', 'on stock', 'closed', 'rejected', 'canceled'];
+    const KNOWN = ['pending', 'proceed request', 'closed', 'rejected', 'canceled'];
     const cap = s => String(s || '').replace(/\b\w/g, c => c.toUpperCase());
     // Lumang status (hal. "received"): sariling filter na "legacy:<status>"
     const getFocus = k => {

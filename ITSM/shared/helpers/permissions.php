@@ -6,7 +6,7 @@
  *  ANO ITO : Saan naka-save ang mga permission at paano kinukuwenta ang
  *            resulta para sa isang user.
  *
- *            3 antas; ang PINAKAMALAPIT na may setting ang nasusunod:
+ *            4 antas; ang PINAKAMALAPIT na may setting ang nasusunod:
  *              1. User        (Allow / Deny / Inherit)
  *              2. Position    (Allow / Deny / Inherit)
  *                 Parang roles sa Discord: position sa account + dagdag na
@@ -14,7 +14,12 @@
  *                 magkasalungat, ang MAS MATAAS na may setting ang nasusunod.
  *              3. Department  (Allow / wala) - department sa account + dagdag na
  *                 departments (perm_user_dept_tb); kahit ISA ang mag-allow = allow
- *              wala sa tatlo  -> Not allowed
+ *              4. @default    (Allow / wala) - para sa LAHAT ng user (parang
+ *                 @everyone ng Discord); dito bumabagsak ang walang setting
+ *              wala sa apat   -> Not allowed
+ *            GROUPS ng positions (perm_group_tb): pag-aayos lang. Ang mga
+ *            position na nasa group ay laging MAS MATAAS sa hierarchy kaysa
+ *            sa walang group (group 1 muna, saka group 2, ... saka ang iba).
  *            Halimbawa: Department = Allow, Position = Deny -> Deny.
  *                       Position = Deny, User = Allow       -> Allow.
  *
@@ -132,6 +137,22 @@ if (!function_exists('perm_schema')) {
                 PRIMARY KEY (`user_id`, `dept_name`),
                 KEY `idx_dept` (`dept_name`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+        // Groups ng positions (pag-aayos lang; nasa itaas ng hierarchy ang mga miyembro)
+        $conn->query("CREATE TABLE IF NOT EXISTS `perm_group_tb` (
+                `group_id`   INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `name`       VARCHAR(100) NOT NULL,
+                `rank_no`    INT UNSIGNED NOT NULL DEFAULT 0,
+                `created_by` INT          NULL,
+                `created_at` TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`group_id`),
+                UNIQUE KEY `uq_group_name` (`name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+        $conn->query("CREATE TABLE IF NOT EXISTS `perm_group_member_tb` (
+                `name_key`   VARCHAR(150) NOT NULL,              -- LOWER(TRIM(position))
+                `group_id`   INT UNSIGNED NOT NULL,
+                PRIMARY KEY (`name_key`),
+                KEY `idx_group` (`group_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
         $r1 = $conn->query("SHOW TABLES LIKE 'perm_rule_tb'");
         $r2 = $conn->query("SHOW TABLES LIKE 'perm_preset_tb'");
         $ok = $r1 && $r1->num_rows > 0 && $r2 && $r2->num_rows > 0;
@@ -153,20 +174,56 @@ if (!function_exists('perm_schema')) {
      * ------------------------------------------------------------------------
      */
 
-    /* [lower(name) => rank]  (1 = pinakamataas; wala = nasa ibaba) */
+    /*
+     * [lower(name) => rank]  (1 = pinakamataas; wala = nasa ibaba)
+     * Positions: ang nasa group ay laging nauuna (ayos ng group, saka ayos sa loob),
+     * saka ang walang group (ayos sa perm_order_tb).
+     */
     function perm_rank_map(mysqli $conn, string $scope = 'position', bool $fresh = false): array
     {
         static $cache = [];
         if (isset($cache[$scope]) && !$fresh) return $cache[$scope];
-        $out = [];
+        $raw = [];
         if (perm_schema($conn)) {
             $st = $conn->prepare('SELECT name_key, rank_no FROM perm_order_tb WHERE scope = ?');
             if ($st && $st->bind_param('s', $scope) && $st->execute()) {
-                foreach ($st->get_result()->fetch_all() as [$k, $r]) $out[$k] = (int) $r;
+                foreach ($st->get_result()->fetch_all() as [$k, $r]) $raw[$k] = (int) $r;
                 $st->close();
             }
         }
+        if ($scope !== 'position') return $cache[$scope] = $raw;
+        $grp = perm_group_of($conn, $fresh);                           // [name_key => group rank]
+        $keys = array_unique(array_merge(array_keys($raw), array_keys($grp)));
+        usort($keys, static fn($a, $b) =>
+            (($grp[$a] ?? PHP_INT_MAX) <=> ($grp[$b] ?? PHP_INT_MAX))
+            ?: (($raw[$a] ?? PHP_INT_MAX) <=> ($raw[$b] ?? PHP_INT_MAX))
+            ?: strcmp($a, $b));
+        $out = [];
+        foreach ($keys as $i => $k) $out[$k] = $i + 1;
         return $cache[$scope] = $out;
+    }
+
+    /* Group ng bawat position: [name_key => rank ng group] (wala = walang group) */
+    function perm_group_of(mysqli $conn, bool $fresh = false): array
+    {
+        static $cache = null;
+        if ($cache !== null && !$fresh) return $cache;
+        $cache = [];
+        $res = $conn->query('SELECT m.name_key, g.rank_no, g.group_id FROM perm_group_member_tb m JOIN perm_group_tb g ON g.group_id = m.group_id');
+        while ($res && $r = $res->fetch_row()) $cache[$r[0]] = (int) $r[1] * 100000 + (int) $r[2];   // pantay na rank: ayon sa id
+        return $cache;
+    }
+
+    /* Mga group (ayon sa ayos): [ ['id', 'name', 'rank', 'members' => [name_key...]], ... ] */
+    function perm_groups(mysqli $conn): array
+    {
+        $out = [];
+        if (!perm_schema($conn)) return $out;
+        $res = $conn->query('SELECT group_id, name, rank_no FROM perm_group_tb ORDER BY rank_no, group_id');
+        while ($res && $r = $res->fetch_assoc()) $out[(int) $r['group_id']] = ['id' => (int) $r['group_id'], 'name' => (string) $r['name'], 'rank' => (int) $r['rank_no'], 'members' => []];
+        $res = $conn->query('SELECT name_key, group_id FROM perm_group_member_tb');
+        while ($res && $r = $res->fetch_row()) if (isset($out[(int) $r[1]])) $out[(int) $r[1]]['members'][] = $r[0];
+        return array_values($out);
     }
 
     /* Ayusin ang mga pangalan ayon sa hierarchy (walang rank = sa ibaba, A-Z) */
@@ -284,7 +341,20 @@ if (!function_exists('perm_schema')) {
                 $chain[] = ['department', 'Department: ' . $d . ($nd > 1 && $i > 0 ? ' (assigned)' : ''), $dr[strtolower($d)] ?? []];
             }
         }
+        // @default: para sa lahat (huling bagsakan kapag walang setting sa itaas)
+        $chain[] = ['default', 'Default (@default)', perm_default_rules($conn)];
         return $chain;
+    }
+
+    /* Mga setting ng @default: [key => true] (Allow lang) */
+    function perm_default_rules(mysqli $conn): array
+    {
+        static $cache = null;
+        if ($cache !== null) return $cache;
+        $cache = [];
+        $res = $conn->query("SELECT perm_key FROM perm_rule_tb WHERE scope = 'default' AND effect = 1");
+        while ($res && $r = $res->fetch_row()) $cache[$r[0]] = true;
+        return $cache;
     }
 
     /* Resulta ng isang key mula sa chain */
@@ -718,7 +788,7 @@ if (!function_exists('perm_schema')) {
         if (!$keys) return [];
         $where = $portalOf === 'admin' ? "AND user_type IN ('admin','agent','manager')" : '';
         $users = $conn->query("SELECT user_id, TRIM(position) p, TRIM(department) d FROM user_tb WHERE is_active = 1 $where")->fetch_all(MYSQLI_ASSOC);
-        $rules = ['user' => [], 'position' => [], 'department' => []];
+        $rules = ['user' => [], 'position' => [], 'department' => [], 'default' => []];
         $in = "'" . implode("','", array_map([$conn, 'real_escape_string'], $keys)) . "'";
         $res = $conn->query("SELECT scope, LOWER(TRIM(scope_key)) k, perm_key, effect FROM perm_rule_tb WHERE perm_key IN ($in)");
         while ($res && $r = $res->fetch_assoc()) $rules[$r['scope']][$r['k']][$r['perm_key']] = (int) $r['effect'] === 1;
@@ -744,6 +814,7 @@ if (!function_exists('perm_schema')) {
             foreach ($roles as $x) $lv[] = ['position', $x];
             if (!perm_is_blank_group((string) $u['d'])) $lv[] = ['department', strtolower($u['d'])];
             foreach ($xdept[$uid] ?? [] as $x) if (!perm_is_blank_group($x)) $lv[] = ['department', $x];
+            $lv[] = ['default', '@default'];
             foreach ($keys as $key) {
                 $allow = false;
                 foreach ($lv as [$scope, $k]) {

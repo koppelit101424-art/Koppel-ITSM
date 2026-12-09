@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "restore": {
+    "/var/www/html/Koppel-ITSM-staging/scripts/agent_src/KoppelPCMonitor.csproj": {}
+  },
+  "projects": {
+    "/var/www/html/Koppel-ITSM-staging/scripts/agent_src/KoppelPCMonitor.csproj": {
+      "version": "1.3.10",
+      "restore": {
+        "projectUniqueName": "/var/www/html/Koppel-ITSM-staging/scripts/agent_src/KoppelPCMonitor.csproj",
+        "projectName": "KoppelPCMonitor",
+        "projectPath": "/var/www/html/Koppel-ITSM-staging/scripts/agent_src/KoppelPCMonitor.csproj",
+        "packagesPath": "/home/administrator/.nuget/packages/",
+        "outputPath": "/var/www/html/Koppel-ITSM-staging/scripts/agent_src/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/home/administrator/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net48"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net48": {
+            "targetAlias": "net48",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        }
+      },
+      "frameworks": {
+        "net48": {
+          "targetAlias": "net48",
+          "dependencies": {
+            "Microsoft.NETFramework.ReferenceAssemblies": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[1.0.3, )"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/home/administrator/.dotnet/sdk/8.0.428/RuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

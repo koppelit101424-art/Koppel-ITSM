@@ -5,7 +5,7 @@
  * ============================================================================
  *  ANO ITO : Sine-save ang mensahe ng user sa Conversation ng View Ticket
  *            pop-up. Sariling ticket lang, at hindi na puwede kapag
- *            closed / canceled na. Pagkatapos sumagot, saka nag-e-email sa IT
+ *            bawal ang chat (Triage pa, canceled, resolved, closed; ticket_flow.php). Pagkatapos sumagot, saka nag-e-email sa IT
  *            (ticket_message_email.php) para mabilis ang pag-send.
  *  GAMIT   : POST ?ajax=send_message   (multipart/form-data o JSON)
  *              ticket_id, message, reply_to (optional), files[] (optional, max 10)
@@ -52,8 +52,10 @@ $t = tv_own_ticket($conn, $ticket_id, $senderId);
 if (!$t) {
     tv_json(['success' => false, 'message' => 'Ticket not found.'], 404);
 }
-if (in_array(strtolower((string) $t['status']), ['closed', 'canceled'], true)) {
-    tv_json(['success' => false, 'message' => 'This ticket is already ' . strtolower($t['status']) . '. Please create a new ticket.'], 409);
+// Bawal ang chat: Triage pa (waiting for support), canceled, resolved, closed (shared/helpers/ticket_flow.php)
+$chat = tf_chat_state((string) $t['status'], $t['assigned_to']);
+if (!$chat['ok']) {
+    tv_json(['success' => false, 'message' => $chat['why']], 409);
 }
 
 tc_schema($conn);                             // DDL: bago ang transaction
@@ -86,6 +88,7 @@ try {
 
 $rows = array_values(array_filter(tv_messages($conn, $ticket_id, $senderId, $newId - 1), fn($r) => $r['id'] === $newId));
 
+tf_customer_replied($conn, $ticket_id, $senderId);   // waiting for customer -> in progress
 tv_notify($ticket_id, 'msg', $conn);                 // realtime: lahat ng nakabukas ng ticket
 
 // Sagot muna sa browser, saka email

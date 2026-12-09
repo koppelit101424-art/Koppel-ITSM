@@ -138,6 +138,21 @@
 
 
 
+          <?php if (!empty($assetOn)): ?>
+          <!-- STATUS / MAY HAWAK / LOCATION + HISTORY (assets/js/asset_tools.js: assetDetailsFill) -->
+          <div class="col-12">
+            <div class="detail-card p-3 rounded-3 bg-light-subtle">
+              <h6 class="text-primary fw-bold border-bottom pb-2 mb-3 d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-geo-alt me-2"></i>Status &amp; Whereabouts</span>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="modalAssetStatusBtn" data-perm="assets.status">
+                  <i class="bi bi-flag me-1"></i>Change status / location
+                </button>
+              </h6>
+              <div id="modalAssetStatus"></div>
+            </div>
+          </div>
+          <?php endif; ?>
+
           <!-- LAPTOP / SYSTEM UNIT SPECS -->
           <div class="col-12" id="pcSpecsSection" style="display:none;">
             <div class="detail-card p-3 rounded-3 bg-light-subtle">
@@ -205,6 +220,15 @@
               </div>
             </div>
           </div>
+          <?php if (!empty($assetOn)): ?>
+          <!-- HISTORY (asset_move_tb): sino ang humawak, kailan, saan -->
+          <div class="col-12">
+            <div class="detail-card p-3 rounded-3 bg-light-subtle">
+              <h6 class="text-primary fw-bold border-bottom pb-2 mb-3"><i class="bi bi-clock-history me-2"></i>History</h6>
+              <div id="modalAssetHistory" class="ah-scroll"></div>
+            </div>
+          </div>
+          <?php endif; ?>
         </div>
       </div>
 

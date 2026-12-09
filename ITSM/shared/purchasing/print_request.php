@@ -82,6 +82,12 @@ if (!$forms) {
 
 $e           = static fn($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 $isCancelled = static fn($it) => strtolower(trim((string) $it['status'])) === 'cancelled';
+// Pirma (signature over printed name): Approver / Canvassed by / Canvassed approved by.
+// ?map=1 = drag & drop ng lugar ng pirma (Purchasing LMR settings; admin lang, isang LMR)
+require_once __DIR__ . '/purch_approval.php';
+require_once __DIR__ . '/../helpers/lmr_it_form.php';   // galing sa IT LMR: ang IT LMR form mismo ang pinipirmahan (tuloy-tuloy)
+$paMap = !empty($_GET['map']) && strcasecmp((string) ($_SESSION['user_type'] ?? ''), 'admin') === 0;
+if ($paMap) $forms = array_slice($forms, 0, 1, true);
 $title       = count($forms) === 1 ? (string) ($forms[array_key_first($forms)][0]['lmr_label'] ?? array_key_first($forms)) : count($forms) . ' LMRs';
 ?>
 
@@ -91,6 +97,8 @@ $title       = count($forms) === 1 ? (string) ($forms[array_key_first($forms)][0
   <meta charset="UTF-8">
       <link href="<?= $assets ?>vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
   <title><?= $e($title) ?> - Local Materials Requisition</title>
+  <?= pa_print_css() ?>
+  <?= lmr_it_form_css() /* IT LMR form (galing sa IT LMR ang Purchasing LMR) */ ?>
   <style>
     body { 
         font-family: 'Times New Roman', Times, serif; 
@@ -162,8 +170,14 @@ $title       = count($forms) === 1 ? (string) ($forms[array_key_first($forms)][0
   </style>
 </head>
 <body>
-<?php foreach ($forms as $lmrNo => $items):
+<?php $paN = 0; foreach ($forms as $lmrNo => $items):
 $first     = $items[0];
+// Galing sa IT LMR: IT LMR form (may pirma na ng IT) + pirma ng Purchasing; walang bagong form
+$itNo      = pa_it_source($conn, (int) ($first['lmr_id'] ?? 0));
+// Pirma ng LMR na ito; sa IT LMR form: walang Prepared / Checked ng Purchasing (pirma na ng IT ang nandoon)
+$paSig     = pa_print_overlay($conn, (int) ($first['lmr_id'] ?? 0), $paMap, $paN++, $itNo !== '' ? ['prepared', 'checked'] : []);
+$itHtml    = $itNo !== '' ? lmr_it_form_html($conn, $itNo, $itBox, $paSig) : '';
+if ($itHtml !== '') { echo $itHtml; continue; }
 $requestor = trim((string) ($first['lmr_requestor'] ?? '')) ?: trim((string) ($first['requestor_name'] ?? ''));
 $prepared  = trim((string) ($first['prepared_by'] ?? '')) ?: $requestor;      // gumawa ng LMR (kapag iba sa requestor)
 $project   = trim((string) ($first['project_customer'] ?? ''));
@@ -228,6 +242,7 @@ $heading   = ($company === '' || $coKey === 'others' || strpos($coKey, 'koppel')
       </tbody>
         
     </table>
+    <?= $paSig['open'] ?>
     <table class="lmr-sign" style="border-top: none;">
       <tr class="f">
             <td colspan="2">PREPARED BY: </td>
@@ -240,7 +255,7 @@ $heading   = ($company === '' || $coKey === 'others' || strpos($coKey, 'koppel')
             <td class="distribution"> DISTRIBUTION</td>
         </tr>
         <tr>
-          <td colspan="2" class="prepared_by"><?= $e($prepared) ?></td>
+          <td colspan="2" class="prepared_by"><?php /* blangko: pirma + pangalan ng gumawa (Prepared by, pa_print_overlay) */ ?></td>
           
           <td class="checked_by"></td>
           <td class="recom_by"></td>
@@ -251,15 +266,16 @@ $heading   = ($company === '' || $coKey === 'others' || strpos($coKey, 'koppel')
             <td class="distributions">Original Copy (Purchasing Dept.) <br> Duplicate Copy (Requisitioning Dept) </td>
         </tr>      
         <tr class="l">
-            <td colspan="2"> Date:<?= $e($created) ?></td>
-            <td>  Date</td>
-            <td>  Date</td>
-            <td>  Date</td>
-            <td class="distribution">  Date</td>
-            <td class="distribution">  Date</td>
-            <td class="distribution">  Date</td>
+            <td colspan="2"> Date:<?= $e($paSig['date']('prepared') ?: $created) ?></td>
+            <td>  Date<?= ($d = $paSig['date']('checked')) !== '' ? ':' . $e($d) : '' ?></td>
+            <td>  Date<?= ($d = $paSig['date']('recommend')) !== '' ? ':' . $e($d) : '' ?></td>
+            <td>  Date<?= ($d = $paSig['date']('noted')) !== '' ? ':' . $e($d) : '' ?></td>
+            <td class="distribution">  Date<?= ($d = $paSig['date']('approve')) !== '' ? ':' . $e($d) : '' ?></td>
+            <td class="distribution">  Date<?= ($d = $paSig['date']('canvass')) !== '' ? ':' . $e($d) : '' ?></td>
+            <td class="distribution">  Date<?= ($d = $paSig['date']('canvass_ok')) !== '' ? ':' . $e($d) : '' ?></td>
         </tr>
     </table>
+    <?= $paSig['close'] ?>
 
   </div>
 <?php endforeach; ?>
@@ -280,21 +296,30 @@ $heading   = ($company === '' || $coKey === 'others' || strpos($coKey, 'koppel')
       for (var i = 0; i < 7; i++) tr.appendChild(document.createElement('td'));
       return tr;
     }
-    Array.prototype.forEach.call(document.querySelectorAll('.lmr-form'), function (form) {
-      var body = form.querySelector('.lmr-rows');
-      var room = (PAGE_H - SAFE) * mm;
-      form.style.width = PAGE_W + 'mm';
-      while (form.offsetHeight <= room) body.appendChild(blankRow());
-      if (body.lastElementChild && !body.lastElementChild.textContent.trim()) body.lastElementChild.remove();   // ang lumampas
-      form.style.width = '';
-    });
+    var waiting = false;
+    function fill() {
+      var later = false;
+      Array.prototype.forEach.call(document.querySelectorAll('.lmr-form'), function (form) {
+        var body = form.querySelector('.lmr-rows');
+        if (!body || form.dataset.filled) return;             // IT LMR form: may sarili nang bakanteng row
+        var room = (PAGE_H - SAFE) * mm;
+        form.style.width = PAGE_W + 'mm';
+        // Walang layout (hal. nakatagong iframe ng live na form): laging 0 ang taas, kaya
+        // walang katapusang loop (crash ng tab). Hintayin munang lumabas (resize).
+        if (!form.offsetHeight) { form.style.width = ''; later = true; return; }
+        var guard = 0;
+        while (form.offsetHeight <= room && guard++ < 60) body.appendChild(blankRow());
+        if (body.lastElementChild && !body.lastElementChild.textContent.trim()) body.lastElementChild.remove();   // ang lumampas
+        form.style.width = '';
+        form.dataset.filled = '1';
+      });
+      if (later && !waiting) { waiting = true; window.addEventListener('resize', function again() { if (document.body.offsetHeight) { window.removeEventListener('resize', again); waiting = false; fill(); } }); }
+    }
+    fill();
   })();
 
-  // Auto print on page load
-  window.onload = function() {
-    window.print();
-  };
 </script>
+<?= pa_print_js($paMap, $assets) /* auto print kapag loaded na ang mga pirma (walang print sa map mode) */ ?>
 </body>
 </html>
 <?php $conn->close(); ?>

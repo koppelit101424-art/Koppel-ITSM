@@ -3,7 +3,7 @@
  * ============================================================================
  *  USER MENU (kanang-itaas, sa pangalan ng user)
  * ============================================================================
- *  ANO ITO : Pindutin ang pangalan -> dropdown na may Quick view at Log out. May
+ *  ANO ITO : Pindutin ang pangalan -> dropdown na may My profile, Change password, Quick view at Log out. May
  *            confirmation pop-up (Bootstrap) bago mag-log out.
  *  GAMIT   : include sa admin/header.php at user/header.php
  *  DATA    : $_SESSION (fullname, user_type, imp) ; $initials ng header
@@ -28,6 +28,13 @@ unset($_SESSION['welcome']);
             <div class="small text-muted"><?= $umType ?></div>
         </li>
         <li><hr class="dropdown-divider mt-0"></li>
+        <li>
+            <a class="dropdown-item" href="<?= function_exists('itsm_href') && defined('ITSM_PORTAL') ? htmlspecialchars(itsm_href(ITSM_PORTAL === 'user' ? 'user' : 'admin', 'profile'), ENT_QUOTES) : 'index.php?page=profile' ?>"><i class="bi bi-person-circle me-2" aria-hidden="true"></i>My profile</a>
+        </li>
+        <li>
+            <?php $umPf = function_exists('itsm_href') && defined('ITSM_PORTAL') ? itsm_href(ITSM_PORTAL === 'user' ? 'user' : 'admin', 'profile') : 'index.php?page=profile'; ?>
+            <a class="dropdown-item" href="<?= htmlspecialchars($umPf . (strpos($umPf, '?') === false ? '?' : '&') . 'pw=1', ENT_QUOTES) ?>"><i class="bi bi-key me-2" aria-hidden="true"></i>Change password</a>
+        </li>
         <li>
             <button type="button" class="dropdown-item" data-quick-view><i class="bi bi-card-checklist me-2" aria-hidden="true"></i>Quick view</button>
         </li>

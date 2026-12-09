@@ -37,6 +37,21 @@ if ($check->num_rows > 0) {
 }
 $check->close();
 
+/* ARCHIVE (asset_ledger.php): ang Delete ay paglipat sa Archive; buo ang history */
+require_once __DIR__ . '/../includes/asset_ledger.php';
+if (asset_ready($conn)) {
+    $uidA = (int) ($_SESSION['user_id'] ?? 0);
+    $stmt = $conn->prepare("UPDATE item_tb SET is_archived = 1, archived_at = NOW(), archived_by = ? WHERE item_id = ?");
+    $stmt->bind_param("ii", $uidA, $item_id);
+    $stmt->execute();
+    $stmt->close();
+    echo "<script>
+        alert('Item moved to the Archive.');
+        window.location.href='?page=inventory/all_assets';
+    </script>";
+    exit;
+}
+
 /* ✅ Safe to delete */
 require_once __DIR__ . '/../includes/item_groups.php';
 $delGroup = null;

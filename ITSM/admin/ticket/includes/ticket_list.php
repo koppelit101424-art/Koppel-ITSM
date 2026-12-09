@@ -26,6 +26,8 @@
  */
 require_once __DIR__ . '/ticket_list_row.php';   // tl_maps(), tl_row_html()
 require_once __DIR__ . '/../../../shared/helpers/realtime.php';
+require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+tf_sweep($conn);   // automatic na status bago ipakita (fallback ng cron; ticket_flow.php)
 
 $tlScope = ($tlScope ?? 'all') === 'assigned' ? 'assigned' : 'all';
 $me      = (int) $_SESSION['user_id'];
@@ -39,11 +41,11 @@ $sql = "
     SELECT t.ticket_id, t.ticket_number, t.user_id, t.ticket_category, t.impact, t.priority,
            t.subject, t.subject_details, t.issue, t.status, t.assigned_to, t.date_created,
            u.fullname AS requester, u.department,
-           a.fullname AS assignee
+           a.fullname AS assignee, " . tl_confirm_col() . "
     FROM ticket_tb t
     LEFT JOIN user_tb u ON u.user_id = t.user_id
     LEFT JOIN user_tb a ON a.user_id = t.assigned_to AND a.user_type = 'admin'
-    " . ($tlScope === 'assigned' ? 'WHERE t.assigned_to = ?' : '') . "
+    WHERE " . ($tlScope === 'assigned' ? 't.assigned_to = ?' : tf_visible_sql($conn, 't', $me)) . "
     ORDER BY
         CASE LOWER(t.status)
             WHEN 'waiting for support' THEN 1 WHEN 'reopened' THEN 1 WHEN 'waiting for customer' THEN 2
@@ -63,11 +65,13 @@ $st->close();
 extract(tl_maps());
 /* ---------- Bilang ng chips ---------- */
 $final  = ['resolved', 'closed', 'canceled'];
-$counts = ['open' => 0, 'unassigned' => 0, 'mine' => 0, 'resolved' => 0, 'closed' => 0, 'canceled' => 0, 'all' => count($rows)];
+$counts = ['open' => 0, 'unassigned' => 0, 'mine' => 0, 'resolved' => 0, 'closed' => 0, 'canceled' => 0, 'archived' => 0, 'all' => count($rows)];
 $subjects = [];
+$archCut  = time() - tf_archive_days($conn) * 86400;               // Archived: walang galaw nang N araw
 foreach ($rows as $r) {
     $s = strtolower((string) $r['status']);
-    if (in_array($s, $final, true)) { $counts[$s]++; }
+    if (strtotime((string) $r['last_act']) < $archCut) { $counts['archived']++; }
+    elseif (in_array($s, $final, true)) { $counts[$s]++; }
     else {
         $counts['open']++;
         if (empty($r['assigned_to'])) $counts['unassigned']++;
@@ -77,7 +81,7 @@ foreach ($rows as $r) {
 }
 ksort($subjects);
 
-$title   = $tlScope === 'assigned' ? 'My Assigned Tickets' : 'All Tickets';
+$title   = $tlScope === 'assigned' ? 'My Assigned Tickets' : (tf_sees_all($conn) ? 'All Tickets' : 'Triage & My Tickets');
 $canReassign = perm_allowed($conn, 'atickets.reassign', true);
 $canUpdate   = perm_allowed($conn, 'atickets.update', true);
 $tlCtx = ['canReassign' => $canReassign, 'canUpdate' => $canUpdate, 'conn' => $conn,
@@ -85,8 +89,8 @@ $tlCtx = ['canReassign' => $canReassign, 'canUpdate' => $canUpdate, 'conn' => $c
 ?>
 <link rel="stylesheet" href="../assets/css/inventory_table.css">
 <link rel="stylesheet" href="../assets/css/lmr_table.css">
-<link rel="stylesheet" href="../assets/css/my_tickets.css">
-<link rel="stylesheet" href="../assets/css/admin_tickets.css">
+<link rel="stylesheet" href="../assets/css/my_tickets.css?v=<?= @filemtime(__DIR__ . "/../../../assets/css/my_tickets.css") ?>">
+<link rel="stylesheet" href="../assets/css/admin_tickets.css?v=<?= @filemtime(__DIR__ . '/../../../assets/css/admin_tickets.css') ?>">
 
 <div class="at-page" data-scope="<?= $tlScope ?>">
 
@@ -231,6 +235,7 @@ $tlCtx = ['canReassign' => $canReassign, 'canUpdate' => $canUpdate, 'conn' => $c
             <button type="button" class="at-att-item" data-at-focus="unassigned"><span class="at-att-ico t-amber"><i class="fa-solid fa-user-plus"></i></span><span class="at-att-lbl">Unassigned</span><b data-ov="unassigned">—</b><i class="fa-solid fa-chevron-right"></i></button>
             <button type="button" class="at-att-item" data-at-focus="breach"><span class="at-att-ico t-red"><i class="fa-solid fa-fire"></i></span><span class="at-att-lbl">SLA breached</span><b data-ov="breach">—</b><i class="fa-solid fa-chevron-right"></i></button>
             <button type="button" class="at-att-item" data-at-focus="risk"><span class="at-att-ico t-orange"><i class="fa-solid fa-hourglass-half"></i></span><span class="at-att-lbl">SLA at risk</span><b data-ov="risk">—</b><i class="fa-solid fa-chevron-right"></i></button>
+            <button type="button" class="at-att-item" data-at-focus="reopen"><span class="at-att-ico t-amber"><i class="fa-solid fa-rotate-left"></i></span><span class="at-att-lbl">Reopen requests</span><b data-ov="reopen">—</b><i class="fa-solid fa-chevron-right"></i></button>
             <button type="button" class="at-att-item" data-at-focus="urgent"><span class="at-att-ico t-maroon"><i class="fa-solid fa-angles-up"></i></span><span class="at-att-lbl">High &amp; highest</span><b data-ov="urgent">—</b><i class="fa-solid fa-chevron-right"></i></button>
         </div>
     </section>
@@ -274,9 +279,10 @@ $tlCtx = ['canReassign' => $canReassign, 'canUpdate' => $canUpdate, 'conn' => $c
             <?php
             $chips = ['open' => 'Open', 'unassigned' => 'Unassigned'];
             if ($tlScope === 'all') $chips['mine'] = 'Assigned to me';
-            $chips += ['resolved' => 'Resolved', 'closed' => 'Closed', 'canceled' => 'Canceled', 'all' => 'All'];
+            $chips += ['resolved' => 'Resolved', 'closed' => 'Closed', 'canceled' => 'Canceled', 'archived' => 'Archived', 'all' => 'All'];
             foreach ($chips as $k => $label): ?>
-                <button type="button" class="lmr-filter<?= $k === 'open' ? ' active' : '' ?>" data-group="<?= $k ?>">
+                <button type="button" class="lmr-filter<?= $k === 'open' ? ' active' : '' ?>" data-group="<?= $k ?>"<?= $k === 'archived' ? ' title="No activity (status change, chat, note) for ' . tf_archive_days($conn) . ' days. Any new activity brings a ticket back."' : '' ?>>
+                    <?php if ($k === 'archived'): ?><i class="fa-solid fa-box-archive me-1"></i><?php endif; ?>
                     <?= $h($label) ?> <span class="lmr-count" data-count="<?= $k ?>"><?= $counts[$k] ?></span>
                 </button>
             <?php endforeach; ?>
@@ -406,4 +412,4 @@ window.ATICKETS = {
 };
 </script>
 <script src="../assets/js/table_view_mode.js"></script>
-<script src="../assets/js/admin_tickets.js"></script>
+<script src="../assets/js/admin_tickets.js?v=<?= @filemtime(__DIR__ . "/../../../assets/js/admin_tickets.js") ?>"></script>

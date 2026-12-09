@@ -59,6 +59,7 @@ require_once __DIR__ . '/purch_table.php';     // purch_utf8()
 require_once __DIR__ . '/lmr_prefix.php';      // purch_next_lmr_no()
 require_once __DIR__ . '/lmr_number.php';      // reference (REQ-…) bago ma-approve
 require_once __DIR__ . '/lmr_schema.php';      // isang row bawat LMR (purch_lmr_tb) + items
+require_once __DIR__ . '/purch_approval.php';   // pa_it_set(): galing sa IT LMR (Purchase button)
 
 // PERMISSIONS (kapag naka-ON ang Purchasing LMR): Create (POST lang; ang GET ay check ng LMR No.)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -365,8 +366,13 @@ if ((int) $lock !== 1) {
 
 $moved = [];
 $ids   = [];
+pa_schema($conn);                                 // ALTER (it_lmr_no) bago ang transaction: may implicit commit ang ALTER
 $conn->begin_transaction();
 try {
+    // Naka-ON ang approval: walang LMR No. hangga't hindi approved. Ang tinype ay itinatabi (wanted_no)
+    // at iyon ang ibibigay pagka-approve (kung hindi pa nagamit).
+    $wantedNo = '';
+    if ($manualLmr !== '' && pa_active($conn) && $useHeader && purch_lmr_has_ref($conn)) { $wantedNo = $manualLmr; $manualLmr = ''; }
     if ($manualLmr !== '') {
         // Suriin ulit sa loob ng lock (baka may nauna habang nagta-type)
         $st = $conn->prepare('SELECT 1 FROM purch_request_tb WHERE lmr_no = ? LIMIT 1');
@@ -401,11 +407,20 @@ try {
         }
     }
 
+    // Galing sa IT LMR (Purchase button): ikabit, para ang IT LMR form mismo ang pipirmahan ng Purchasing
+    $fromIt = trim((string) ($_POST['from_it_lmr'] ?? ''));
+    if ($lmrId && $fromIt !== '') pa_it_set($conn, (int) $lmrId, $fromIt);
+
     if ($lmrId && strpos($lmrNo, 'NEW-') === 0) {
         $lmrNo = purch_ref_no($lmrId);
         $st = $conn->prepare('UPDATE purch_lmr_tb SET lmr_no = ?, ref_no = ? WHERE lmr_id = ?');
         if (!$st || !$st->bind_param('ssi', $lmrNo, $lmrNo, $lmrId) || !$st->execute()) throw new RuntimeException('ref_no: ' . $conn->error);
         $st->close();
+        if ($wantedNo !== '') {                                              // ibibigay pagka-approve (purch_assign_numbers)
+            $st = $conn->prepare('UPDATE purch_lmr_tb SET wanted_no = ? WHERE lmr_id = ?');
+            if (!$st || !$st->bind_param('si', $wantedNo, $lmrId) || !$st->execute()) throw new RuntimeException('wanted_no: ' . $conn->error);
+            $st->close();
+        }
     }
 
     // Mga item (naka-reference sa LMR row; isinusulat pa rin ang lumang column para sa lumang code)

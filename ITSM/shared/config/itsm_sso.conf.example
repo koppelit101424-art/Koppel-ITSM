@@ -1,0 +1,27 @@
+# ============================================================================
+#  SINGLE SIGN-ON (Windows account ng PC) - APACHE TEMPLATE (v3.00)
+# ============================================================================
+#  ANO ITO : Kerberos (mod_auth_gssapi) para sa ITSM/sso/ LANG. Dito nalalaman
+#            ng ITSM kung aling Windows account ang naka-login sa PC. Ang ibang
+#            bahagi ng ITSM ay hindi apektado.
+#  GAMIT   : sudo dnf install mod_auth_gssapi
+#            sudo cp ITSM/shared/config/itsm_sso.conf.example /etc/httpd/conf.d/itsm_sso.conf
+#            Keytab mula sa AD admin (SPN HTTP/itsm.koppel.local):
+#              sudo cp itsm.keytab /etc/httpd/itsm.keytab
+#              sudo chown apache:apache /etc/httpd/itsm.keytab && sudo chmod 600 /etc/httpd/itsm.keytab
+#            sudo apachectl configtest && sudo systemctl restart httpd
+#            Users > Integrations > Test from this PC (sa PC na naka-domain)
+#  DATA    : /etc/httpd/itsm.keytab
+#  OUTPUT  : REMOTE_USER = jdelacruz@KOPPEL.LOCAL (sa ITSM/sso/*.php)
+# ============================================================================
+<IfModule mod_auth_gssapi.c>
+    <LocationMatch "^/Koppel-ITSM(-[12]|-staging)?/ITSM/sso/">
+        AuthType GSSAPI
+        AuthName "Koppel ITSM"
+        GssapiCredStore keytab:/etc/httpd/itsm.keytab
+        GssapiAllowedMech krb5
+        GssapiBasicAuth Off
+        GssapiNegotiateOnce On
+        Require valid-user
+    </LocationMatch>
+</IfModule>

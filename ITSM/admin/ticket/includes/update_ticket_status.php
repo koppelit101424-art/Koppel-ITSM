@@ -56,6 +56,14 @@ function sendTicketEmail($conn, $ticket_id, $field, $old_value, $new_value, $com
 /* =========================================
    MAIN STATUS UPDATE
 ========================================= */
+require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+if ($ticket_id && ($tfOwner = $conn->query('SELECT assigned_to FROM ticket_tb WHERE ticket_id = ' . (int) $ticket_id)->fetch_row())
+    && !tf_can_see($conn, $tfOwner[0], (int) $_SESSION['user_id'])) {
+    $status = null;   // naka-assign sa iba (ticket_flow.php)
+}
+if ($ticket_id && $status && tf_status_check($conn, (int) $ticket_id, (string) $status) !== '') {
+    $status = null;   // Resolved: kapag "Resolved" ang sagot ng customer lang (ticket_flow.php)
+}
 if ($ticket_id && $status) {
 
     // GET OLD STATUS
@@ -95,6 +103,12 @@ if ($ticket_id && $status) {
         }
 
         $stmt->close();
+
+        // Tanong ng rating (resolved / closed) + realtime
+        require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+        require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
+        tf_after_status($conn, (int) $ticket_id, (string) $old_status, (string) $status);
+        tv_notify((int) $ticket_id, 'ticket', $conn);
 
         /* =========================
            SEND EMAIL ✅

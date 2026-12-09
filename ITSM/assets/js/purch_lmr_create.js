@@ -28,6 +28,8 @@
  *            pagkatapos ng purch_lmr.js. Kailangan: Bootstrap, toast.js
  *            (showToast), confirm_modal.js (itsmConfirm), window.PURCH_TABLE
  *            ?create=1 sa URL -> kusang bubukas (galing sa lumang page)
+ *            &from_it_lmr=IT-101143 -> naka-fill na mula sa IT LMR (Purchase sa Active)
+ *              + LIVE na IT LMR form (mini preview + viewer: Download PDF, Print)
  *
  *  DATA    : ticket/includes/create_purch_request.php
  *
@@ -46,10 +48,17 @@
     const UOMS  = ['pc', 'pcs', 'unit', 'set', 'lot', 'box', 'pack', 'roll', 'pair', 'm', 'ft', 'kg', 'L', 'gal', 'ream', 'service'];
 
     let data   = null;          // galing sa GET
+    let fromIt = '';            // IT LMR No. na pagkukunan (Purchase button ng IT LMR)
+    let itSource = '';          // naka-fill na mula rito -> from_it_lmr (iisang form ang pipirmahan ng Purchasing)
     let files  = [];            // File[]
     let seq    = 0;             // pang-id ng item card
     let busy   = false;
     let allowClose = false;
+    // EDIT MODE (shared/purchasing/edit_lmr.php): parehong pop-up, laman ng Pending na LMR
+    const EDIT_URL = 'ticket/includes/edit_purch_lmr.php';
+    let editId   = 0;           // request_id ng kahit anong item ng LMR (0 = Create)
+    let editSigs = [];          // mga pirmang mabubura kapag may binago
+    let editSnap = '';          // laman pagkabukas (para malaman kung may binago)
 
     const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
     const initials = n => { const p = String(n || '').replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -192,6 +201,8 @@
         el('pcrSubmit').disabled = true;
         el('pcrFootInfo').textContent = '';
         el('pcrProject').value = ''; el('pcrProject').classList.remove('is-invalid'); el('pcrProjectErr').textContent = '';
+        setModeUi();
+        if (editId) { loadEdit(); return; }
         fetch(URL_, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(r => r.json().catch(() => ({ success: false, message: 'Your session may have expired. Please reload the page.' })))
             .then(res => {
@@ -211,12 +222,96 @@
                 el('pcrFiles').accept = res.limits.types.map(t => '.' + t).join(',');
                 renderFiles();
                 addItem();
+                if (fromIt) prefillFromIt(fromIt);                    // Purchase (IT LMR > Active)
+                else setItForm({ auto: true, title: 'LMR form' });    // laging may live na LMR form (Attachments pagkagawa)
                 el('pcrLoading').classList.add('d-none');
                 el('pcrBody').classList.remove('d-none');
                 setTimeout(() => { const f = el('pcrItems').querySelector('[data-f="item"]'); if (f) f.focus(); }, 80);
             })
             .catch(err => { el('pcrLoading').innerHTML = '<i class="bi bi-exclamation-triangle me-2 text-danger"></i>' + esc(err.message); });
     }
+
+    /*
+     * ------------------------------------------------------------------------
+     *  EDIT MODE
+     * ------------------------------------------------------------------------
+     *  setModeUi() : pamagat, button, LMR No. (hindi mababago), Attachments
+     *                (nakatago: nasa Attachments tab ng Details), babala ng pirma
+     *  loadEdit()  : GET edit_purch_lmr.php?id= -> punuin ang form
+     *  snapshot()  : laman ng form bilang text (may binago ba)
+     * ------------------------------------------------------------------------
+     */
+    function setModeUi() {
+        const ed = !!editId;
+        el('pcrTitle').innerHTML = ed ? '<i class="bi bi-pencil-square me-2"></i>Edit Purchasing LMR'
+                                      : '<i class="bi bi-cart-plus me-2"></i>Create Purchasing LMR';
+        el('pcrSubmit').innerHTML = ed ? '<i class="bi bi-check2 me-1"></i>Save changes' : '<i class="bi bi-send me-1"></i>Submit LMR';
+        if (el('pcrSub')) el('pcrSub').textContent = ed ? 'Change the details while the LMR is still Pending. Signatures are removed when you change something.'
+                                                       : 'Add one or more items. They share one LMR number.';
+        el('pcrLmrEdit').classList.toggle('d-none', ed);
+        const att = modalEl.querySelector('.pcr-attach');
+        if (att) att.classList.toggle('d-none', ed);
+        let warn = el('pcrEditWarn');
+        if (!warn) {
+            warn = document.createElement('div');
+            warn.id = 'pcrEditWarn';
+            warn.className = 'alert alert-warning py-2 px-3 small mb-3 d-none';
+            warn.setAttribute('role', 'note');
+            el('pcrBody').prepend(warn);
+        }
+        warn.classList.add('d-none');
+    }
+    function snapshot() {
+        const n = req.now || {};
+        return JSON.stringify([n.id, n.name, n.department, el('pcrProject').value.trim(),
+            cardsAll().map(c => [c.dataset.rid || '', readItem(c)])]);
+    }
+    function loadEdit() {
+        fetch(EDIT_URL + '?id=' + encodeURIComponent(editId), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+            .then(r => r.json().catch(() => ({ success: false, message: 'Your session may have expired. Please reload the page.' })))
+            .then(res => {
+                if (!res.success) throw new Error(res.message || 'This LMR cannot be edited.');
+                data = res;
+                const e = res.edit, c = e.creator || {}, r = e.requestor || {};
+                req.own = { id: c.id, name: c.name || '', department: c.department || '', company: c.company || '' };
+                const same = (r.id ? r.id === c.id : true) && r.name === c.name && r.department === c.department;
+                req.now = same ? req.own : { id: r.id || 0, name: r.name || '', department: r.department || '', company: r.company || '' };
+                renderReq();
+                el('pcrPrepared').textContent = c.name || '—';
+                lmr.auto = e.lmr_label || '';
+                renderLmr();
+                el('pcrLmrHelp').className = 'pcr-lmr-help';
+                el('pcrLmrHelp').innerHTML = '<i class="bi bi-lock me-1"></i>The LMR number does not change when you edit.';
+                el('pcrProject').value = e.project || '';
+                el('pcrItems').innerHTML = '';
+                (e.items || []).forEach(it => {
+                    const card = addItem({ item: it.item, category_id: it.category_id, quantity: it.quantity, uom: it.uom,
+                                           date_needed: it.date_needed, description: it.description, remarks: it.remarks });
+                    if (card) card.dataset.rid = it.request_id;
+                });
+                if (!el('pcrItems').children.length) addItem();
+                select(+el('pcrItems').firstElementChild.dataset.id);
+                editSigs = e.signatures || [];
+                const warn = el('pcrEditWarn');
+                if (editSigs.length) {
+                    warn.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i><b>Already signed:</b> '
+                        + editSigs.map(s => esc(s.label) + ' – ' + esc(s.name)).join(', ')
+                        + '. If you save changes, these signatures are removed and they must sign again.';
+                    warn.classList.remove('d-none');
+                }
+                editSnap = snapshot();
+                update();
+                el('pcrLoading').classList.add('d-none');
+                el('pcrBody').classList.remove('d-none');
+            })
+            .catch(err => { el('pcrLoading').innerHTML = '<i class="bi bi-exclamation-triangle me-2 text-danger"></i>' + esc(err.message); });
+    }
+    /* Buksan ang Edit (purch_lmr.js: Edit LMR sa menu at sa Details) */
+    window.purchEditLmr = function (id) {
+        if (!id) return;
+        editId = +id;
+        modal.show();
+    };
 
     // =====================================================================
     //  1b. LMR NO.: automatic; ✎ -> babala -> manual (✔ / ✕)
@@ -611,18 +706,20 @@
 
     function makeFileCard(f) {
         const k = kindOf(f);
-        const url = (k.kind === 'image' || k.kind === 'pdf') ? URL.createObjectURL(f) : '';
+        const url = URL.createObjectURL(f);                       // para sa Open (larawan / PDF) at Download (lahat)
+        const canOpen = k.kind === 'image' || k.kind === 'pdf';
         const li = document.createElement('li');
         li.className = 'pcr-file pcr-kind-' + k.kind;
         li.title = f.name;
         li.innerHTML = `
-            <div class="pcr-thumb"${url ? ' role="button" tabindex="0" aria-label="Open ' + esc(f.name) + ' in a new tab"' : ''}>
+            <div class="pcr-thumb"${canOpen ? ' role="button" tabindex="0" aria-label="Open ' + esc(f.name) + ' in a new tab"' : ''}>
                 ${k.kind === 'image' ? `<img src="${url}" alt="" loading="lazy">`
                 : k.kind === 'pdf'   ? `<iframe src="${url}#toolbar=0&navpanes=0&scrollbar=0&view=FitH" title="Preview of ${esc(f.name)}" tabindex="-1" loading="lazy"></iframe>`
                 : k.kind === 'csv'   ? '<pre class="pcr-thumb-text">Loading…</pre>'
                 : `<div class="pcr-thumb-icon"><i class="bi ${k.icon}"></i><span>${esc(k.ext.toUpperCase())}</span></div>`}
-                ${url ? '<span class="pcr-thumb-open"><i class="bi bi-box-arrow-up-right"></i>Open</span>' : ''}
+                ${canOpen ? '<span class="pcr-thumb-open"><i class="bi bi-box-arrow-up-right"></i>Open</span>' : ''}
             </div>
+            <a class="pcr-file-dl" href="${url}" download="${esc(f.name)}" aria-label="Download ${esc(f.name)}" title="Download"><i class="bi bi-download"></i></a>
             <button type="button" class="pcr-file-rm" data-rm aria-label="Remove ${esc(f.name)}" title="Remove"><i class="bi bi-x-lg"></i></button>
             <div class="pcr-finfo">
                 <div class="pcr-fname">${esc(f.name)}</div>
@@ -667,14 +764,57 @@
         });
         const pct = data ? Math.min(100, totalSize() / data.limits.total_bytes * 100) : 0;
         el('pcrMeter').classList.toggle('d-none', !files.length);
-        el('pcrFilesEmpty').classList.toggle('d-none', files.length > 0);
+        el('pcrFilesEmpty').classList.toggle('d-none', files.length > 0 || !!itForm);
         el('pcrFileStats').textContent = files.length
             ? files.length + ' of ' + data.limits.files + ' files · ' + fmtSize(totalSize()) + ' of ' + fmtSize(data.limits.total_bytes) : '';
         el('pcrMeter').firstElementChild.style.width = pct + '%';
         el('pcrMeter').classList.toggle('is-high', pct > 85);
         scrollArrows();
     }
-    function clearFileCards() { [...cardsByFile.keys()].forEach(dropFileCard); }
+    function clearFileCards() { [...cardsByFile.keys()].forEach(dropFileCard); setItForm(null); }
+
+    /*
+     * Galing sa IT LMR: ang LIVE na IT LMR form (hindi PDF na kopya). Hindi ito
+     * file na ina-upload: nakakabit na ang Purchasing LMR sa IT LMR (from_it_lmr),
+     * kaya makikita rin ito sa Attachments ng LMR, may pirma ng Purchasing.
+     */
+    let itForm = null;                  // { li, o }
+    function setItForm(o) {
+        if (itForm) { itForm.li.remove(); itForm = null; }
+        if (o && o.auto) {                                        // bagong LMR: kusang ikakabit pagkagawa (walang preview pa)
+            const li = document.createElement('li');
+            li.className = 'pcr-file pcr-kind-form pcr-auto-form';
+            li.title = 'Attached automatically when you submit';
+            li.innerHTML = `
+                <div class="pcr-thumb"><div class="pcr-thumb-icon"><i class="bi bi-file-earmark-text"></i><span>LMR FORM</span></div></div>
+                <div class="pcr-finfo">
+                    <div class="pcr-fname">LMR form</div>
+                    <div class="pcr-fmeta"><i class="bi bi-magic"></i><span>Attached automatically</span></div>
+                    <div class="pcr-fmeta pcr-fdate">Shows the signatures and details as they are added</div>
+                </div>`;
+            el('pcrFileList').prepend(li);
+            itForm = { li, o };
+        } else if (o && window.lmrFormViewer) {
+            const li = document.createElement('li');
+            li.className = 'pcr-file pcr-kind-form';
+            li.title = o.title;
+            li.innerHTML = `
+                <div class="pcr-thumb" role="button" tabindex="0" data-live-form aria-label="View ${esc(o.title)}">
+                    ${lmrFormViewer.thumb(o.view, o.title)}
+                    <span class="pcr-thumb-open"><i class="bi bi-arrows-fullscreen"></i>View</span>
+                </div>
+                ${o.pdf ? `<a class="pcr-file-dl" href="${esc(o.pdf + '&dl=1')}" download="${esc(o.pdfName)}" aria-label="Download ${esc(o.title)} as PDF" title="Download PDF"><i class="bi bi-download"></i></a>` : ''}
+                <div class="pcr-finfo">
+                    <div class="pcr-fname">${esc(o.title)}</div>
+                    <div class="pcr-fmeta"><i class="bi bi-file-earmark-text"></i><span>LMR form · always up to date</span></div>
+                    <div class="pcr-fmeta pcr-fdate">Linked automatically, no upload</div>
+                </div>`;
+            el('pcrFileList').prepend(li);
+            itForm = { li, o };
+        }
+        el('pcrFilesEmpty').classList.toggle('d-none', files.length > 0 || !!itForm);
+        scrollArrows();
+    }
 
     // ‹ › kapag umaapaw ang listahan
     function scrollArrows() {
@@ -697,6 +837,7 @@
 
     el('pcrFiles').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
     el('pcrFileList').addEventListener('click', e => {
+        if (itForm && !itForm.o.auto && e.target.closest('[data-live-form]')) { lmrFormViewer.open(itForm.o); return; }   // live IT LMR form
         const li = e.target.closest('.pcr-file');
         if (!li) return;
         const f = [...cardsByFile.entries()].find(([, c]) => c.li === li);
@@ -707,7 +848,8 @@
             renderFiles(); update();
             return;
         }
-        if (e.target.closest('.pcr-thumb') && f[1].url) window.open(f[1].url, '_blank', 'noopener');
+        if (e.target.closest('.pcr-file-dl')) return;                 // Download: hayaan ang link
+        if (e.target.closest('.pcr-thumb') && f[1].url && /^(image|pdf)$/.test(kindOf(f[0]).kind)) window.open(f[1].url, '_blank', 'noopener');
     });
     el('pcrFileList').addEventListener('keydown', e => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('pcr-thumb')) { e.preventDefault(); e.target.click(); }
@@ -776,6 +918,7 @@
             toast(n > 1 ? n + ' items have missing fields. They are marked in red on the left.' : 'Please complete the highlighted fields.', 'warning');
             return;
         }
+        if (editId) { saveEdit(); return; }
         const fd = new FormData();
         const cards = Array.from(el('pcrItems').children);
         cards.forEach((card, i) => {
@@ -790,6 +933,7 @@
             fd.append('department', req.now.department);
         }
         fd.append('project_customer', el('pcrProject').value.trim());
+        if (itSource) fd.append('from_it_lmr', itSource);
         el('pcrProject').classList.remove('is-invalid'); el('pcrProjectErr').textContent = '';
 
         busy = true;
@@ -838,22 +982,132 @@
             });
     });
 
+    /*
+     * SAVE (edit mode): walang binago -> sarado lang. May pirma na -> tanong muna
+     * (mabubura ang mga pirma). OK -> palitan ang mga row; may inalis / dinagdag
+     * na item -> i-reload ang listahan.
+     */
+    function saveEdit() {
+        if (snapshot() === editSnap) { toast('No changes to save.', 'info'); allowClose = true; modal.hide(); return; }
+        const ask = !editSigs.length ? Promise.resolve(true) : (window.itsmConfirm
+            ? itsmConfirm({ title: 'Remove the signatures?', variant: 'warning', confirmText: 'Save and remove signatures',
+                            message: 'This LMR was already signed. Changing it removes these signatures, and they must sign again:',
+                            items: editSigs.map(s => s.label + ' – ' + s.name + ' (' + s.at + ')') })
+            : Promise.resolve(confirm('This LMR was already signed. Saving removes the signatures. Continue?')));
+        ask.then(ok => {
+            if (!ok) return;
+            const fd = new FormData();
+            fd.append('id', editId);
+            const cards = cardsAll();
+            cards.forEach((card, i) => {
+                fd.append('items[' + i + '][request_id]', card.dataset.rid || '');
+                const v = readItem(card);
+                Object.keys(v).forEach(k => fd.append('items[' + i + '][' + k + ']', v[k]));
+            });
+            if (req.now !== req.own) {
+                fd.append('requestor_name', req.now.name);
+                if (req.now.id) fd.append('requestor_id', req.now.id);
+                fd.append('department', req.now.department);
+            }
+            fd.append('project_customer', el('pcrProject').value.trim());
+            el('pcrProject').classList.remove('is-invalid'); el('pcrProjectErr').textContent = '';
+            busy = true;
+            el('pcrSubmit').disabled = true;
+            el('pcrSubmit').innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…';
+            fetch(EDIT_URL, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                .then(r => r.json().catch(() => ({ success: false, message: 'Unexpected server response. Please try again.' })))
+                .then(res => {
+                    if (!res.success) {
+                        Object.keys(res.errors || {}).forEach(k => {
+                            const m = /^items\.(\d+)\.(\w+)$/.exec(k);
+                            if (m && cards[+m[1]]) { const f = cards[+m[1]].querySelector('[data-f="' + m[2] + '"]'); if (f) setErr(f, res.errors[k]); }
+                            if (k === 'project_customer') { el('pcrProject').classList.add('is-invalid'); el('pcrProjectErr').textContent = res.errors[k]; }
+                            if (k === 'requestor') { openReq(); el('pcrReqErr').textContent = res.errors[k]; }
+                        });
+                        gotoFirstError();
+                        throw new Error(res.message || 'Could not save the changes.');
+                    }
+                    toast(res.message, res.unchanged ? 'info' : 'success');
+                    busy = false;
+                    allowClose = true;
+                    modal.hide();
+                    if (res.unchanged) return;
+                    const added = (res.ids || []).some(id => !window.PURCH_TABLE || !window.PURCH_TABLE.rowNode(id));
+                    if ((res.removed && res.removed.length) || added || !window.PURCH_TABLE) {
+                        if (window.itsmNav) itsmNav.reload(); else location.reload();
+                    } else {
+                        window.PURCH_TABLE.refreshRows(res.ids).catch(() => window.itsmNav ? itsmNav.reload() : location.reload());
+                    }
+                })
+                .catch(err => toast(err.message, 'danger'))
+                .finally(() => { busy = false; el('pcrSubmit').innerHTML = '<i class="bi bi-check2 me-1"></i>Save changes'; update(); });
+        });
+    }
+
+    // =====================================================================
+    //  4b. MULA SA IT LMR (Purchase sa Active tab ng IT LMR)
+    // =====================================================================
+    //  Kinukuha ang mga item na bibilhin at ang requestor. Ang IT LMR form
+    //  ay LIVE (mini preview + viewer na may Download PDF / Print), hindi
+    //  PDF na ina-upload. Puwede pang baguhin ang laman bago i-submit.
+    // ---------------------------------------------------------------------
+    function prefillFromIt(no) {
+        fromIt = '';
+        const API = '?ajax=lmr_approval&lmr_no=' + encodeURIComponent(no) + '&action=';
+        const note = el('pcrFootInfo');
+        fetch(API + 'prefill', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+            .then(r => r.json().catch(() => ({ success: false, message: 'Could not read ' + no + '. Please fill in the form.' })))
+            .then(res => {
+                if (!res.success) throw new Error(res.message || 'Could not read ' + no + '.');
+                // Requestor (kung nasa listahan ang department)
+                const r = res.requestor || {};
+                const dept = (data.departments || []).find(d => d.toLowerCase() === String(r.department || '').toLowerCase());
+                if (r.name && dept && !(r.id && r.id === req.own.id && dept === req.own.department)) {
+                    req.now = { id: r.id || 0, name: r.name, department: dept, company: r.company || req.own.company };
+                    renderReq();
+                }
+                // Items: palitan ang blankong item
+                el('pcrItems').innerHTML = '';
+                (res.items || []).forEach(it => {
+                    const ok = (data.categories || []).some(c => String(c.id) === String(it.category_id));
+                    addItem({ item: it.item, category_id: ok ? it.category_id : '', quantity: it.quantity || 1, uom: it.uom || 'pc',
+                              date_needed: it.date_needed || '', description: it.description || '',
+                              remarks: [it.remarks || '', 'From IT LMR ' + res.lmr_no].filter(Boolean).join('\n') });   // para matunton
+                });
+                if (!el('pcrItems').children.length) addItem();
+                select(+el('pcrItems').firstElementChild.dataset.id);
+                update();
+                itSource = res.lmr_no;
+                toast('Filled in from IT LMR ' + res.lmr_no + '. Check the details, then submit.', 'info');
+                // IT LMR form: LIVE na form (mini preview + viewer), hindi PDF na ina-upload
+                const page = '?page=ticket/print/print_request&lmr_no=' + encodeURIComponent(res.lmr_no);
+                setItForm({ title: 'IT LMR form ' + res.lmr_no, view: page + '&view=1', print: page,
+                            pdf: res.file ? res.file.url : '', pdfName: res.file ? res.file.name : '' });
+            })
+            .catch(err => { note.textContent = ''; update(); toast(err.message, 'warning'); });
+    }
+
     // =====================================================================
     //  5. BUKAS / SARA (may confirmation kapag may laman)
     // =====================================================================
     function hasContent() {
         if (!data) return false;
+        if (editId) return snapshot() !== editSnap;                // edit: may binago ba
         if (files.length || lmr.manual || req.now !== req.own || el('pcrProject').value.trim()) return true;
         return Array.from(el('pcrItems').children).some(c => { const v = readItem(c); return v.item || v.description || v.remarks || v.category_id; });
     }
     modalEl.addEventListener('show.bs.modal', load);
-    modalEl.addEventListener('hidden.bs.modal', () => { if (allowClose || !hasContent()) { clearFileCards(); files = []; } });
+    modalEl.addEventListener('hidden.bs.modal', () => {
+        if (allowClose || !hasContent()) { clearFileCards(); files = []; itSource = ''; }
+        if (editId) { editId = 0; editSigs = []; editSnap = ''; data = null; }   // susunod na bukas = Create ulit
+    });
     modalEl.addEventListener('hide.bs.modal', e => {
         if (busy) { e.preventDefault(); return; }
         if (allowClose || !hasContent()) return;
         e.preventDefault();
         const ask = window.itsmConfirm
-            ? itsmConfirm({ title: 'Discard this LMR?', message: 'The items and attachments you entered will be lost.', confirmText: 'Discard', variant: 'danger' })
+            ? itsmConfirm(editId ? { title: 'Discard your changes?', message: 'The changes you made to this LMR will be lost.', confirmText: 'Discard', variant: 'danger' }
+                             : { title: 'Discard this LMR?', message: 'The items and attachments you entered will be lost.', confirmText: 'Discard', variant: 'danger' })
             : Promise.resolve(confirm('Discard this LMR?'));
         ask.then(ok => { if (ok) { allowClose = true; modal.hide(); } });
     });
@@ -865,11 +1119,21 @@
     document.body.appendChild(dl);
 
     // ?create=1 (galing sa lumang "Create LMR" page): buksan agad
+    // &from_it_lmr=IT-101143 (Purchase sa IT LMR > Active): naka-fill na + IT LMR form na may pirma
     const qs = new URLSearchParams(location.search);
+    // ?edit=<request_id> (galing sa lumang Edit Request page): buksan ang Edit LMR
+    if (/^\d+$/.test(qs.get('edit') || '')) {
+        window.purchEditLmr(+qs.get('edit'));
+        const u = new URL(location.href);
+        u.searchParams.delete('edit');
+        history.replaceState(null, '', u);
+    }
     if (qs.get('create') === '1') {
+        fromIt = (qs.get('from_it_lmr') || '').trim();
         modal.show();
         const u = new URL(location.href);
         u.searchParams.delete('create');
+        u.searchParams.delete('from_it_lmr');
         history.replaceState(null, '', u);
     }
 })();

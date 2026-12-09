@@ -190,6 +190,10 @@ try {
     ticket_json(['success' => false, 'message' => $msg], 500);
 }
 
+/* Settings > Tickets: Round robin -> kusang naka-assign (ticket_flow.php); Claiming -> nasa Triage */
+require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
+tf_auto_assign($conn, (int) $ticket_id);
+
 /* ============================
    REALTIME, SAGOT SA BROWSER, SAKA EMAIL
    ============================ */

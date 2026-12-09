@@ -219,6 +219,8 @@ $(document).ready(function() {
         }else{
             $('#pcSpecsSection').hide();
         }
+        // Status, may hawak, location at History (assets/js/asset_tools.js)
+        if (window.assetDetailsFill) window.assetDetailsFill(rowEl);
         updateItemNav();
     }
 
@@ -272,16 +274,23 @@ $('#inventoryTable tbody').on('contextmenu', 'tr', function(e) {
         var label = [$row.data('code'), $row.data('name')].filter(Boolean).join(' — ')
                   + ($row.data('brand') ? ' (' + $row.data('brand') + ')' : '');
 
+        // ARCHIVE (asset_ledger.php): ang Delete ay paglipat sa Archive; sa Archive
+        // view lang ang tunay na pagbura (permanent=1)
+        var archiveOn = !!window.INV_ASSET_ON, permanent = archiveOn && $row.data('state') === 'archived';
         itsmConfirm({
-            title: 'Delete this item?',
-            message: 'This item will be permanently removed from the inventory. This action cannot be undone.',
+            title: permanent ? 'Delete this item permanently?' : (archiveOn ? 'Move this item to the Archive?' : 'Delete this item?'),
+            message: permanent
+                ? 'The item record will be removed. Its history stays in the asset history. This cannot be undone.'
+                : (archiveOn ? 'It will be hidden from the list. Its history is kept and you can restore it from Archive.'
+                             : 'This item will be permanently removed from the inventory. This action cannot be undone.'),
             items: [label],
-            note: 'Items that are currently issued cannot be deleted.',
-            confirmText: 'Delete',
+            note: 'Items that are currently issued cannot be ' + (archiveOn && !permanent ? 'archived.' : 'deleted.'),
+            confirmText: permanent ? 'Delete permanently' : (archiveOn ? 'Archive' : 'Delete'),
             variant: 'danger',
             onConfirm: function () {
                 var body = new URLSearchParams();
                 body.append('item_ids[]', itemId);
+                if (permanent) body.append('permanent', '1');
                 return fetch('?ajax=delete_items', { method: 'POST', body: body, credentials: 'same-origin' })
                     .then(function (res) {
                         return res.text().then(function (text) {
@@ -293,14 +302,14 @@ $('#inventoryTable tbody').on('contextmenu', 'tr', function(e) {
                         var gone = (data.deleted || []).map(String);
                         if (!gone.length) {
                             var why = (data.skipped && data.skipped[0] && data.skipped[0].reason) || data.message;
-                            showToast('Item was not deleted: ' + why + '.', 'warning');
+                            showToast('Nothing changed: ' + why + '.', 'warning');
                             return;
                         }
                         if (window.invRemoveUnits) window.invRemoveUnits(gone);
                         else table.rows(function (idx, d, node) { return gone.indexOf(String(node.dataset.itemId)) !== -1; })
                                   .remove().draw(false);
                         document.dispatchEvent(new CustomEvent('inventory:items-deleted', { detail: { ids: gone } }));
-                        showToast('Item deleted successfully.', 'success');
+                        showToast(data.message || 'Done.', 'success');
                     });
             }
         });

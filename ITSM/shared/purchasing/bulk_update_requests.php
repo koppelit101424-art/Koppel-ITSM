@@ -35,6 +35,7 @@ require_once __DIR__ . '/../config/purchasing.php';
 require_once __DIR__ . '/lmr_number.php';      // LMR series number pagka-approve
 require_once __DIR__ . '/status_email.php';
 require_once __DIR__ . '/purch_table.php';     // purch_can() (Permissions)
+require_once __DIR__ . '/purch_approval.php';  // pa_gate(): Pending -> kailangan ng pirma ng Approver
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -287,6 +288,11 @@ try {
         );
     }
 
+    // Dapat nakikita niya lahat (Purchasing staff: naka-assign lang; Pending: Approver)
+    if (count(purch_fetch_rows($conn, purch_viewer($conn), $requestIds)) !== count($requestIds)) {
+        throw new Exception('Some of the selected requests were not found, or you do not have access to them.');
+    }
+
 
     // =====================================================
     // ALLOWED STATUS
@@ -308,6 +314,11 @@ try {
         throw new Exception(
             'Invalid status.'
         );
+    }
+
+    // Pending -> ibang status: kailangan muna ng pirma ng Approver (Purchasing LMR approval)
+    if (($status !== '' || $orderStatus !== '') && ($gate = pa_gate($conn, $requestIds, $status, $orderStatus)) !== '') {
+        throw new Exception($gate);
     }
 
 

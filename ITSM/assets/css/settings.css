@@ -256,3 +256,70 @@
     .st-hol-add > div:first-child { width: 100%; }
     .st-card-head, .st-row, .st-block, .st-sla, .st-hol-list, .st-hol-tools, .st-hol-add, .st-foot { padding-left: 1rem; padding-right: 1rem; }
 }
+
+/* ---------- Tickets: pagpipilian na may paliwanag (radio cards) ---------- */
+.st-row-stack { grid-template-columns: 1fr; gap: .6rem; }
+.st-choices { display: grid; gap: .5rem; }
+/* Round robin lang: listahan ng kasali */
+.st-card:has(input[name="ticket_assign_mode"][value="claim"]:checked) .st-rr-staff { display: none; }
+.st-choice {
+    display: flex; align-items: flex-start; gap: .65rem; margin: 0; padding: .7rem .85rem; cursor: pointer;
+    border: 1px solid #e5e7eb; border-radius: .75rem; background: #fff; transition: border-color .12s, background-color .12s, box-shadow .12s;
+}
+.st-choice:hover { border-color: #c7d2fe; }
+.st-choice input { margin-top: .2rem; accent-color: #1E3A8A; flex: none; }
+.st-choice b { display: block; font-size: .85rem; color: #0f172a; }
+.st-choice small { display: block; font-size: .76rem; color: var(--st-muted); margin-top: .1rem; line-height: 1.4; }
+.st-choice:has(input:checked) { border-color: #1E3A8A; background: #eef2ff; box-shadow: 0 0 0 3px rgba(30, 58, 138, .08); }
+.st-choice:has(input:focus-visible) { outline: 2px solid #1E3A8A; outline-offset: 2px; }
+
+/* ---------- Tickets > Round robin: search + dropdown + listahan (settings.js) ---------- */
+.st-rr { display: grid; gap: .55rem; max-width: 560px; }
+.st-rr-pick { position: relative; }
+.st-rr-ico { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: .8rem; pointer-events: none; }
+.st-rr-search { padding-left: 2.1rem; font-size: .85rem; }
+.st-rr-menu {
+    position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px);
+    max-height: 290px; overflow-y: auto; background: #fff; border: 1px solid #e2e8f0;
+    border-radius: 10px; box-shadow: 0 12px 28px rgba(15, 23, 42, .12); padding: .3rem;
+}
+.st-rr-menu-head { display: flex; justify-content: space-between; align-items: center; padding: .3rem .55rem .4rem; font-size: .72rem; color: var(--st-muted); border-bottom: 1px solid #f1f5f9; margin-bottom: .2rem; }
+.st-rr-link { border: 0; background: none; color: #1E3A8A; font-weight: 600; font-size: .72rem; padding: 0 .25rem; }
+.st-rr-link:hover { text-decoration: underline; }
+.st-rr-opt { display: flex; align-items: center; gap: .6rem; padding: .45rem .55rem; border-radius: 8px; cursor: pointer; margin: 0; }
+.st-rr-opt:hover, .st-rr-opt.is-active { background: #f1f5f9; }
+.st-rr-opt input { accent-color: #1E3A8A; flex: none; margin: 0; }
+.st-rr-opt:has(input:checked) b { color: #1E3A8A; }
+.st-rr-opt mark { padding: 0; background: #fef08a; color: inherit; }
+.st-rr-av {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    background: #e0e7ff; color: #1E3A8A; font-size: .68rem; font-weight: 700; letter-spacing: .02em;
+}
+.st-rr-txt { min-width: 0; line-height: 1.2; }
+.st-rr-txt b { display: block; font-size: .83rem; color: #0f172a; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-rr-txt small { display: block; font-size: .72rem; color: var(--st-muted); }
+.st-rr-empty { padding: .7rem .55rem; font-size: .8rem; color: var(--st-muted); }
+.st-rr-sel-head { font-size: .72rem; font-weight: 600; color: var(--st-muted); text-transform: uppercase; letter-spacing: .04em; margin-top: .2rem; }
+.st-rr-sel-n { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.st-rr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.st-rr-item {
+    display: flex; align-items: center; gap: .6rem; padding: .45rem .55rem .45rem .5rem;
+    border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;
+}
+.st-rr-no { flex: none; width: 1.3rem; text-align: center; font-size: .72rem; font-weight: 700; color: #94a3b8; }
+.st-rr-item .st-rr-txt { flex: 1; }
+.st-rr-next { flex: none; font-size: .66rem; font-weight: 700; color: #166534; background: #dcfce7; border-radius: 999px; padding: .12rem .5rem; }
+.st-rr-x { flex: none; border: 0; background: none; color: #94a3b8; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; }
+.st-rr-x:hover { background: #fee2e2; color: #b91c1c; }
+.st-rr-none { font-size: .8rem; color: var(--st-muted); padding: .55rem .7rem; border: 1px dashed #cbd5e1; border-radius: 10px; }
+.st-rr.is-invalid .st-rr-search { border-color: #dc3545; }
+
+/* ---------- PC Inventory: token + note (settings.js) ---------- */
+.st-token { display: flex; gap: .4rem; max-width: 520px; }
+.st-token input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; }
+.st-btn { flex: none; border: 1px solid #cbd5e1; background: #fff; border-radius: .5rem; padding: .35rem .7rem; font-size: .8rem; font-weight: 600; color: #1E3A8A; }
+.st-btn:hover:not(:disabled) { background: #eef2ff; border-color: #c7d2fe; }
+.st-btn:disabled { opacity: .6; }
+.st-note { display: flex; gap: .45rem; align-items: flex-start; font-size: .8rem; border-radius: .55rem; padding: .5rem .7rem; }
+.st-note-warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.st-note i { margin-top: .12rem; }

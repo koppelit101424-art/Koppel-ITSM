@@ -3,11 +3,17 @@
  * ============================================================================
  *  BULK DELETE ITEMS (AJAX)
  * ============================================================================
- *  ANO ITO : Binubura ang mga napiling item sa Inventory table. Parehong
- *            tuntunin ng iisang delete (crud/delete_item.php): hindi binubura
+ *  ANO ITO : "Delete" ng mga napiling item sa Inventory table. Parehong
+ *            tuntunin ng iisang delete (crud/delete_item.php): hindi ginagalaw
  *            ang item na kasalukuyang naka-issue (hindi pa naibabalik).
  *
+ *            ARCHIVE (asset_ledger.php): kapag handa ang asset ledger, ang
+ *            Delete ay inililipat sa Archive (is_archived = 1). Buo ang item
+ *            at ang buong history niya; puwedeng i-Restore. Ang tunay na
+ *            pagbura ay para lang sa naka-Archive na (permanent=1).
+ *
  *  GAMIT   : POST index.php?ajax=delete_items   body: item_ids[]=1&item_ids[]=2
+ *            (+ permanent=1 mula sa Archive view)
  *            Tinatawag ng assets/js/inventory_bulk.js. Admin lang.
  *
  *  DATA    : item_tb, transaction_tb (para malaman kung naka-issue).
@@ -69,8 +75,15 @@ $checkIssued = $conn->prepare("
       AND (date_returned IS NULL OR date_returned = '' OR date_returned = '0000-00-00')
     LIMIT 1
 ");
+// ARCHIVE (asset_ledger.php): BAGO ang mga prepare (ang CREATE / ALTER ay kusang nagko-commit)
+require_once __DIR__ . '/../includes/asset_ledger.php';
+$archiveMode = asset_ready($conn);
+$permanent   = $archiveMode && ($_POST['permanent'] ?? '') === '1';
+
 $getCode = $conn->prepare("SELECT * FROM item_tb WHERE item_id = ?");   // kasama ang group_id (item_groups.php)
-$delete  = $conn->prepare("DELETE FROM item_tb WHERE item_id = ?");
+$delete  = !$archiveMode || $permanent
+    ? $conn->prepare("DELETE FROM item_tb WHERE item_id = ?" . ($permanent ? ' AND is_archived = 1' : ''))
+    : $conn->prepare("UPDATE item_tb SET is_archived = 1, archived_at = NOW(), archived_by = " . (int) ($_SESSION['user_id'] ?? 0) . " WHERE item_id = ? AND is_archived = 0");
 
 $deleted = [];
 $skipped = [];
@@ -98,9 +111,11 @@ foreach ($ids as $id) {
     $delete->bind_param('i', $id);
     if ($delete->execute() && $delete->affected_rows > 0) {
         $deleted[] = $id;
-        if (!empty($codeRow['group_id'])) $touchedGroups[(int) $codeRow['group_id']] = true;
+        // (Archive: nasa group pa rin ang unit, kaya hindi binubura ang group)
+        if (!empty($codeRow['group_id']) && (!$archiveMode || $permanent)) $touchedGroups[(int) $codeRow['group_id']] = true;
     } else {
-        $skipped[] = ['id' => $id, 'code' => $codeRow['item_code'], 'reason' => 'Could not delete'];
+        $skipped[] = ['id' => $id, 'code' => $codeRow['item_code'],
+                      'reason' => $permanent ? 'Not in the archive' : ($archiveMode ? 'Already archived' : 'Could not delete')];
     }
 }
 
@@ -121,15 +136,16 @@ if ($deleted || $skipped) {
         static fn($s) => ($names[$s['id']] ?? itsm_log_label('', $s['id'], 'item')) . ' (' . $s['reason'] . ')',
         $skipped
     );
+    $verb = ($archiveMode && !$permanent) ? 'archived' : 'deleted';
     log_activity('delete', 'inventory',
         $deleted
-            ? 'deleted ' . $list($deletedNames) . ($skipped ? '; skipped ' . $list($skippedNames) : '')
-            : 'failed to delete ' . $list($skippedNames),
+            ? $verb . ' ' . $list($deletedNames) . ($skipped ? '; skipped ' . $list($skippedNames) : '')
+            : 'failed to ' . ($verb === 'archived' ? 'archive' : 'delete') . ' ' . $list($skippedNames),
         ['deleted_ids' => $deleted, 'skipped' => $skipped],
         $deleted ? ($skipped ? 'warning' : 'success') : 'warning');
 }
 
-$message = count($deleted) . ' item(s) deleted.';
+$message = count($deleted) . ' item(s) ' . (($archiveMode && !$permanent) ? 'moved to the Archive.' : 'deleted.');
 if ($skipped) {
     $message .= ' ' . count($skipped) . ' skipped (e.g. currently issued).';
 }

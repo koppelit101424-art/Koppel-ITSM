@@ -1,0 +1,210 @@
+/*
+ * ============================================================================
+ *  IT LMR - APPROVAL (tabs, Approve / Sign, Settings)
+ * ============================================================================
+ *  ANO ITO : Itsura ng: tabs (For Approval | Other Requests), Approve / Sign
+ *            button sa row, pop-up ng Approve, at Settings (approvers +
+ *            signature placement).
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/lmr_approval.css">  (class: "la-")
+ *  DATA    : Wala; style lang.
+ *  OUTPUT  : Style lang.
+ * ============================================================================
+ */
+:root { --la-blue: #1E3A8A; --la-blue2: #2563eb; --la-soft: #64748b; --la-line: #e5e7eb; }
+
+/* ---------- TABS ---------- */
+.la-tabs { display: flex; gap: .25rem; margin: -.25rem 0 1rem; border-bottom: 1px solid var(--la-line); }
+.la-tab {
+    display: inline-flex; align-items: center; gap: .45rem; padding: .6rem .95rem .7rem; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;
+    background: none; color: var(--la-soft); font-weight: 600; font-size: .9rem; transition: color .15s, border-color .15s;
+}
+.la-tab:hover { color: #0f172a; }
+.la-tab.active { color: var(--la-blue); border-bottom-color: var(--la-blue); }
+.la-tab:focus-visible { outline: 2px solid var(--la-blue); outline-offset: -2px; border-radius: .35rem; }
+.la-tab-n { min-width: 1.5rem; padding: .05rem .45rem; border-radius: 999px; background: #eef2f7; color: #475569; font-size: .75rem; font-variant-numeric: tabular-nums; text-align: center; }
+.la-tab.active .la-tab-n { background: #e0e7ff; color: var(--la-blue); }
+
+/* Paliwanag sa ilalim ng tab (Closed / Archive) */
+.la-tab-note { display: flex; align-items: center; gap: .4rem; margin: -.5rem 0 .75rem; font-size: .8rem; color: #64748b; }
+.la-tab-note i { color: #94a3b8; }
+
+/* Closed na galing sa Pending (kusang na-close dahil sa Age) */
+.lmr-sub.lmr-from-pend { display: inline-flex; align-items: center; gap: .25rem; margin-top: .2rem; padding: .05rem .45rem; border-radius: 999px;
+    background: #fef3c7; color: #92400e; font-size: .7rem; font-weight: 600; white-space: nowrap; }
+.lmr-table[data-view="expand"] .lmr-sub.lmr-from-pend { display: inline-flex; }
+
+/* Settings: Age & archive */
+.la-arch { max-width: 34rem; }
+.la-arch-row { display: flex; gap: .5rem; align-items: flex-start; }
+.la-arch-input { width: 11rem; }
+.la-arch-help { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .55rem; font-size: .85rem; color: #475569; }
+.la-arch-help li { display: flex; gap: .55rem; align-items: flex-start; }
+.la-arch-help i { color: var(--la-blue); margin-top: .1rem; }
+
+/* ---------- ROW: Approve / Sign sa halip na ⋮ (For Approval tab) ---------- */
+.lmr-actions-cell { white-space: nowrap; }
+/* walang "…" at hindi naputol ang Approve / Reject (may ellipsis ang td ng inv-table) */
+.la-tab-approval .lmr-table th.lmr-actions-cell,
+.la-tab-approval .lmr-table td.lmr-actions-cell,
+.la-tab-other .lmr-table th.lmr-actions-cell,
+.la-tab-other .lmr-table td.lmr-actions-cell {
+    position: sticky; right: 0; z-index: 2; width: 8.5rem; min-width: 8.5rem; overflow: visible !important; text-overflow: clip !important; text-align: center;
+    background: #fff;                              /* laging kita ang Details kahit malapad ang table (walang anino) */
+}
+.la-tab-approval .lmr-table tbody tr:hover > td.lmr-actions-cell, .la-tab-other .lmr-table tbody tr:hover > td.lmr-actions-cell { background: #f5f9ff; }   /* kapareho ng hover ng row */
+.la-tab-approval .lmr-table thead th.lmr-actions-cell, .la-tab-other .lmr-table thead th.lmr-actions-cell { background: #e9edf2; }   /* kapareho ng ibang header */
+.la-tab-approval .lmr-table tr.inv-row-selected td.lmr-actions-cell, .la-tab-other .lmr-table tr.inv-row-selected td.lmr-actions-cell { background: #eef2ff; }
+.la-tab-approval .lmr-table tr.inv-row-selected:hover td.lmr-actions-cell, .la-tab-other .lmr-table tr.inv-row-selected:hover td.lmr-actions-cell { background: #e0e7ff; }
+.la-tab-approval tr[data-status="pending"] .lmr-actions-cell .dropdown { display: none; }
+.lmr-actions-cell .la-btn, .lmr-actions-cell .la-wait { display: none; }
+.la-tab-approval .lmr-actions-cell .la-btn, .la-tab-approval .lmr-actions-cell .la-wait { display: inline-flex; }
+/* pantay: parehong lapad ang Details at ang "Waiting for ..." */
+.la-tab-approval .lmr-actions-cell .la-btn, .la-tab-approval .lmr-actions-cell .la-wait { width: 7.6rem; max-width: 7.6rem; justify-content: center; box-sizing: border-box; }
+/* On-going tab: "Purchase" sa halip na ⋮ */
+.lmr-actions-cell .la-buy { display: none; }
+.la-tab-other tr[data-buy] .lmr-actions-cell .dropdown { display: none; }
+.la-tab-other .lmr-actions-cell .la-buy {
+    display: inline-flex; align-items: center; justify-content: center; gap: .35rem; width: 7.6rem; box-sizing: border-box;
+    padding: .3rem .8rem; border-radius: .5rem; border: 1px solid #c7d2fe; background: #eef2ff; color: var(--la-blue);
+    font-size: .8rem; font-weight: 600; line-height: 1.2; transition: background-color .15s, color .15s, transform .1s;
+}
+.la-tab-other .lmr-actions-cell .la-buy:hover { background: var(--la-blue); border-color: var(--la-blue); color: #fff; }
+.la-tab-other .lmr-actions-cell .la-buy:active { transform: translateY(1px); }
+.la-tab-other .lmr-actions-cell .la-buy:focus-visible { outline: 2px solid var(--la-blue); outline-offset: 2px; }
+.la-buy.is-busy { pointer-events: none; opacity: .7; }
+
+.la-btn {
+    align-items: center; gap: .35rem; padding: .3rem .8rem; border-radius: .5rem; border: 1px solid transparent;
+    background: var(--la-blue); color: #fff; font-size: .8rem; font-weight: 600; line-height: 1.2; transition: background-color .15s, transform .1s;
+}
+.la-btn:hover { background: #172e6e; }
+.la-btn:active { transform: translateY(1px); }
+.la-btn:focus-visible { outline: 2px solid var(--la-blue); outline-offset: 2px; }
+.la-btn-sup { background: #0f766e; }
+.la-btn-sup:hover { background: #0b5d57; }
+.la-btn-reject { margin-left: .35rem; background: #fff; color: #b91c1c; border-color: #fca5a5; }
+.la-btn-reject:hover { background: #fef2f2; color: #991b1b; border-color: #f87171; }
+.la-wait {
+    align-items: center; justify-content: center; max-width: 7.6rem; padding: .25rem .6rem; border-radius: .6rem;
+    background: #f1f5f9; color: var(--la-soft); font-size: .72rem; font-weight: 600; line-height: 1.2; text-align: center; white-space: normal;   /* 2 linya kung kailangan: hindi naputol */
+}
+.lmr-sub.la-done { max-width: 10rem; color: #15803d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* For Approval: mas makitid na Item description para kasya ang table (hindi matakpan ang Needed) */
+.la-tab-approval .lmr-table .lmr-sub.lmr-desc { max-width: 160px; }
+.la-done-by { display: block; max-width: 11rem; padding-left: 1.05rem; color: #64748b; overflow: hidden; text-overflow: ellipsis; }   /* pangalan sa ilalim */
+.la-more { display: none; margin-left: .4rem; padding: .05rem .45rem; border-radius: 999px; background: #e0e7ff; color: var(--la-blue); font-size: .7rem; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.la-tab-approval .la-more { display: inline-block; }
+.lmr-table[data-view="expand"] .lmr-sub.la-done { display: block; }
+
+/* ---------- POP-UP ---------- */
+.la-modal { border: 0; border-radius: 1rem; box-shadow: 0 20px 50px rgba(15, 23, 42, .18); }
+.la-modal .modal-header { border-bottom: 0; padding: 1rem 1.25rem; background: #1E3A8A; color: #fff; border-radius: 1rem 1rem 0 0; }   /* asul na header gaya ng ibang modal (main.css) */
+.la-modal .modal-title { font-weight: 700; color: #fff; }
+.la-modal .modal-header .btn-close { filter: invert(1) grayscale(1) brightness(2); opacity: .85; }
+.la-modal .modal-header .btn-close:hover { opacity: 1; }
+.la-modal .modal-footer { border-top: 1px solid #f1f5f9; }
+.la-approve-dialog { max-width: 520px; }
+/* mga hakbang sa asul na header */
+.la-steps { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; font-size: .75rem; color: rgba(255, 255, 255, .6); }
+.la-step { display: inline-flex; align-items: center; gap: .35rem; font-weight: 600; }
+.la-step b { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: rgba(255, 255, 255, .18); color: #fff; font-size: .7rem; }
+.la-step.now { color: #fff; }
+.la-step.now b { background: #fff; color: #1E3A8A; }
+.la-step.done { color: #bbf7d0; }
+.la-step.done b { background: #22c55e; color: #fff; }
+.la-step.done b { font-size: 0; }
+.la-step.done b::before { content: "\2713"; font-size: .72rem; }   /* ✓ sa tapos na hakbang */
+.la-step-line { width: 1.75rem; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .3); }
+
+.la-sum { border: 1px solid var(--la-line); border-radius: .75rem; padding: .75rem .9rem; margin-bottom: .9rem; background: #fafbfc; }
+.la-sum-top { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; font-size: .85rem; color: #475569; }
+.la-sum-lmr { font-weight: 700; color: #0f172a; }
+.la-sum-items { list-style: none; margin: .55rem 0 0; padding: 0; max-height: 9.5rem; overflow: auto; }
+.la-sum-items li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px dashed #e2e8f0; font-size: .85rem; }
+.la-sum-items b { white-space: nowrap; font-weight: 600; color: #334155; }
+.la-sum-items li > span { min-width: 0; }
+.la-sum-items small { display: block; color: var(--la-soft); font-size: .76rem; }
+.la-sum-need { margin-top: .45rem; font-size: .78rem; color: var(--la-soft); }
+.la-rej-part { padding: .2rem 0 .1rem; animation: la-pop .15s ease-out; }
+.la-prev-sign { display: flex; align-items: center; gap: .45rem; margin: -.35rem 0 .9rem; padding: .45rem .7rem; border-radius: .6rem; background: #f0fdf4; color: #15803d; font-size: .82rem; font-weight: 600; }
+
+.la-sec-title { margin: 0 0 .45rem; font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--la-soft); }
+.la-sigs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.la-sigs-load, .la-empty { display: flex; align-items: center; gap: .5rem; padding: .6rem .2rem; color: var(--la-soft); font-size: .85rem; }
+.la-sig-opt {
+    display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .5rem; border: 1.5px solid var(--la-line); border-radius: .7rem;
+    background: #fff; transition: border-color .15s, box-shadow .15s;
+}
+.la-sig-opt img { width: 100%; height: 48px; object-fit: contain; }
+.la-sig-opt span { font-size: .75rem; color: #475569; }
+.la-sig-opt em { font-style: normal; margin-left: .2rem; padding: 0 .35rem; border-radius: 999px; background: #e0e7ff; color: var(--la-blue); font-size: .68rem; }
+.la-sig-opt:hover { border-color: #93a5cf; }
+.la-sig-opt.active { border-color: var(--la-blue); box-shadow: 0 0 0 3px rgba(30, 58, 138, .12); }
+.la-sig-opt:focus-visible { outline: 2px solid var(--la-blue); outline-offset: 2px; }
+.la-nosig { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; padding: .75rem .9rem; border: 1px dashed #cbd5e1; border-radius: .75rem; }
+.la-nosig > i { font-size: 1.25rem; color: var(--la-blue); }
+.la-nosig div { flex: 1; display: flex; flex-direction: column; font-size: .85rem; }
+.la-nosig span { color: var(--la-soft); }
+
+/* silip: kahon ng form na may signature over printed name */
+.la-paper { position: relative; height: 112px; border: 1px solid #111; background: #fff; font-family: "Times New Roman", Times, serif; }
+.la-paper-box { position: absolute; top: 0; left: 0; right: 0; padding: .15rem; border-bottom: 1px solid #111; text-align: center; font-size: .72rem; }
+.la-paper-sig { position: absolute; left: 50%; bottom: 14px; width: 62%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+.la-paper-sig img { width: 100%; height: 54px; object-fit: contain; margin-bottom: -14px; }
+.la-paper-sig img[hidden] { display: block !important; visibility: hidden; }
+.la-paper-name { display: block; width: 100%; text-align: center; font-size: .8rem; }
+.la-err { margin: .75rem 0 0; padding: .5rem .7rem; border-radius: .5rem; background: #fef2f2; color: #b91c1c; font-size: .85rem; }
+
+/* ---------- SETTINGS ---------- */
+.la-set-tabs { display: flex; gap: .25rem; padding: 0 1.25rem; border-bottom: 1px solid var(--la-line); }
+.la-set-tabs .la-set-tab { display: inline-flex; align-items: center; gap: .45rem; padding: .65rem .9rem; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--la-soft); font-weight: 600; font-size: .9rem; }
+.la-set-tab.active { color: var(--la-blue); border-bottom-color: var(--la-blue); }
+.la-help { color: var(--la-soft); font-size: .88rem; }
+.la-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 860px) { .la-lists { grid-template-columns: 1fr; } }
+.la-list { border: 1px solid var(--la-line); border-radius: .9rem; padding: .9rem; background: #fff; min-width: 0; }
+.la-list-head { display: flex; align-items: flex-start; gap: .65rem; margin-bottom: .75rem; }
+.la-list-head div { flex: 1; display: flex; flex-direction: column; }
+.la-list-head small { color: var(--la-soft); font-size: .78rem; line-height: 1.3; }
+.la-list-ico { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: .6rem; background: #e0e7ff; color: var(--la-blue); }
+.la-list[data-la-list="sup"] .la-list-ico { background: #ccfbf1; color: #0f766e; }
+.la-count { min-width: 1.6rem; padding: .1rem .45rem; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .78rem; font-weight: 700; text-align: center; }
+
+.la-pick { position: relative; margin-bottom: .6rem; }
+.la-pick > i { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; }
+.la-pick-input { padding-left: 2.1rem; border-radius: .6rem; }
+.la-drop {
+    position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 280px; overflow: auto; padding: .3rem;
+    border: 1px solid var(--la-line); border-radius: .7rem; background: #fff; box-shadow: 0 12px 30px rgba(15, 23, 42, .14);
+    animation: la-pop .12s ease-out;
+}
+@keyframes la-pop { from { opacity: 0; transform: translateY(-4px); } }
+.la-chosen { display: flex; flex-direction: column; gap: .15rem; max-height: 300px; overflow: auto; }
+
+.la-person { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .4rem .5rem; border: 0; border-radius: .55rem; background: none; text-align: left; transition: background-color .12s; }
+.la-person:hover, .la-person.kb { background: #f1f5f9; }
+.la-check { display: grid; place-items: center; width: 1.1rem; height: 1.1rem; flex: none; border: 1.5px solid #94a3b8; border-radius: .3rem; color: transparent; font-size: .8rem; transition: background-color .12s, border-color .12s; }
+.la-person.on .la-check { background: var(--la-blue); border-color: var(--la-blue); color: #fff; }
+.la-av { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #e2e8f0; color: #334155; font-size: .72rem; font-weight: 700; }
+.la-pn { display: flex; flex-direction: column; min-width: 0; }
+.la-pn b { font-size: .86rem; font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.la-pn small { font-size: .74rem; color: var(--la-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.la-map-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
+.la-map-btns { display: flex; gap: .5rem; flex: none; }
+.la-map-frame { position: relative; height: min(68vh, 640px); border: 1px solid var(--la-line); border-radius: .75rem; overflow: hidden; background: #f8fafc; }
+.la-map-frame iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.la-map-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .5rem; color: var(--la-soft); background: #f8fafc; z-index: 1; }
+.la-map-load[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .la-drop { animation: none; } }
+
+/* ---------- Signature over printed name (Sign pop-up: IT LMR + Purchasing LMR) ---------- */
+.la-name-opt { display: grid; gap: .45rem; margin: .85rem 0 .1rem; padding: .6rem .75rem; border: 1px solid #e2e8f0; border-radius: .65rem; background: #f8fafc; }
+.la-name-opt .form-check-label { font-size: .85rem; font-weight: 600; color: #0f172a; }
+.la-name-opt .form-check-input:checked { background-color: var(--la-blue, #1E3A8A); border-color: var(--la-blue, #1E3A8A); }
+.la-name-field { display: flex; align-items: center; gap: .35rem; }
+.la-name-field[hidden] { display: none; }
+.la-name-field .form-control { flex: 1; min-width: 0; }
+.la-name-reset { flex: none; padding: .15rem .35rem; font-size: .75rem; text-decoration: none; white-space: nowrap; }
+.la-paper-name:empty { visibility: hidden; }

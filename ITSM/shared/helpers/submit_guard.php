@@ -43,7 +43,8 @@ if (!function_exists('itsm_submit_guard')) {
         $ajax = (string) ($_GET['ajax'] ?? '');
 
         // Hindi binabantayan: login, at mga "basa lang" na AJAX (fetch_/get_)
-        if ($page === 'login' || $ajax === 'keepalive' || preg_match('/^(fetch|get)_/', $ajax)) {
+        // asset_audit_scan: puwedeng ulitin (ang pangalawang scan ay "Already scanned" lang)
+        if ($page === 'login' || $ajax === 'keepalive' || $ajax === 'asset_audit_scan' || preg_match('/^(fetch|get)_/', $ajax)) {
             return;
         }
 

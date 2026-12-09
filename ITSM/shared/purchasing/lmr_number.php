@@ -92,20 +92,34 @@ if (!function_exists('purch_assign_numbers')) {
             if (!$st || !$st->bind_param($types, ...$v) || !$st->execute()) throw new RuntimeException('LMR number: ' . $conn->error);
             return $st;
         };
-        // Approved na = lampas sa Pending, at hindi Rejected / Cancelled / Closed
+        // Approved na = lampas sa Pending, at hindi Rejected / Cancelled / Closed.
+        // Naka-ON ang approval: DAPAT may pirma ng Approver (puwede nang umusad ang status bago ma-approve,
+        // pero ang LMR No. ay sa approval lang ibinibigay).
+        require_once __DIR__ . '/purch_approval.php';
         $live = array_diff(purch_statuses(), ['pending', 'rejected', 'closed', 'cancelled']);
         $in   = "'" . implode("','", array_map([$conn, 'real_escape_string'], $live)) . "'";
-        $res  = $conn->query('SELECT DISTINCT h.lmr_id, h.lmr_no, u.company, u.department, u.area, h.company AS h_company, h.department AS h_department, h.area AS h_area, u.user_id
+        $need = pa_active($conn) ? " AND EXISTS (SELECT 1 FROM purch_approval_tb a WHERE a.lmr_id = h.lmr_id AND a.stage = 'approve')" : '';
+        $want = $conn->query("SHOW COLUMNS FROM purch_lmr_tb LIKE 'wanted_no'")->num_rows > 0;
+        $res  = $conn->query('SELECT DISTINCT h.lmr_id, h.lmr_no, u.company, u.department, u.area, h.company AS h_company, h.department AS h_department, h.area AS h_area, u.user_id'
+                             . ($want ? ', h.wanted_no' : ", '' AS wanted_no") . '
                                 FROM purch_request_tb r
                                 JOIN purch_lmr_tb h ON h.lmr_id = r.lmr_id
                                 LEFT JOIN user_tb u ON u.user_id = h.created_by
-                               WHERE r.request_id IN (' . implode(',', $ids) . ") AND h.lmr_no = h.ref_no AND LOWER(TRIM(r.status)) IN ($in)
+                               WHERE r.request_id IN (' . implode(',', $ids) . ") AND h.lmr_no = h.ref_no AND LOWER(TRIM(r.status)) IN ($in)$need
                                ORDER BY h.lmr_id");
         if (!$res) throw new RuntimeException('LMR number: ' . $conn->error);
         $new = [];
         foreach ($res->fetch_all(MYSQLI_ASSOC) as $l) {
             $own = $l['user_id'] !== null;
-            $no  = purch_next_lmr_no($conn, $own ? $l['company'] : $l['h_company'], $own ? $l['department'] : $l['h_department'], $own ? $l['area'] : $l['h_area'])['lmr_no'];
+            $no  = '';
+            $w   = trim((string) ($l['wanted_no'] ?? ''));                  // tinype sa Create (Change LMR number): kung hindi pa nagamit
+            if ($w !== '') {
+                $chk = $conn->prepare('SELECT 1 FROM purch_lmr_tb WHERE lmr_no = ? UNION SELECT 1 FROM purch_request_tb WHERE lmr_no = ? LIMIT 1');
+                $chk->bind_param('ss', $w, $w);
+                $chk->execute();
+                if (!$chk->get_result()->num_rows) $no = $w;
+            }
+            if ($no === '') $no = purch_next_lmr_no($conn, $own ? $l['company'] : $l['h_company'], $own ? $l['department'] : $l['h_department'], $own ? $l['area'] : $l['h_area'])['lmr_no'];
             $run('UPDATE purch_lmr_tb SET lmr_no = ? WHERE lmr_id = ?', 'si', $no, (int) $l['lmr_id']);          // UNIQUE: huling harang sa doble
             $run('UPDATE purch_request_tb SET lmr_no = ? WHERE lmr_id = ?', 'si', $no, (int) $l['lmr_id']);
             $json = json_encode(['lmr_no' => ['old' => $l['lmr_no'], 'new' => $no]]);

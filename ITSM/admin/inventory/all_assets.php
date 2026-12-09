@@ -44,11 +44,12 @@ $invFiltersActive = ($filterItem || $filterBrand || $filterType || $filterStatus
     <div class="dropdown-menu shadow inv-filter-menu p-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="fw-semibold text-primary"><i class="bi bi-funnel me-1"></i> Filter Inventory</span>
-            <a href="?page=inventory/all_assets" class="small text-decoration-none">Reset</a>
+            <a href="?page=inventory/all_assets&amp;kind=<?= htmlspecialchars($filterKind) ?>" class="small text-decoration-none">Reset</a>
         </div>
 
     <form id="filterForm" method="GET" class="row g-2">
       <input type="hidden" name="page" value="inventory/all_assets">
+      <input type="hidden" name="kind" value="<?= htmlspecialchars($filterKind) ?>"><!-- tab: Equipment | Consumables -->
 
       <!-- Item -->
       <div class="col-6">
@@ -94,12 +95,37 @@ $invFiltersActive = ($filterItem || $filterBrand || $filterType || $filterStatus
         <label class="form-label">Status</label>
         <select name="status" class="form-select">
           <option value="">All Status</option>
+          <?php if (!empty($assetOn)): /* asset_ledger.php: lahat ng status */ ?>
+            <?php foreach (asset_states() as $stKey => [$stLabel]):
+                // Tab: walang "Consumed" sa Equipment; stock / consumed / archived lang sa Consumables
+                if ($filterKind === 'equipment' && $stKey === 'consumed') continue;
+                if ($filterKind === 'consumables' && !in_array($stKey, ['stock', 'consumed', 'archived'], true)) continue; ?>
+            <option value="<?= $stKey ?>" <?= $filterStatus === $stKey ? 'selected' : '' ?>><?= htmlspecialchars($stLabel) ?></option>
+            <?php endforeach; ?>
+            <?php if ($filterKind !== 'consumables'): ?>
+            <option value="use" <?= $filterStatus=='use'?'selected':'' ?>>In use (all)</option>
+            <option value="attention" <?= $filterStatus=='attention'?'selected':'' ?>>Needs attention</option>
+            <?php endif; ?>
+          <?php else: ?>
           <option value="stock" <?= $filterStatus=='stock'?'selected':'' ?>>In Stock</option>
           <option value="use" <?= $filterStatus=='use'?'selected':'' ?>>In Use</option>
           <option value="consumed" <?= $filterStatus=='consumed'?'selected':'' ?>>Consumed</option>
+          <?php endif; ?>
           <option value="low" <?= $filterStatus=='low'?'selected':'' ?>>Low stock</option>
         </select>
       </div>
+      <?php if (!empty($assetOn)): ?>
+      <!-- Location (desktop_area_tb; asset_ledger.php) -->
+      <div class="col-6">
+        <label class="form-label">Location</label>
+        <select name="location" class="form-select">
+          <option value="">All Locations</option>
+          <?php foreach ($conn->query('SELECT desktop_area_id, area FROM desktop_area_tb ORDER BY area') as $locRow): ?>
+          <option value="<?= (int) $locRow['desktop_area_id'] ?>" <?= (string) $filterLocation === (string) $locRow['desktop_area_id'] ? 'selected' : '' ?>><?= htmlspecialchars($locRow['area']) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <?php endif; ?>
     <!-- Condition -->
     <div class="col-6">
         <label class="form-label">Condition</label>
@@ -280,6 +306,11 @@ $invFiltersActive = ($filterItem || $filterBrand || $filterType || $filterStatus
     <?php include __DIR__ . '/includes/issue_items_modal.php';  // Issue / Borrow ng isa o maraming item ?>
 <?php endif; ?>
 <?php include __DIR__ . '/includes/inv_modal.php'; ?>
+<?php if (!empty($assetOn)): ?>
+<?php include __DIR__ . '/includes/asset_modals.php';   // Change status / location / desktop ?>
+<link rel="stylesheet" href="../assets/css/asset_tools.css">
+<script src="../assets/js/asset_tools.js"></script>
+<?php endif; ?>
 <link rel="stylesheet" href="../assets/css/inventory_table.css">
 <script>
 /*
@@ -367,7 +398,13 @@ window.invTableOptions = {
 <script src="../assets/js/inventory_groups.js"></script>
 <?php include __DIR__ . '/includes/inv_js.php'; ?>
 <script src="../assets/js/inventory_table.js"></script>
-<script>window.INV_CAN_DELETE = <?= json_encode(($_SESSION['user_type'] ?? '') === 'admin') ?>;</script>
+<script>window.INV_CAN_DELETE = <?= json_encode(($_SESSION['user_type'] ?? '') === 'admin') ?>;
+// ASSET LEDGER (asset_ledger.php): Archive sa halip na Delete; Archive view = status=archived
+window.INV_ASSET_ON = <?= json_encode(!empty($assetOn)) ?>;
+// TAB (inv_sql.php): equipment | consumables | all. Ang bagong / binagong item na
+// hindi bagay sa tab ay inaalis sa table at sinasabi kung saang tab ito makikita
+window.INV_KIND = <?= json_encode($filterKind) ?>;
+window.INV_ARCHIVE_VIEW = <?= json_encode(!empty($assetOn) && $filterStatus === 'archived') ?>;</script>
 <script src="../assets/js/inventory_bulk.js"></script>
 <script>
 // Pagpili sa dropdown sa "[25 ▾] Showing ..." -> ilang row bawat page

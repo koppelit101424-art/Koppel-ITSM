@@ -39,7 +39,7 @@ $today      = date('Y-m-d');
 $h          = fn($v) => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
 $pColor     = ['highest' => '#8b0a17', 'high' => '#dc2626', 'medium' => '#f59e0b', 'low' => '#2563eb', 'lowest' => '#93c5fd'];
 ?>
-<link rel="stylesheet" href="../assets/css/sla.css">
+<link rel="stylesheet" href="../assets/css/sla.css?v=<?= @filemtime(__DIR__ . '/../../assets/css/sla.css') ?>">
 
 <div class="sla-page">
     <!-- ===== HEADER + PETSA ===== -->
@@ -99,4 +99,4 @@ $pColor     = ['highest' => '#8b0a17', 'high' => '#dc2626', 'medium' => '#f59e0b
 <script>
 window.SLA_PAGE = { start: <?= json_encode($start) ?>, end: <?= json_encode($end) ?>, colors: <?= json_encode($pColor) ?> };
 </script>
-<script src="../assets/js/sla.js"></script>
+<script src="../assets/js/sla.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/sla.js') ?>"></script>

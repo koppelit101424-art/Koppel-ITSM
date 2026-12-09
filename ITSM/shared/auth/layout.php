@@ -18,6 +18,15 @@ function auth_note(string $text, string $kind = 'error'): void
     echo '<p class="au-note is-' . $kind . '" id="auNote" role="' . ($kind === 'error' ? 'alert' : 'status') . '">' . auth_h($text) . '</p>';
 }
 
+/* STAGING: may email na hindi ipinadala (dummy, shared/helpers/mailer.php) -> paalala */
+function itsm_dummy_mail_note(): void
+{
+    if (!class_exists('ItsmMailer', false) || !ItsmMailer::$itsmDummy) return;
+    foreach (ItsmMailer::$itsmDummy as $m) {
+        echo '<p class="au-note is-info" role="status">Staging: dummy email only, nothing was sent. To: ' . auth_h($m['to']) . ($m['subject'] !== '' ? ' · ' . auth_h($m['subject']) : '') . '</p>';
+    }
+}
+
 /* Password field na may Show / Hide at babala ng Caps Lock */
 function auth_password(string $id, string $label, string $autocomplete, string $link = '', bool $bad = false): void
 {

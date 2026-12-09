@@ -50,7 +50,11 @@ if (!function_exists('addItemDistinct')) {
 $addItemNames   = addItemDistinct($conn, 'name');
 $addItemBrands  = addItemDistinct($conn, 'brand');
 $addItemModels  = addItemDistinct($conn, 'model');
-$addItemTypes   = $conn->query("SELECT type_id, type_name FROM item_type ORDER BY type_name ASC");
+// tracking: consumable | asset (asset_ledger.php: item_type.tracking_mode) para sa tab
+// ng Assets (Equipment | Consumables): kusang napipili ang tamang type
+$addItemTypes   = $conn->query("SELECT type_id, type_name, "
+                . (!empty($assetOn) ? "COALESCE(tracking_mode, IF(type_id = 8, 'consumable', 'asset'))" : "IF(type_id = 8, 'consumable', 'asset')")
+                . " AS tracking FROM item_type ORDER BY type_name ASC");
 $addItemConds   = $conn->query("SELECT condition_id, condition_name FROM item_condition_tb ORDER BY condition_id ASC");
 $addItemGroups  = item_group_list($conn);
 $addItemGroupOk = item_groups_ready($conn);
@@ -150,7 +154,7 @@ $aiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
               <select id="addItemType" name="type_id" class="form-select" required>
                 <option value="">Select type</option>
                 <?php while ($addItemTypes && $type = $addItemTypes->fetch_assoc()): ?>
-                  <option value="<?= (int) $type['type_id'] ?>"><?= $aiE($type['type_name']) ?></option>
+                  <option value="<?= (int) $type['type_id'] ?>" data-tracking="<?= $aiE($type['tracking']) ?>"><?= $aiE($type['type_name']) ?></option>
                 <?php endwhile; ?>
               </select>
             </div>
@@ -823,6 +827,30 @@ $aiE = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES);
             .finally(() => setSaving(false));
     });
 
+    /*
+     * TAB NG ASSETS (all_assets.php: window.INV_KIND = equipment | consumables)
+     *   Consumables -> consumable types lang; kusang napili (ang una kung ilan)
+     *   Equipment   -> walang consumable types
+     *   Iba (all / walang tab) -> lahat ng type, gaya ng dati
+     *   defaultSelected: para manatili ang napili kahit form.reset() (resetForm)
+     */
+    function applyKind() {
+        const k = window.INV_KIND;
+        const opts = Array.from(typeSel.options).filter(o => o.value);
+        let first = null;
+        opts.forEach(o => {
+            const cons = o.dataset.tracking === 'consumable';
+            const fit = !k || k === 'all' || (k === 'consumables' ? cons : !cons);
+            o.hidden = !fit; o.disabled = !fit;
+            o.defaultSelected = false;
+            if (fit && !first) first = o;
+        });
+        if (k === 'consumables' && first) first.defaultSelected = true;
+        const cur = typeSel.selectedOptions[0];
+        const want = (!cur || !cur.value || cur.disabled) ? ((k === 'consumables' && first) ? first.value : '') : typeSel.value;
+        if (want !== typeSel.value) { typeSel.value = want; typeSel.dispatchEvent(new Event('change')); }   // specs, group
+    }
+    modalEl.addEventListener('show.bs.modal', () => { if (!lockedGroup) applyKind(); });
     modalEl.addEventListener('shown.bs.modal', () => (nameInput.readOnly ? grid.querySelector('.ai-brand') : nameInput)?.focus());
     modalEl.addEventListener('hidden.bs.modal', () => { if (lockedGroup) resetForm(); });
 
