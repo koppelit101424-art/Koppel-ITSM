@@ -218,11 +218,12 @@
     /* ---------- CONNECT RDP (v1.3.5) ----------
      * Kinukuha ang koppel-rdp:// link (naka-log sa ITSM) at binubuksan: ang Koppel PC Monitor
      * sa PC ng IT ang magtatanong ng password ng local admin; shadow kapag may naka-login na user. */
-    function connectRdp(id) {
+    function connectRdp(id, admin) {
         if (askBox) { toast('Still waiting for the user to answer the previous request.', 'warning'); return; }
-        get('pcinv_rdp', '&mode=link&id=' + id).then(d => {
+        const adm = admin ? '&admin=' + encodeURIComponent(admin) : '';
+        get('pcinv_rdp', '&mode=link&id=' + id + adm).then(d => {
             if (!d.success) { toast(d.message || 'Cannot connect.', 'danger'); return; }
-            if (d.ask) { waitAsk(d); return; }       // 1.3.12: Koppel pop-up sa PC ni user muna
+            if (d.ask) { d.adm = adm; waitAsk(d); return; }  // 1.3.12: Koppel pop-up sa PC ni user muna
             openLink(d);
         }).catch(() => toast('Cannot connect right now.', 'danger'));
     }
@@ -259,7 +260,7 @@
         });
         const tick = () => {
             if (done) return;
-            get('pcinv_rdp', '&mode=status&req=' + encodeURIComponent(d.req)).then(r => {
+            get('pcinv_rdp', '&mode=status&req=' + encodeURIComponent(d.req) + (d.adm || '')).then(r => {
                 if (done) return;
                 if (!r.success) { finish(r.message || 'Cannot connect.'); return; }
                 if (r.url) {

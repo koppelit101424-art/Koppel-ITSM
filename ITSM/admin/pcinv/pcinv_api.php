@@ -243,7 +243,18 @@ if ($act === 'pcinv_link') {
  *  (HOSTNAME\admin; "Use for remote" sa Passwords kung meron, kung wala ang iniulat
  *  ng Koppel PC Monitor). Password lang ang tina-type ng IT - hindi isinasama sa file.
  */
-function pcinv_remote_user(mysqli $conn, int $pc, string $host, int $me = 0, ?string &$src = null): string
+/** Mga naka-enable na local admin ng PC (mula sa agent) - pagpipilian kapag higit sa isa. */
+function pcinv_local_admin_choices(string $json): array
+{
+    $out = [];
+    foreach ((json_decode($json, true) ?: []) as $a) {
+        $n = trim((string) ($a['name'] ?? ''));
+        if ($n === '' || empty($a['enabled'])) continue;
+        $out[] = ['name' => $n, 'signed_in' => !empty($a['signed_in']), 'builtin' => !empty($a['builtin'])];
+    }
+    return $out;
+}
+function pcinv_remote_user(mysqli $conn, int $pc, string $host, int $me = 0, ?string &$src = null, string $pick = ''): string
 {
     $src = '';
     // 1) Vault: credential na naka-tsek ang "Use for remote" (manual na pinili ng IT)
@@ -262,9 +273,15 @@ function pcinv_remote_user(mysqli $conn, int $pc, string $host, int $me = 0, ?st
     if ($u === '') {
         $has = $conn->query("SHOW COLUMNS FROM pcinv_device_tb LIKE 'local_admin'");
         if ($has && $has->num_rows) {
-            $st = $conn->prepare("SELECT local_admin FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
+            $st = $conn->prepare("SELECT local_admin, local_admins_json FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
             $st->bind_param('i', $pc); $st->execute();
-            $u = trim((string) ($st->get_result()->fetch_row()[0] ?? '')); $st->close();
+            $row = $st->get_result()->fetch_row() ?: ['', '']; $st->close();
+            $u = trim((string) ($row[0] ?? ''));
+            // Maraming admin sa PC -> ang IT ang pipili (cards sa page); dapat nasa listahan at naka-enable
+            if ($pick !== '') {
+                foreach (pcinv_local_admin_choices((string) ($row[1] ?? '')) as $a)
+                    if (strcasecmp($a['name'], $pick) === 0) { $u = $a['name']; break; }
+            }
             if ($u !== '') $src = 'local';
         }
     }
@@ -321,7 +338,9 @@ if ($act === 'pcinv_rdp') {
         $lg->bind_param('iis', $id, $me, $ip); $lg->execute(); $lg->close();
     };
 
-    $ruser = pcinv_remote_user($conn, $id, (string) $d['hostname'], $me);
+    // Napiling admin (kapag maraming local admin ang PC)
+    $pick = trim((string) ($_GET['admin'] ?? ($in['admin'] ?? '')));
+    $ruser = pcinv_remote_user($conn, $id, (string) $d['hostname'], $me, $rsrc, $pick);
     $safe = static fn($s) => pcinv_cmd_safe((string) $s);
     $fbase = preg_replace('/[^A-Za-z0-9_.-]/', '', ($d['hostname'] ?: $ip));
 
@@ -340,6 +359,13 @@ if ($act === 'pcinv_rdp') {
         }
         $q = ['ip' => $ip, 'port' => $port, 'name' => preg_replace('/[^\p{L}\p{N}_.\- ]/u', '', (string) ($d['hostname'] ?: '')),
               'user' => $safe($ruser)];
+        // 1.3.20: maraming naka-enable na local admin -> cards sa Connect dialog ng Koppel PC Monitor (IT ang pipili)
+        if ($rsrc === 'local') {
+            $st = $conn->prepare("SELECT local_admins_json FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
+            $st->bind_param('i', $id); $st->execute();
+            $choices = pcinv_local_admin_choices((string) ($st->get_result()->fetch_row()[0] ?? '')); $st->close();
+            if (count($choices) > 1) $q['admins'] = implode(',', array_map(static fn($a) => $safe($a['name']), array_slice($choices, 0, 8)));
+        }
         if ($sess > 0) {
             $q['session'] = $sess;
             $who = trim((string) ($d['logged_user'] ?? ''));

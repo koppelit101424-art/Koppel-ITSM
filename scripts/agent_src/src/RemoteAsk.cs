@@ -99,6 +99,9 @@ namespace Koppel.PcMonitor
                 // Pansamantalang walang Windows Yes/No - si user na mismo ang nag-Allow
                 try { RemoteSupport.AllowControl(AllowSeconds); }
                 catch (Exception ex) { Log.Write("Remote request: " + ex.Message); }
+                // 1.3.20: ang taga-pindot ng Windows "Yes" ay SYSTEM (sa session ni user) para hindi ma-block
+                var ce = TrayLauncher.StartAsSystemInSession(sid, exe, "--click-yes " + AllowSeconds);
+                if (ce != null) Log.Write("Remote request: could not start the Yes helper (" + ce + ")");
                 result = "allow";
             }
             else if (code == ExitDeny) result = "deny";
@@ -149,11 +152,7 @@ namespace Koppel.PcMonitor
             }
             // 1.3.16: sumagot AGAD (dati naghihintay muna ng hanggang 2 minuto dito -> nag-e-expire ang
             // request sa ITSM bago dumating ang Allow). Ang pagbabantay sa Windows "Yes" ay hiwalay na process.
-            if (code == ExitAllow)
-            {
-                try { Process.Start(new ProcessStartInfo(AppInfo.ExePath, "--click-yes " + AllowSeconds) { UseShellExecute = false, CreateNoWindow = true }); }
-                catch { }
-            }
+            // 1.3.20: ang service na (SYSTEM) ang nagpapatakbo ng taga-pindot ng Windows "Yes"
             return code;
         }
 
@@ -173,6 +172,7 @@ namespace Koppel.PcMonitor
         private static void ClickWindowsYes(int seconds)
         {
             var until = DateTime.Now.AddSeconds(Math.Min(seconds, 120));
+            bool warned = false;
             while (DateTime.Now < until)
             {
                 IntPtr found = IntPtr.Zero;
@@ -181,19 +181,44 @@ namespace Koppel.PcMonitor
                     if (!IsWindowVisible(h)) return true;
                     var sb = new StringBuilder(256); GetWindowText(h, sb, sb.Capacity);
                     var cls = new StringBuilder(64); GetClassName(h, cls, cls.Capacity);
-                    if (cls.ToString() == "#32770" && sb.ToString().IndexOf("Remote Control Request", StringComparison.OrdinalIgnoreCase) >= 0) { found = h; return false; }
+                    var title = sb.ToString();
+                    if (cls.ToString() == "#32770" && (title.IndexOf("Remote Control Request", StringComparison.OrdinalIgnoreCase) >= 0
+                                                    || title.IndexOf("Remote Control", StringComparison.OrdinalIgnoreCase) >= 0)) { found = h; return false; }
                     return true;
                 }, IntPtr.Zero);
                 if (found != IntPtr.Zero)
                 {
                     var yes = GetDlgItem(found, 6);   // IDYES
-                    if (yes != IntPtr.Zero) { SendMessage(yes, 0x00F5 /* BM_CLICK */, IntPtr.Zero, IntPtr.Zero); return; }
+                    if (yes == IntPtr.Zero) yes = FindButton(found, "yes");
+                    // WM_COMMAND(IDYES) - gumagana kahit hindi naka-focus ang window (BM_CLICK minsan hindi)
+                    SendMessage(found, 0x0111 /* WM_COMMAND */, (IntPtr)6, yes);
+                    Thread.Sleep(500);
+                    if (IsWindow(found) && IsWindowVisible(found) && yes != IntPtr.Zero)
+                        SendMessage(yes, 0x00F5 /* BM_CLICK */, IntPtr.Zero, IntPtr.Zero);
+                    Thread.Sleep(300);
+                    bool gone = !IsWindow(found) || !IsWindowVisible(found);
+                    if (gone) { Log.Write("Remote control: Windows prompt answered Yes (user allowed in Koppel)"); return; }
+                    if (!warned) { warned = true; Log.Write("Remote control: Windows prompt found but Yes could not be pressed"); }
                 }
                 Thread.Sleep(400);
             }
         }
 
+        private static IntPtr FindButton(IntPtr dlg, string text)
+        {
+            IntPtr hit = IntPtr.Zero;
+            EnumChildWindows(dlg, (c, l) =>
+            {
+                var sb = new StringBuilder(64); GetWindowText(c, sb, sb.Capacity);
+                if (sb.ToString().Replace("&", "").Trim().Equals(text, StringComparison.OrdinalIgnoreCase)) { hit = c; return false; }
+                return true;
+            }, IntPtr.Zero);
+            return hit;
+        }
+
         private delegate bool EnumProc(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr p, EnumProc cb, IntPtr l);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr h);
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr l);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, StringBuilder s, int n);

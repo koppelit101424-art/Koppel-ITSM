@@ -1,1 +1,1 @@
-No token needed: the PC connects to Koppel ITSM by itself and gets its own secret key. PCs on the office network are approved automatically; others wait for IT to approve them in PC Inventory. PCs that already use a token keep working.
+Remote support: when a PC has more than one admin account, the Connect window shows a card for each admin so IT picks which one to use. After the user clicks Allow, the Windows "Remote Control Request" is now answered for them.

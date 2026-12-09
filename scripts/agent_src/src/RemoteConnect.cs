@@ -15,6 +15,7 @@
 //            Walang password na ipinapadala sa ITSM.
 // ============================================================================
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -58,6 +59,7 @@ namespace Koppel.PcMonitor
         {
             public string Ip = "", Name = "", User = "", SignedIn = "";
             public bool Domain;                     // 1.3.18: PC na naka-AD -> domain admin ang hihingin
+            public List<string> Admins = new List<string>();   // 1.3.20: maraming local admin -> cards na pagpipilian
             public int Port = 3389, Session;
             public string Address => Ip.Contains(":") ? (Port == 3389 ? "[" + Ip + "]" : "[" + Ip + "]:" + Port) : (Port == 3389 ? Ip : Ip + ":" + Port);
         }
@@ -118,6 +120,12 @@ namespace Koppel.PcMonitor
             if (p.TryGetValue("name", out var n) && SafeName.IsMatch(n)) t.Name = n;
             if (p.TryGetValue("signed_in", out var si) && SafeUser.IsMatch(si)) t.SignedIn = si;
             t.Domain = p.TryGetValue("domain", out var dm) && dm == "1";
+            if (p.TryGetValue("admins", out var al))
+                foreach (var a in al.Split(','))
+                {
+                    var an = a.Trim();
+                    if (an != "" && SafeUser.IsMatch(an) && !an.Contains("\\") && t.Admins.Count < 8 && !t.Admins.Contains(an, StringComparer.OrdinalIgnoreCase)) t.Admins.Add(an);
+                }
             return t;
         }
 
@@ -246,7 +254,11 @@ namespace Koppel.PcMonitor
         public string UserName => user.Text.Trim();
         public string Password => pass.Box.Text;
 
-        public ConnectDialog(RemoteConnect.Target t) : base("Connect - " + (t.Name != "" ? t.Name : t.Ip), 520, t.Session > 0 ? 500 : 430)
+        private AdminCard chosen;
+        private static int CardRows(RemoteConnect.Target t) => t.Admins.Count > 1 && !t.Domain ? (t.Admins.Count + 1) / 2 : 0;
+
+        public ConnectDialog(RemoteConnect.Target t) : base("Connect - " + (t.Name != "" ? t.Name : t.Ip), 560,
+            (t.Session > 0 ? 500 : 430) + (CardRows(t) > 0 ? 6 + CardRows(t) * 76 : 0))
         {
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
@@ -278,8 +290,37 @@ namespace Koppel.PcMonitor
             }
             else items.Add(UI.Para("No one is signed in, so this opens a new Remote Desktop session."));
             items.Add(UI.Gap(10));
-            items.Add(FieldLabel(t.Domain ? "Domain admin account (e.g. KOPPEL\\itadmin)" : "Admin account of this PC"));
-            items.Add(user);
+            int rows = CardRows(t);
+            if (rows > 0)
+            {
+                // 1.3.20: higit sa isang admin ang PC -> isang card bawat admin; ang pinili ang gagamitin
+                items.Add(FieldLabel("Choose the admin account of this PC (" + t.Admins.Count + " admins)"));
+                var grid = new TableLayoutPanel { ColumnCount = 2, RowCount = rows, Height = rows * Theme.S(76), BackColor = Color.Transparent, Margin = Padding.Empty, Padding = Padding.Empty };
+                grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+                grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+                for (int r = 0; r < rows; r++) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Theme.S(76)));
+                string host = t.Name != "" ? t.Name : "";
+                foreach (var a in t.Admins)
+                {
+                    bool on = t.SignedIn != "" && (t.SignedIn.Equals(a, StringComparison.OrdinalIgnoreCase) || t.SignedIn.EndsWith("\\" + a, StringComparison.OrdinalIgnoreCase));
+                    var c = new AdminCard(a, host != "" ? host + "\\" + a : a, on) { Dock = DockStyle.Fill, Margin = Theme.Pad(0, 0, 8, 8) };
+                    c.Click += (s, e) =>
+                    {
+                        if (chosen != null) chosen.Selected = false;
+                        chosen = c; c.Selected = true;
+                        user.Text = host != "" ? host + "\\" + a : a;
+                        pass.Box.Focus();
+                    };
+                    grid.Controls.Add(c);
+                }
+                items.Add(grid);
+                user.Text = "";
+            }
+            else
+            {
+                items.Add(FieldLabel(t.Domain ? "Domain admin account (e.g. KOPPEL\\itadmin)" : "Admin account of this PC"));
+                items.Add(user);
+            }
             items.Add(UI.Gap(10));
             items.Add(FieldLabel("Password"));
             items.Add(pass);
@@ -287,6 +328,7 @@ namespace Koppel.PcMonitor
 
             Ok.Click += (s, e) =>
             {
+                if (CardRows(t) > 0 && chosen == null) { System.Media.SystemSounds.Beep.Play(); return; }   // pumili muna ng admin
                 if (UserName == "" || UserName.EndsWith("\\")) { System.Media.SystemSounds.Beep.Play(); user.Box.Focus(); user.Box.SelectionStart = user.Box.Text.Length; return; }
                 if (Password == "") { System.Media.SystemSounds.Beep.Play(); pass.Box.Focus(); return; }
                 DialogResult = DialogResult.OK; Close();
@@ -295,9 +337,65 @@ namespace Koppel.PcMonitor
             Shown += (s, e) =>
             {
                 Activate();
-                if (!askUser) pass.Box.Focus();
+                if (CardRows(t) > 0) { }
+                else if (!askUser) pass.Box.Focus();
                 else { user.Box.Focus(); user.Box.SelectionStart = user.Box.Text.Length; }
             };
+        }
+    }
+
+    /// <summary>1.3.20: card ng isang local admin sa Connect dialog (pindutin para piliin).</summary>
+    internal sealed class AdminCard : Control
+    {
+        private readonly string name, full; private readonly bool signedIn;
+        private bool selected, hover;
+        public bool Selected { get => selected; set { selected = value; Invalidate(); } }
+        public AdminCard(string name, string full, bool signedIn)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor | ControlStyles.Selectable, true);
+            this.name = name; this.full = full; this.signedIn = signedIn;
+            BackColor = Color.Transparent; Cursor = Cursors.Hand; TabStop = true;
+            AccessibleName = "Admin " + full; AccessibleRole = AccessibleRole.RadioButton;
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) { OnClick(EventArgs.Empty); e.Handled = true; }
+            base.OnKeyDown(e);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Theme.BackOf(Parent));
+            Theme.Smooth(g);
+            var r = new Rectangle(1, 1, Width - 3, Height - 3);
+            Color fill = selected ? Theme.PrimarySoft : hover ? Theme.PrimarySofter : Theme.Sidebar;
+            Color line = selected ? Theme.Primary : (hover || Focused) ? Theme.Accent : Theme.Border;
+            using (var path = Theme.Round(r, Theme.Px(this, 10)))
+            {
+                using (var b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (var p = new Pen(line, selected ? 2f : 1.2f)) g.DrawPath(p, path);
+            }
+            int av = Theme.Px(this, 34), pad = Theme.Px(this, 12);
+            var ar = new Rectangle(pad, (Height - av) / 2, av, av);
+            using (var b = new SolidBrush(selected ? Theme.Primary : Theme.PrimarySoft)) g.FillEllipse(b, ar);
+            TextRenderer.DrawText(g, name.Substring(0, 1).ToUpperInvariant(), Theme.BodyBold, ar, selected ? Color.White : Theme.Primary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            int x = ar.Right + Theme.Px(this, 10), w = Width - x - pad;
+            var tf = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+            int top = Theme.Px(this, signedIn ? 8 : 15);
+            TextRenderer.DrawText(g, name, Theme.BodyBold, new Rectangle(x, top, w, Theme.Px(this, 20)), Theme.Text, tf);
+            TextRenderer.DrawText(g, full, Theme.Small, new Rectangle(x, top + Theme.Px(this, 19), w, Theme.Px(this, 18)), Theme.Muted, tf);
+            if (signedIn)
+                TextRenderer.DrawText(g, "Signed in now", Theme.SmallBold, new Rectangle(x, top + Theme.Px(this, 37), w, Theme.Px(this, 18)), Theme.Success, tf);
+            if (selected)
+            {
+                var cr = new Rectangle(Width - pad - Theme.Px(this, 16), Theme.Px(this, 8), Theme.Px(this, 16), Theme.Px(this, 16));
+                using (var gf = Theme.Icon(9f)) Theme.Glyph(g, Theme.GCheck, gf, Theme.Primary, cr);
+            }
         }
     }
 }
