@@ -57,6 +57,7 @@ namespace Koppel.PcMonitor
         internal sealed class Target
         {
             public string Ip = "", Name = "", User = "", SignedIn = "";
+            public bool Domain;                     // 1.3.18: PC na naka-AD -> domain admin ang hihingin
             public int Port = 3389, Session;
             public string Address => Ip.Contains(":") ? (Port == 3389 ? "[" + Ip + "]" : "[" + Ip + "]:" + Port) : (Port == 3389 ? Ip : Ip + ":" + Port);
         }
@@ -72,9 +73,25 @@ namespace Koppel.PcMonitor
             using (var dlg = new ConnectDialog(t))
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return 0;
+                if (t.Domain || dlg.UserName.Contains("@")) LastDomainUser = dlg.UserName;   // username lang (walang password)
                 Connect(t, dlg.UserName, dlg.Password);
             }
             return 0;
+        }
+
+        /// <summary>1.3.18: huling domain admin username na ginamit ng IT sa PC na ito (HKCU; walang password).</summary>
+        public static string LastDomainUser
+        {
+            get
+            {
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Koppel\PCMonitor")) return Convert.ToString(k?.GetValue("LastDomainUser") ?? ""); }
+                catch { return ""; }
+            }
+            set
+            {
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Koppel\PCMonitor")) k.SetValue("LastDomainUser", value ?? ""); }
+                catch { }
+            }
         }
 
         private static readonly Regex SafeUser = new Regex(@"^[\p{L}\p{N}_.@\\ -]{1,104}$");
@@ -100,6 +117,7 @@ namespace Koppel.PcMonitor
             if (p.TryGetValue("user", out var u) && SafeUser.IsMatch(u)) t.User = u;
             if (p.TryGetValue("name", out var n) && SafeName.IsMatch(n)) t.Name = n;
             if (p.TryGetValue("signed_in", out var si) && SafeUser.IsMatch(si)) t.SignedIn = si;
+            t.Domain = p.TryGetValue("domain", out var dm) && dm == "1";
             return t;
         }
 
@@ -160,7 +178,8 @@ namespace Koppel.PcMonitor
         private static bool StartNetOnly(string user, string password, string exe, string args)
         {
             int cut = user.IndexOf('\\');
-            string dom = cut > 0 ? user.Substring(0, cut) : ".";
+            // DOMAIN\user | PC\user | user@domain.local (UPN: domain = null, ayon sa Windows)
+            string dom = cut > 0 ? user.Substring(0, cut) : user.Contains("@") ? null : ".";
             string name = cut > 0 ? user.Substring(cut + 1) : user;
             var si = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)) };
             var cmd = new System.Text.StringBuilder("\"" + exe + "\" " + args);
@@ -227,31 +246,48 @@ namespace Koppel.PcMonitor
         public string UserName => user.Text.Trim();
         public string Password => pass.Box.Text;
 
-        public ConnectDialog(RemoteConnect.Target t) : base("Connect - " + (t.Name != "" ? t.Name : t.Ip), 520, 430)
+        public ConnectDialog(RemoteConnect.Target t) : base("Connect - " + (t.Name != "" ? t.Name : t.Ip), 520, t.Session > 0 ? 500 : 430)
         {
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
             TopMost = true;
             Ok.Text = "Connect";
-            user.Text = t.User != "" ? t.User : (t.Name != "" ? t.Name + "\\" : "");
+            // PC na naka-AD: domain admin (KOPPEL\...) - ang huling ginamit mo, kung pareho ang domain
+            string prefill = t.User != "" ? t.User : (t.Name != "" ? t.Name + "\\" : "");
+            if (t.Domain && prefill.EndsWith("\\"))
+            {
+                var last = RemoteConnect.LastDomainUser;
+                if (last.StartsWith(prefill, StringComparison.OrdinalIgnoreCase) && last.Length > prefill.Length) prefill = last;
+            }
+            user.Text = prefill;
             pass.Box.UseSystemPasswordChar = true;
+            bool askUser = prefill == "" || prefill.EndsWith("\\");
 
-            string how = t.Session > 0
-                ? "You will see the screen of the signed-in user" + (t.SignedIn != "" ? " (" + t.SignedIn + ")" : "") + ". They are NOT signed out - they will be asked to Allow first."
-                : "No one is signed in, so this opens a new Remote Desktop session.";
-            UI.Stack(Body,
+            var items = new List<Control>
+            {
                 UI.Text(t.Name != "" ? t.Name : t.Ip, Theme.H1, Theme.Text, 36),
                 UI.Text(t.Ip + (t.Port != 3389 ? " : " + t.Port : ""), Theme.Small, Theme.Muted, 22),
                 UI.Gap(6),
-                UI.Para(how),
-                UI.Gap(10),
-                FieldLabel("Sign in as (local admin of this PC)"), user,
-                UI.Gap(10),
-                FieldLabel("Password"), pass);
+            };
+            if (t.Session > 0)
+            {
+                // Sino ang naka-sign in ngayon - ang screen niya ang makikita mo
+                items.Add(FieldLabel("Signed in on this PC now"));
+                items.Add(UI.Text(t.SignedIn != "" ? t.SignedIn : "(a user)", Theme.H2, Theme.Primary, 28));
+                items.Add(UI.Para("You will see and control this user's screen. They stay signed in."));
+            }
+            else items.Add(UI.Para("No one is signed in, so this opens a new Remote Desktop session."));
+            items.Add(UI.Gap(10));
+            items.Add(FieldLabel(t.Domain ? "Domain admin account (e.g. KOPPEL\\itadmin)" : "Admin account of this PC"));
+            items.Add(user);
+            items.Add(UI.Gap(10));
+            items.Add(FieldLabel("Password"));
+            items.Add(pass);
+            UI.Stack(Body, items.ToArray());
 
             Ok.Click += (s, e) =>
             {
-                if (UserName == "") { System.Media.SystemSounds.Beep.Play(); user.Box.Focus(); return; }
+                if (UserName == "" || UserName.EndsWith("\\")) { System.Media.SystemSounds.Beep.Play(); user.Box.Focus(); user.Box.SelectionStart = user.Box.Text.Length; return; }
                 if (Password == "") { System.Media.SystemSounds.Beep.Play(); pass.Box.Focus(); return; }
                 DialogResult = DialogResult.OK; Close();
             };
@@ -259,7 +295,7 @@ namespace Koppel.PcMonitor
             Shown += (s, e) =>
             {
                 Activate();
-                if (t.User != "") pass.Box.Focus();
+                if (!askUser) pass.Box.Focus();
                 else { user.Box.Focus(); user.Box.SelectionStart = user.Box.Text.Length; }
             };
         }

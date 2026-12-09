@@ -37,6 +37,8 @@ const ST_DEFAULTS = [
     'pcinv_enabled'        => 0,          // PC Inventory: scan ng network at ulat ng agent
     'pcinv_scan_ranges'    => '',         // mga range na ise-scan (hal. 10.0.0.0/24) ; '' = ARP cache lang
     'pcinv_offline_mins'   => 10,         // offline kapag ganito katagal nang walang nakita
+    'pcinv_auto_enroll'    => 1,          // 1.3.19: kusang kumokonekta ang Koppel PC Monitor (walang token)
+    'pcinv_enroll_nets'    => '',         // office network: approved agad ('' = private ranges + /16 ng server)
     'ticket_rr_staff'      => '',         // kasali sa round robin: "444,446" ('' = lahat ng aktibong IT staff)
     'email_borrow_subject' => 'Borrow Request Approved',
     'email_borrow_body'    => 'Your request for [ITEM] has been approved. Please collect it by [DATE].',

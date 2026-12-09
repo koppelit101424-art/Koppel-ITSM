@@ -427,7 +427,7 @@ namespace Koppel.PcMonitor
             var tc = new AutoCard { Padding = Theme.Pad(20, 12, 16, 12) };
             var rows = new List<Control>();
             if (cfg == null) rows.Add(UI.Text("Unlock to see the saved tokens.", Theme.Body, Theme.Muted, 30));
-            else if (cfg.Tokens.Count == 0) rows.Add(UI.Text("No token saved. Click Add tokens.", Theme.Body, Theme.Muted, 30));
+            else if (cfg.Tokens.Count == 0) rows.Add(UI.Text("No token saved - not needed: this PC connects by itself with its own key.", Theme.Body, Theme.Muted, 30));
             else foreach (var t in cfg.Tokens.ToList()) rows.Add(TokenRow(t));
             rows.Add(UI.Para("Tokens are encrypted on this PC and are never shown in full. Prod 1 and Prod 2 share one token.", Theme.Soft, Theme.Small));
             UI.Stack(tc, rows.ToArray());
@@ -464,7 +464,7 @@ namespace Koppel.PcMonitor
         private Control ServerCard(ServerEntry s, ServerStatus st, string hint = null)
         {
             var card = new Card { Height = Theme.S(132), Padding = Theme.Pad(20, 14, 16, 12) };
-            string state = !s.Enabled ? "disabled" : st?.State ?? (string.IsNullOrEmpty(s.Token) ? "notoken" : "pending");
+            string state = !s.Enabled ? "disabled" : st?.State ?? (Reporter.HasAuth(s) ? "pending" : "notoken");
 
             // itaas: pangalan + pill
             var top = new Panel { Dock = DockStyle.Top, Height = Theme.S(28), BackColor = Color.Transparent };

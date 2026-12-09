@@ -350,10 +350,31 @@ $nav = [
                     </div>
                 </div>
 
+                <div class="st-row">
+                    <div class="st-row-text">
+                        <label for="stPcAuto">Connect PCs automatically</label>
+                        <small>Koppel PC Monitor connects by itself after install &mdash; no token needed. Each PC gets its own secret key. PCs on the office network are accepted right away; others show as <b>Pending approval</b> in PC Inventory.</small>
+                    </div>
+                    <div class="st-row-ctl" data-field="pcinv_auto_enroll">
+                        <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="stPcAuto" name="pcinv_auto_enroll" value="1"<?= !isset($v['pcinv_auto_enroll']) || !empty($v['pcinv_auto_enroll']) ? ' checked' : '' ?>></label>
+                    </div>
+                </div>
+
                 <div class="st-row st-row-stack">
                     <div class="st-row-text">
-                        <label>Agent enrollment token</label>
-                        <small>Put this token in the agent on each PC so it can report in. Keep it secret. Regenerating it stops old agents until they are updated.</small>
+                        <label for="stPcNets">Office network</label>
+                        <small>PCs connecting from these addresses are accepted automatically. One per line, e.g. <code>115.88.0.0/16</code>. Leave blank to use private addresses and this server's own network (<?= $h(implode(', ', pcinv_enroll_nets($conn))) ?>).</small>
+                    </div>
+                    <div class="st-row-ctl" data-field="pcinv_enroll_nets">
+                        <textarea class="form-control" id="stPcNets" name="pcinv_enroll_nets" rows="2" placeholder="115.88.0.0/16"><?= $h($v['pcinv_enroll_nets'] ?? '') ?></textarea>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label>Agent enrollment token <small>(optional)</small></label>
+                        <small>Only needed for Koppel PC Monitor older than 1.3.19, or when <b>Connect PCs automatically</b> is off. Keep it secret. Regenerating it stops agents that use it until they get the new one.</small>
                     </div>
                     <div class="st-row-ctl">
                         <?php if (!$pcKeyOk): ?>

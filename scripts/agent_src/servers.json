@@ -1,5 +1,5 @@
 [
-  { "id": "staging", "name": "Staging",      "url": "https://115.88.1.63/Koppel-ITSM-staging" },
-  { "id": "prod1",   "name": "Production 1", "url": "https://115.88.1.63/Koppel-ITSM-1" },
-  { "id": "prod2",   "name": "Production 2", "url": "https://115.88.1.63/Koppel-ITSM-2" }
+  { "id": "staging", "name": "Staging",    "url": "https://115.88.1.63/Koppel-ITSM-staging" },
+  { "id": "prod1",   "name": "Production", "url": "https://itsm.koppel.local/Koppel-ITSM", "alt": "https://115.88.1.63/Koppel-ITSM" },
+  { "id": "prod2",   "name": "Production 2 (not used)", "url": "https://115.88.1.63/Koppel-ITSM-2", "enabled": false }
 ]

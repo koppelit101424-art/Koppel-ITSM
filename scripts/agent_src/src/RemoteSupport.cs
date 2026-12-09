@@ -13,8 +13,11 @@
 //                                      PC na ito; ang una ang gagamitin ng ITSM
 //                                      bilang username sa RDP / Remote control
 //  BINABAGO:
-//    - Policies\...\Terminal Services  Shadow = 2
+//    - Policies\...\Terminal Services  Shadow = 1
 //        (full control, MAY pahintulot ng user - lalabas ang "Allow?" sa kanya)
+//        Mga value: 0 wala, 1 control + tanong, 2 control walang tanong,
+//                   3 view + tanong, 4 view walang tanong.
+//        (1.3.17: dati 2 ang inilalagay = walang tanong - mali; pagka-Allow ay 4 = view lang)
 //    - Policies\System  PromptOnSecureDesktop = 0
 //        (lumalabas ang UAC sa normal na desktop -> nakikita/natatype ng IT sa
 //         shadow; sa secure desktop, itim lang ang nakikita ng IT)
@@ -49,6 +52,26 @@ namespace Koppel.PcMonitor
         private const string TsPolicy = @"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services";
         private const string UacKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
         private const string TsKey = @"SYSTEM\CurrentControlSet\Control\Terminal Server";
+        private const string CredUiKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\CredUI";
+
+        private static bool? joined;
+        /// <summary>Naka-join ba sa domain (AD)? Isang beses lang tinitingnan bawat takbo.</summary>
+        public static bool IsDomainJoined
+        {
+            get
+            {
+                if (joined.HasValue) return joined.Value;
+                bool j = false;
+                try
+                {
+                    using (var s = new ManagementObjectSearcher("SELECT PartOfDomain FROM Win32_ComputerSystem"))
+                        foreach (ManagementObject o in s.Get()) j = o["PartOfDomain"] is bool b && b;
+                    joined = j;
+                }
+                catch { }
+                return j;
+            }
+        }
         private const string FwRule = "Koppel PC Monitor - Remote control (RPC)";
         /// <summary>Itaas kapag may bagong setting -> muling ia-apply sa susunod na update.</summary>
         public const int Level = 3;   // 3 (1.3.8): firewall sa lahat ng network type, pang-opisina lang na address
@@ -76,12 +99,16 @@ namespace Koppel.PcMonitor
             }
             if (support && !gpoOff)
             {
-                list.Add(new Item("Screen sharing (user must Allow)", () => RegIs(TsPolicy, "Shadow", 1, 2), () => RegSet(TsPolicy, "Shadow", 2)));
+                list.Add(new Item("Screen sharing (user must Allow)", () => Allowing || RegIs(TsPolicy, "Shadow", ShadowAsk), () => RegSet(TsPolicy, "Shadow", ShadowAsk)));
                 list.Add(new Item("Remote session access (RPC)", () => RegIs(TsKey, "AllowRemoteRPC", 1), () => RegSet(TsKey, "AllowRemoteRPC", 1)));
                 list.Add(new Item("Local admin over the network", () => RegIs(UacKey, "LocalAccountTokenFilterPolicy", 1), () => RegSet(UacKey, "LocalAccountTokenFilterPolicy", 1)));
                 list.Add(new Item("Admin prompts visible to IT", () => RegIs(UacKey, "PromptOnSecureDesktop", 0), () => RegSet(UacKey, "PromptOnSecureDesktop", 0)));
                 list.Add(new Item("Admin prompts ask for a password", () => RegIs(UacKey, "ConsentPromptBehaviorAdmin", 3) && RegIs(UacKey, "ConsentPromptBehaviorUser", 3),
                                   () => { RegSet(UacKey, "ConsentPromptBehaviorAdmin", 3); RegSet(UacKey, "ConsentPromptBehaviorUser", 3); }));
+                // 1.3.15: PC na naka-AD -> blangkong username/password sa UAC (hindi listahan ng local admin),
+                // para ma-type ng IT ang domain admin account niya (hal. KOPPEL\itadmin)
+                if (IsDomainJoined)
+                    list.Add(new Item("Admin prompts ask for a domain account", () => RegIs(CredUiKey, "EnumerateAdministrators", 0), () => RegSet(CredUiKey, "EnumerateAdministrators", 0)));
                 list.Add(new Item("Server service (port 445)", () => ServiceOk("LanmanServer", 2), () => ServiceFix("LanmanServer", 2)));
                 list.Add(new Item("Firewall (TCP 445 + 3389, office addresses)", FirewallOk, () => Log.Write("Firewall: " + OpenFirewall())));
             }
@@ -132,6 +159,43 @@ namespace Koppel.PcMonitor
                 return ok == items.Count ? "ready" : ok == 0 ? "off" : "partial";
             }
             catch { return ""; }
+        }
+
+        // ================================================================ PAGKA-ALLOW SA KOPPEL POP-UP (1.3.12)
+        //  Shadow = 2 (full control nang walang Windows Yes/No) nang ilang minuto lang, saka
+        //  ibabalik sa 1 (may tanong). Si user na ang pumayag sa Koppel pop-up (may pangalan ng IT).
+        private const int ShadowAsk = 1, ShadowNoAsk = 2;
+        private static readonly object allowLock = new object();
+        private static DateTime allowUntil = DateTime.MinValue;
+        public static bool Allowing { get { lock (allowLock) return DateTime.Now < allowUntil; } }
+
+        public static void AllowControl(int seconds)
+        {
+            lock (allowLock)
+            {
+                RegSet(TsPolicy, "Shadow", ShadowNoAsk);
+                allowUntil = DateTime.Now.AddSeconds(seconds);
+            }
+            new System.Threading.Thread(() => { System.Threading.Thread.Sleep(seconds * 1000 + 1000); EndAllow(false); })
+            { IsBackground = true, Name = "allow" }.Start();
+        }
+
+        /// <summary>
+        /// Ibalik sa 1 (may tanong). force = pagka-start ng service: inaayos din ang naiwang
+        /// 2 (lumang setting o naputol na Allow) at 4 (bug ng 1.3.12-1.3.16 = view lang).
+        /// </summary>
+        public static void EndAllow(bool force)
+        {
+            lock (allowLock)
+            {
+                if (!force && DateTime.Now < allowUntil) return;
+                allowUntil = DateTime.MinValue;
+                try
+                {
+                    if (RegIs(TsPolicy, "Shadow", ShadowNoAsk, 4)) RegSet(TsPolicy, "Shadow", ShadowAsk);
+                }
+                catch (Exception ex) { Log.Write("Remote request: cannot restore screen sharing setting (" + ex.Message + ")"); }
+            }
         }
 
         // ---------------------------------------------------------------- mga helper
@@ -269,6 +333,16 @@ namespace Koppel.PcMonitor
             public bool Enabled, Builtin, SignedIn;
         }
 
+        /// <summary>1.3.15: domain account / group sa Administrators (hal. KOPPEL\Domain Admins).</summary>
+        internal sealed class DomainAdmin
+        {
+            public string Name = "";
+            public bool Group;
+        }
+        private static List<DomainAdmin> domainCache = new List<DomainAdmin>();
+        /// <summary>Galing sa huling LocalAdmins() (parehong listahan ng Windows).</summary>
+        public static List<DomainAdmin> DomainAdmins() => domainCache;
+
         [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
         private static extern int NetLocalGroupGetMembers(string server, string group, int level, out IntPtr buf, int prefmax, out int read, out int total, IntPtr resume);
         [DllImport("netapi32.dll")]
@@ -289,6 +363,7 @@ namespace Koppel.PcMonitor
         {
             if (adminCache != null && (DateTime.UtcNow - adminAt).TotalMinutes < 15) return Mark(adminCache, signedInUser);
             var list = new List<LocalAdmin>();
+            var dom = new List<DomainAdmin>();
             var host = Environment.MachineName;
             // Pangalan ng Administrators group (iba-iba depende sa wika ng Windows)
             var grp = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Translate(typeof(NTAccount)).Value;
@@ -312,9 +387,18 @@ namespace Koppel.PcMonitor
                 for (int n = 0; n < read; n++)
                 {
                     var m = (LOCALGROUP_MEMBERS_INFO_2) Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + n * size), typeof(LOCALGROUP_MEMBERS_INFO_2));
-                    if (m.SidUsage != 1 || string.IsNullOrEmpty(m.DomainAndName)) continue;   // 1 = user (hindi group)
+                    if (string.IsNullOrEmpty(m.DomainAndName)) continue;
                     int cut = m.DomainAndName.IndexOf('\\');
-                    if (cut < 0 || !string.Equals(m.DomainAndName.Substring(0, cut), host, StringComparison.OrdinalIgnoreCase)) continue;   // domain account
+                    if (cut < 0) continue;
+                    var pre = m.DomainAndName.Substring(0, cut);
+                    if (!string.Equals(pre, host, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Domain account (1 = user) o group (2) - hal. KOPPEL\Domain Admins
+                        if ((m.SidUsage == 1 || m.SidUsage == 2) && !pre.Equals("NT AUTHORITY", StringComparison.OrdinalIgnoreCase) && !pre.Equals("BUILTIN", StringComparison.OrdinalIgnoreCase))
+                            dom.Add(new DomainAdmin { Name = m.DomainAndName, Group = m.SidUsage == 2 });
+                        continue;
+                    }
+                    if (m.SidUsage != 1) continue;   // 1 = user (hindi group)
                     var name = m.DomainAndName.Substring(cut + 1);
                     string sid = "";
                     try { sid = new SecurityIdentifier(m.Sid).Value; } catch { }
@@ -330,6 +414,7 @@ namespace Koppel.PcMonitor
             finally { if (buf != IntPtr.Zero) NetApiBufferFree(buf); }
 
             adminCache = list; adminAt = DateTime.UtcNow;
+            domainCache = dom.OrderBy(d => d.Group ? 0 : 1).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
             return Mark(list, signedInUser);
         }
 

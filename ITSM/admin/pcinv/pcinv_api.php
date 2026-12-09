@@ -12,7 +12,11 @@
  *              pcinv_link   POST id, item_id          -> ikabit / tanggalin sa Asset
  *              pcinv_rename POST id, name             -> palitan ang Windows computer name (ang agent ang gagawa; '' = kanselahin)
  *              pcinv_rdp    GET  id                   -> download ng .rdp (naka-log) ; POST -> JSON lang (log)
+ *                           mode=link id          -> koppel-rdp:// link, o {ask, req} kapag kailangang mag-Allow si user (1.3.12)
+ *                           mode=status req       -> sending|waiting|denied|expired|failed|cancelled, o url pagka-Allow
+ *                           mode=cancel req       -> itigil ang paghihintay
  *              pcinv_cred   POST op(list|save|delete|reveal), ...  -> credential vault (encrypted)
+ *              pcinv_enroll POST id, op=approve       -> tanggapin ang PC na "Pending approval" (1.3.19)
  *  GAMIT   : admin/index.php $ajax_endpoints ; assets/js/pcinv.js
  *  DATA    : pcinv_* tables (shared/helpers/pcinv.php), items / laptop_pc_specs
  *  OUTPUT  : JSON { success, ... }  (maliban sa pcinv_rdp GET: .rdp file)
@@ -75,12 +79,26 @@ if ($act === 'pcinv_list') {
             'last_seen' => $r['last_seen'] ? date('M d, Y h:i A', strtotime($r['last_seen'])) : '',
             'last_report' => $r['last_report'] ? date('M d, Y h:i A', strtotime($r['last_report'])) : '',
             'rdp_port' => (int) $r['rdp_port'], 'rdp_enabled' => (int) $r['rdp_enabled'],
+            'enroll_state' => $r['enroll_state'] ?? '', 'enroll_ip' => $r['enroll_ip'] ?? '',
         ];
     }
     $json(200, ['success' => true, 'rows' => $rows, 'summary' => ['total' => count($rows), 'online' => $on, 'offline' => count($rows) - $on],
         'can_scan' => perm_allowed($conn, 'apcinv.scan', true), 'can_edit' => perm_allowed($conn, 'apcinv.edit', true),
         'can_rdp' => perm_allowed($conn, 'apcinv.rdp', true), 'can_creds' => perm_allowed($conn, 'apcinv.creds', true),
         'enabled' => pcinv_enabled($conn)]);
+}
+
+/* ---------------------------------------------------------------- ENROLL (1.3.19)
+ *  pcinv_enroll POST id, op = approve -> tanggapin ang PC na nagparehistro mula sa labas ng office network
+ */
+if ($act === 'pcinv_enroll') {
+    $need('apcinv.edit');
+    $id = (int) ($in['id'] ?? 0);
+    if (($in['op'] ?? '') !== 'approve') $json(400, ['success' => false, 'message' => 'Unknown action.']);
+    $st = $conn->prepare("UPDATE pcinv_device_tb SET enroll_state = 'approved' WHERE pc_id = ? AND enroll_state = 'pending'");
+    $st->bind_param('i', $id); $st->execute(); $n = $st->affected_rows; $st->close();
+    if (function_exists('log_activity') && $n) @log_activity('approve', 'pcinv', 'Approved PC (Koppel PC Monitor)', ['pc_id' => $id]);
+    $json(200, ['success' => true, 'message' => $n ? 'PC approved. It will report in within a minute.' : 'Nothing to approve.']);
 }
 
 /* ---------------------------------------------------------------- GET (details) */
@@ -101,9 +119,11 @@ if ($act === 'pcinv_get') {
                     'use_remote' => (int) $c['use_remote'], 'has_secret' => (int) $c['has_secret']];
     }
     if (!(int) $d['online']) $d['session_id'] = null;   // patay / walang network: walang session na masasalihan
-    $d['remote_user'] = pcinv_remote_user($conn, $id, (string) $d['hostname']);
+    $d['remote_user'] = pcinv_remote_user($conn, $id, (string) $d['hostname'], $me, $rsrc);
+    $d['remote_src'] = $rsrc;                                            // vault | ad | domain | local
     $d['local_admins'] = json_decode((string) ($d['local_admins_json'] ?? ''), true) ?: [];
-    unset($d['local_admins_json']);
+    $d['domain_admins'] = json_decode((string) ($d['domain_admins_json'] ?? ''), true) ?: [];
+    unset($d['local_admins_json'], $d['domain_admins_json']);
     $cs->close();
     // USB / flash drive history (huling 15)
     $usb = [];
@@ -223,19 +243,29 @@ if ($act === 'pcinv_link') {
  *  (HOSTNAME\admin; "Use for remote" sa Passwords kung meron, kung wala ang iniulat
  *  ng Koppel PC Monitor). Password lang ang tina-type ng IT - hindi isinasama sa file.
  */
-function pcinv_remote_user(mysqli $conn, int $pc, string $host): string
+function pcinv_remote_user(mysqli $conn, int $pc, string $host, int $me = 0, ?string &$src = null): string
 {
+    $src = '';
     // 1) Vault: credential na naka-tsek ang "Use for remote" (manual na pinili ng IT)
     $st = $conn->prepare("SELECT username FROM pcinv_cred_tb WHERE pc_id = ? AND use_remote = 1 AND username <> '' ORDER BY cred_id LIMIT 1");
     $st->bind_param('i', $pc); $st->execute();
     $u = trim((string) ($st->get_result()->fetch_row()[0] ?? '')); $st->close();
-    // 2) Wala -> local admin na iniulat ng Koppel PC Monitor ng MISMONG PC (1.3.4+)
+    if ($u !== '') $src = 'vault';
+    // 2) PC na naka-AD -> domain admin ang hihingin (KOPPEL\ ; ang PC ng IT ang nakakaalala ng huling username)
+    if ($u === '') {
+        $st = $conn->prepare("SELECT domain FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
+        $st->bind_param('i', $pc); $st->execute();
+        $dom = pcinv_ad_domain((string) ($st->get_result()->fetch_row()[0] ?? '')); $st->close();
+        if ($dom !== '') { $src = 'domain'; return strtoupper(explode('.', $dom)[0]) . '\\'; }
+    }
+    // 3) Workgroup: local admin na iniulat ng Koppel PC Monitor ng MISMONG PC (1.3.4+)
     if ($u === '') {
         $has = $conn->query("SHOW COLUMNS FROM pcinv_device_tb LIKE 'local_admin'");
         if ($has && $has->num_rows) {
             $st = $conn->prepare("SELECT local_admin FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
             $st->bind_param('i', $pc); $st->execute();
             $u = trim((string) ($st->get_result()->fetch_row()[0] ?? '')); $st->close();
+            if ($u !== '') $src = 'local';
         }
     }
     if ($u === '') return '';
@@ -251,42 +281,82 @@ function pcinv_cmd_safe(string $s): string
 
 if ($act === 'pcinv_rdp') {
     $need('apcinv.rdp');
+    $mode = (string) ($_GET['mode'] ?? '');
     $id = (int) ($_GET['id'] ?? ($in['id'] ?? 0));
+    // 1.3.12: mode=status / mode=cancel -> request na ginawa ng IT na ito (Koppel pop-up sa PC ni user)
+    $ask = null;
+    if ($mode === 'status' || $mode === 'cancel') {
+        $ask = pcinv_ask_get($conn, (string) ($_GET['req'] ?? ($in['req'] ?? '')));
+        if (!$ask || (int) $ask['user_id'] !== $me) $json(404, ['success' => false, 'message' => 'Request not found.']);
+        if ($mode === 'cancel') {
+            $st = $conn->prepare("UPDATE pcinv_remote_req_tb SET status = 'cancelled', answered_at = NOW() WHERE req_id = ? AND status IN ('pending','shown')");
+            $rid = (int) $ask['req_id']; $st->bind_param('i', $rid); $st->execute(); $st->close();
+            $json(200, ['success' => true]);
+        }
+        $id = (int) $ask['pc_id'];
+        $wait = ['pending' => 'sending', 'shown' => 'waiting'];
+        if (isset($wait[$ask['status']]))
+            $json(200, ['success' => true, 'state' => $wait[$ask['status']], 'left' => max(0, PCINV_ASK_SECS + 20 - (int) $ask['age'])]);
+        $why = ['denied' => 'The user declined the remote request.', 'expired' => 'The user did not answer in time.',
+                'cancelled' => 'The request was cancelled.', 'failed' => 'The PC could not show the request' . ($ask['msg'] !== '' ? ': ' . $ask['msg'] : '.')];
+        if ($ask['status'] !== 'allowed') $json(200, ['success' => true, 'state' => $ask['status'], 'message' => $why[$ask['status']] ?? 'Not allowed.']);
+        // allowed -> isang beses lang gagamitin ang request
+        $st = $conn->prepare("UPDATE pcinv_remote_req_tb SET status = 'used' WHERE req_id = ? AND status = 'allowed'");
+        $rid = (int) $ask['req_id']; $st->bind_param('i', $rid); $st->execute(); $used = $st->affected_rows; $st->close();
+        if (!$used) $json(200, ['success' => true, 'state' => 'used', 'message' => 'This request was already used. Click Connect again.']);
+        $mode = 'link';
+    }
     pcinv_mark_offline($conn);
-    $st = $conn->prepare("SELECT ip, hostname, rdp_port, rdp_enabled, session_id, logged_user, online FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
+    $st = $conn->prepare("SELECT ip, hostname, rdp_port, rdp_enabled, session_id, logged_user, online, agent_ver, domain FROM pcinv_device_tb WHERE pc_id = ? LIMIT 1");
     $st->bind_param('i', $id); $st->execute();
     $d = $st->get_result()->fetch_assoc(); $st->close();
     if (!$d) $json(404, ['success' => false, 'message' => 'Device not found.']);
     if (!(int) $d['rdp_enabled']) $json(400, ['success' => false, 'message' => 'RDP is turned off for this device.']);
     if (!(int) $d['online']) $json(400, ['success' => false, 'message' => 'This PC is offline (turned off or not connected to the network).']);
     if (trim((string) $d['ip']) === '') $json(400, ['success' => false, 'message' => 'This device has no IP address yet.']);
-    // Log (sino, kailan, saan)
     $ip = $d['ip']; $port = (int) $d['rdp_port'] ?: 3389;
-    $lg = $conn->prepare("INSERT INTO pcinv_rdp_log_tb (pc_id, user_id, target_ip, created_at) VALUES (?, ?, ?, NOW())");
-    $lg->bind_param('iis', $id, $me, $ip); $lg->execute(); $lg->close();
+    // Log (sino, kailan, saan) - kapag ibinigay na ang link / file
+    $logIt = static function () use ($conn, $id, $me, $ip): void {
+        $lg = $conn->prepare("INSERT INTO pcinv_rdp_log_tb (pc_id, user_id, target_ip, created_at) VALUES (?, ?, ?, NOW())");
+        $lg->bind_param('iis', $id, $me, $ip); $lg->execute(); $lg->close();
+    };
 
-    $ruser = pcinv_remote_user($conn, $id, (string) $d['hostname']);
+    $ruser = pcinv_remote_user($conn, $id, (string) $d['hostname'], $me);
     $safe = static fn($s) => pcinv_cmd_safe((string) $s);
     $fbase = preg_replace('/[^A-Za-z0-9_.-]/', '', ($d['hostname'] ?: $ip));
 
     // mode=link (v1.3.5): koppel-rdp:// link para sa Koppel PC Monitor sa PC ng IT.
     // May naka-login na user -> shadow (hindi siya nalo-logout, mag-Allow muna siya).
-    if (($_GET['mode'] ?? '') === 'link') {
+    if ($mode === 'link') {
         if (!filter_var($ip, FILTER_VALIDATE_IP)) $json(400, ['success' => false, 'message' => 'This device has no valid IP address.']);
         $sess = (int) ($d['session_id'] ?? 0);
         // Parang AnyDesk: kapag may naka-login, sasali lang sa screen niya - HINDI aagawin ang session
         if ($sess <= 0 && trim((string) $d['logged_user']) !== '')
             $json(400, ['success' => false, 'message' => 'Someone is signed in on this PC, but its Koppel PC Monitor is too old to share the screen. It updates by itself - try again later (needs 1.3.3+).']);
+        // 1.3.12: Koppel pop-up muna sa PC ni user (pangalan ng IT + Allow/Deny); link pagka-Allow lang
+        if ($sess > 0 && !$ask && pcinv_ask_supported((string) $d['agent_ver'])) {
+            $key = pcinv_ask_create($conn, $id, $me);
+            $json(200, ['success' => true, 'ask' => true, 'req' => $key, 'secs' => PCINV_ASK_SECS, 'signed_in' => (string) $d['logged_user']]);
+        }
         $q = ['ip' => $ip, 'port' => $port, 'name' => preg_replace('/[^\p{L}\p{N}_.\- ]/u', '', (string) ($d['hostname'] ?: '')),
               'user' => $safe($ruser)];
-        if ($sess > 0) { $q['session'] = $sess; $q['signed_in'] = $safe($d['logged_user'] ?? ''); }
-        if (function_exists('log_activity')) @log_activity('remote', 'pcinv', $sess > 0 ? 'Connected to user session (shadow)' : 'Connected RDP', ['pc_id' => $id, 'user' => $d['logged_user']]);
+        if ($sess > 0) {
+            $q['session'] = $sess;
+            $who = trim((string) ($d['logged_user'] ?? ''));
+            $dom = pcinv_ad_domain((string) ($d['domain'] ?? ''));
+            if ($who !== '' && $dom !== '' && strpos($who, '\\') === false) $who = strtoupper(explode('.', $dom)[0]) . '\\' . $who;   // hal. KOPPEL\lcvillarin
+            $q['signed_in'] = $safe($who);
+            if ($dom !== '') $q['domain'] = 1;
+        }
+        $logIt();
+        if (function_exists('log_activity')) @log_activity('remote', 'pcinv', $sess > 0 ? ($ask ? 'Connected to user session (allowed by user)' : 'Connected to user session (shadow)') : 'Connected RDP', ['pc_id' => $id, 'user' => $d['logged_user']]);
         $json(200, ['success' => true, 'url' => 'koppel-rdp://connect/?' . http_build_query($q, '', '&', PHP_QUERY_RFC3986),
                     'shadow' => $sess > 0, 'user' => $ruser]);
     }
 
     // .rdp = bagong session -> malo-logout ang naka-login; hindi pinapayagan kapag may tao
     if (trim((string) $d['logged_user']) !== '') $json(400, ['success' => false, 'message' => 'Someone is signed in on this PC. Use Connect RDP to join their screen instead.']);
+    $logIt();
     // .rdp file: naka-fill ang username (local admin ng PC na ito); password na lang ang hihingin
     $target = $ip . ':' . $port;
     $rdp = "full address:s:$target\r\nprompt for credentials:i:1\r\nenablecredsspsupport:i:1\r\nadministrative session:i:0\r\nscreen mode id:i:2\r\nredirectclipboard:i:1\r\nauthentication level:i:0\r\n"

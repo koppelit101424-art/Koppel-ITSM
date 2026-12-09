@@ -133,7 +133,7 @@ namespace Koppel.PcMonitor
             var st = StatusStore.Read();
             var servers = st?.Servers?.Where(s => s.Enabled).ToList();
             if (servers == null || servers.Count == 0)
-                servers = AppInfo.Catalog.Select(d => new ServerStatus { Name = d.Name, Url = d.Url, State = "pending" }).ToList();
+                servers = AppInfo.ActiveCatalog.Select(d => new ServerStatus { Name = d.Name, Url = d.Url, State = "pending" }).ToList();
             foreach (var s in servers)
             {
                 var url = AppInfo.WebUrl(s.Url);

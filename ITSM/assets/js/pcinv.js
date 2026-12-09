@@ -46,7 +46,7 @@
             const name = r.display_name || r.hostname || '(unknown host)';
             const sub = r.display_name && r.hostname ? r.hostname : r.os;
             return `<tr data-id="${r.id}">
-                <td><span class="pci-name"><span class="pci-st ${r.online ? 'on' : 'off'}" title="${r.online ? 'Online' : 'Offline'}"></span><i class="fa-solid ${ty[0]} pci-tyico"></i><b>${esc(name)}</b>${r.rename_state === 'pending' || r.rename_state === 'restart' ? ' <i class="fa-solid fa-i-cursor pci-renico" title="Rename in progress"></i>' : ''}</span>${sub ? `<small class="pci-os">${esc(sub)}</small>` : ''}</td>
+                <td><span class="pci-name"><span class="pci-st ${r.online ? 'on' : 'off'}" title="${r.online ? 'Online' : 'Offline'}"></span><i class="fa-solid ${ty[0]} pci-tyico"></i><b>${esc(name)}</b>${r.enroll_state === 'pending' ? ` <span class="pci-pend" title="Registered from ${esc(r.enroll_ip || 'outside the office network')} - not reporting until approved">Pending approval</span>${can.can_edit ? ` <button type="button" class="pci-approve" data-approve="${r.id}">Approve</button>` : ''}` : ''}${r.rename_state === 'pending' || r.rename_state === 'restart' ? ' <i class="fa-solid fa-i-cursor pci-renico" title="Rename in progress"></i>' : ''}</span>${sub ? `<small class="pci-os">${esc(sub)}</small>` : ''}</td>
                 <td>${esc(r.ip || '—')}</td>
                 <td class="pci-mac">${esc(r.mac || '—')}</td>
                 <td>${esc(r.user || '—')}</td>
@@ -219,18 +219,85 @@
      * Kinukuha ang koppel-rdp:// link (naka-log sa ITSM) at binubuksan: ang Koppel PC Monitor
      * sa PC ng IT ang magtatanong ng password ng local admin; shadow kapag may naka-login na user. */
     function connectRdp(id) {
+        if (askBox) { toast('Still waiting for the user to answer the previous request.', 'warning'); return; }
         get('pcinv_rdp', '&mode=link&id=' + id).then(d => {
             if (!d.success) { toast(d.message || 'Cannot connect.', 'danger'); return; }
-            window.location.href = d.url;
-            toast((d.shadow ? 'Joining the user\'s screen - they will be asked to Allow. ' : 'Opening a new Remote Desktop session. ')
-                + 'Type the password of ' + (d.user || 'the PC\'s local admin') + ' in the Koppel PC Monitor window. '
-                + 'Nothing opened? Your PC needs Koppel PC Monitor 1.3.6+.', 'success');
+            if (d.ask) { waitAsk(d); return; }       // 1.3.12: Koppel pop-up sa PC ni user muna
+            openLink(d);
         }).catch(() => toast('Cannot connect right now.', 'danger'));
+    }
+    function openLink(d) {
+        window.location.href = d.url;
+        toast((d.shadow ? 'Joining the user\'s screen. ' : 'Opening a new Remote Desktop session. ')
+            + 'Type the password of ' + (d.user || 'the PC\'s local admin') + ' in the Koppel PC Monitor window. '
+            + 'Nothing opened? Your PC needs Koppel PC Monitor 1.3.6+.', 'success');
+    }
+
+    /* ---------- PAALAM KAY USER (1.3.12) ----------
+     * Lumalabas sa PC ni user ang Koppel pop-up na may pangalan mo (Allow / Deny).
+     * Dito: maliit na kahon na naghihintay; pagka-Allow saka bubuksan ang koppel-rdp:// link. */
+    let askBox = null;
+    function waitAsk(d) {
+        const box = document.createElement('div');
+        box.className = 'pci-ask';
+        box.innerHTML = '<div class="pci-ask-spin"></div><div class="pci-ask-body"><strong>Asking the user to allow…</strong>'
+            + '<span class="pci-ask-msg"></span></div><div class="pci-ask-act"><button type="button" class="pci-btn" data-ask-cancel>Cancel</button></div>';
+        document.body.appendChild(box);
+        askBox = box;
+        const msg = box.querySelector('.pci-ask-msg');
+        const who = d.signed_in ? d.signed_in : 'the user';
+        msg.textContent = 'Sending the request to the PC…';
+        let timer = null, done = false;
+        const finish = (text, kind) => {
+            done = true; clearTimeout(timer);
+            box.remove(); if (askBox === box) askBox = null;
+            if (text) toast(text, kind || 'danger');
+        };
+        box.querySelector('[data-ask-cancel]').addEventListener('click', () => {
+            post('pcinv_rdp&mode=cancel', { req: d.req }).catch(() => {});
+            finish('Remote request cancelled.', 'warning');
+        });
+        const tick = () => {
+            if (done) return;
+            get('pcinv_rdp', '&mode=status&req=' + encodeURIComponent(d.req)).then(r => {
+                if (done) return;
+                if (!r.success) { finish(r.message || 'Cannot connect.'); return; }
+                if (r.url) {
+                    // Pagka-Allow: buksan agad; may button kung hinarangan ng browser
+                    box.querySelector('.pci-ask-spin').classList.add('ok');
+                    box.querySelector('strong').textContent = 'Allowed by ' + who;
+                    msg.textContent = 'Opening Koppel PC Monitor… Nothing opened?';
+                    const act = box.querySelector('.pci-ask-act');
+                    act.innerHTML = '<button type="button" class="pci-btn pci-btn-primary">Connect now</button><button type="button" class="pci-btn">Close</button>';
+                    act.children[0].addEventListener('click', () => { window.location.href = r.url; });
+                    act.children[1].addEventListener('click', () => finish(''));
+                    done = true;
+                    openLink(r);
+                    setTimeout(() => { if (box.isConnected) { box.remove(); if (askBox === box) askBox = null; } }, 30000);
+                    return;
+                }
+                if (r.state === 'sending' || r.state === 'waiting') {
+                    msg.textContent = r.state === 'sending' ? 'Sending the request to the PC…'
+                        : 'Waiting for ' + who + ' to click Allow (' + r.left + ' s)';
+                    timer = setTimeout(tick, 1500);
+                    return;
+                }
+                finish(r.message || 'Not allowed.', r.state === 'denied' ? 'warning' : 'danger');
+            }).catch(() => { if (!done) timer = setTimeout(tick, 3000); });
+        };
+        tick();
     }
     $('pciRdp').addEventListener('click', e => { e.preventDefault(); if (cur) connectRdp(cur.id); });
 
     $('pciRows').addEventListener('click', e => {
         const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+        const ap = e.target.closest('[data-approve]');
+        if (ap) {
+            e.preventDefault(); ap.disabled = true;
+            post('pcinv_enroll', { id: +ap.dataset.approve, op: 'approve' }).then(d => { toast(d.message, 'success'); load(true); })
+                .catch(err => { toast(err.message, 'danger'); ap.disabled = false; });
+            return;
+        }
         const con = e.target.closest('[data-connect]');
         if (con) { e.preventDefault(); connectRdp(+con.dataset.connect); return; }
         openModal(+tr.dataset.id);
@@ -306,11 +373,15 @@
                 ['Remote Desktop on PC', RDP_ST[cur.rdp_state] || '', true],
                 ['RDP from ITSM', +cur.rdp_enabled ? 'Allowed · port ' + (cur.rdp_port || 3389) : 'Not allowed'],
                 ['Sign in as', cur.remote_user
-                    ? esc(cur.remote_user) + ` <small>(${(d.creds || []).some(c => +c.use_remote) ? 'from Passwords' : 'local admin of this PC'} · type its password only)</small>`
+                    ? esc(cur.remote_user) + ' <small>(' + ({
+                        vault: 'from Passwords · type its password only',
+                        domain: 'PC is on the domain · type your domain admin account and password',
+                    }[cur.remote_src] || 'local admin of this PC · type its password only') + ')</small>'
                     : '<small>Not known yet - needs Koppel PC Monitor 1.3.4+, or tick "Use for remote" on an admin account in Passwords</small>', true],
                 ['Local admins on PC', (cur.local_admins || []).map(a => esc(a.name)
                     + (a.builtin ? ' <small>(built-in)</small>' : '') + (!a.enabled ? ' <small>(disabled)</small>' : '')
                     + (a.signed_in ? ' <small>(signed-in user)</small>' : '')).join(', '), true],
+                ['Domain admins on PC', (cur.domain_admins || []).map(a => esc(a.name) + (a.group ? ' <small>(group)</small>' : '')).join(', '), true],
             ]);
             $('pciOvNotes').hidden = !cur.notes;
             $('pciOvNotes').innerHTML = cur.notes ? `<div class="pci-card-h"><i class="fa-regular fa-note-sticky"></i> Notes</div><p>${esc(cur.notes)}</p>` : '';
