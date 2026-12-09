@@ -385,11 +385,13 @@
     }
     /* Footer: Save Settings = LMR number lang; sa Categories nakatago (maliban kung may hindi pa naka-save) */
     function footerMode() {
-        const onCats = pane === 'categories';
+        const pa     = pane.indexOf('pa_') === 0;                  // Approvers / Signature placement (purch_approval.js)
+        const onCats = pane === 'categories' || pa;
         const dirty  = !!state && isDirty();
         el('psSave').classList.toggle('d-none', onCats && !dirty);
         el('psHint').classList.toggle('d-none', onCats && !dirty);
-        el('psCatNote').classList.toggle('d-none', !onCats || dirty);
+        el('psCatNote').classList.toggle('d-none', !onCats || dirty || pa);
+        modalEl.dispatchEvent(new CustomEvent('ps:pane', { detail: pane }));
     }
     modalEl.querySelectorAll('.ps-nav-item').forEach(b => b.addEventListener('click', () => showPane(b.dataset.pane)));
 
@@ -397,7 +399,9 @@
     const SECTIONS = [
         { pane: 'format',     icon: 'bi-hash',       title: 'Number Format',      words: 'format lmr number preview include company prefix switch default department sequence yymm' },
         { pane: 'prefixes',   icon: 'bi-tags',       title: 'Prefixes',           words: 'prefix abbreviation department company branch area code not set users move' },
-        { pane: 'categories', icon: 'bi-collection', title: 'Request Categories', words: 'request category categories purchaser default add edit delete description' }
+        { pane: 'categories', icon: 'bi-collection', title: 'Request Categories', words: 'request category categories purchaser default add edit delete description' },
+        { pane: 'pa_approvers', icon: 'bi-people', title: 'Approvers', words: 'approver approvers approval approve canvass canvassed by sign signature pending' },
+        { pane: 'pa_map', icon: 'bi-arrows-move', title: 'Signature placement', words: 'signature placement map drag position form print approved canvassed' }
     ];
 
     function navSearch() {
@@ -408,7 +412,8 @@
 
         const hit = t => key(t).includes(q);
         const out = [];
-        SECTIONS.filter(sct => hit(sct.title) || sct.words.split(' ').some(w => w.startsWith(q) || q.includes(w)))
+        SECTIONS.filter(sct => modalEl.querySelector('.ps-nav-item[data-pane="' + sct.pane + '"]'))      // admin lang ang Approvers
+            .filter(sct => hit(sct.title) || sct.words.split(' ').some(w => w.startsWith(q) || q.includes(w)))
             .forEach(sct => out.push({ group: 'Settings', icon: sct.icon, text: sct.title, sub: '', go: { pane: sct.pane } }));
         if (state) {
             [['department', 'Department', 'bi-diagram-3'], ['company', 'Company', 'bi-building'], ['area', 'Branch', 'bi-geo-alt']].forEach(([k, label, icon]) =>
@@ -949,7 +954,7 @@
 
     // ?settings=categories (hal. galing sa lumang "LMR Category" link): buksan agad
     const wantPane = new URLSearchParams(location.search).get('settings');
-    if (wantPane && ['format', 'prefixes', 'categories'].includes(wantPane)) {
+    if (wantPane && ['format', 'prefixes', 'categories', 'pa_approvers', 'pa_map'].includes(wantPane) && modalEl.querySelector('.ps-nav-item[data-pane="' + wantPane + '"]')) {
         modalEl.addEventListener('shown.bs.modal', () => showPane(wantPane), { once: true });
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
         const u = new URL(location.href);

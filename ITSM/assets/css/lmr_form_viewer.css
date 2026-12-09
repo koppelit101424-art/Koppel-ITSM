@@ -1,0 +1,73 @@
+/*
+ * ============================================================================
+ *  LMR FORM VIEWER (assets/js/lmr_form_viewer.js)
+ * ============================================================================
+ *  ANO ITO : Itsura ng mini preview ng live na form at ng viewer pop-up
+ *            (buong form + Download PDF, Print, Open in new tab).
+ *  GAMIT   : <link rel="stylesheet" href="../assets/css/lmr_form_viewer.css">
+ * ============================================================================
+ */
+
+/* ---------- Mini preview (pinaliit na form: 1100px -> lapad ng card) ---------- */
+.lfv-thumb { position: absolute; inset: 0; display: block; overflow: hidden; background: #fff; }
+.lfv-thumb iframe,
+#purchView .pd-fthumb .lfv-thumb iframe,
+#purchCreateModal .pcr-thumb .lfv-thumb iframe {        /* mas matimbang kaysa sa PDF preview ng card */
+    width: 1100px; height: 800px; border: 0; background: #fff;
+    transform: scale(.165); transform-origin: 0 0; pointer-events: none;
+}
+
+/* ---------- Viewer (pop-up sa ibabaw ng lahat, kahit ng Bootstrap modal) ---------- */
+html.lfv-open { overflow: hidden; }
+.lfv {
+    position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+    padding: 1.25rem; background: rgba(15, 23, 42, .55);
+}
+.lfv[hidden] { display: none; }
+.lfv-panel {
+    width: min(1180px, 100%); height: min(92vh, 900px); display: flex; flex-direction: column;
+    background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 50px rgba(15, 23, 42, .35);
+}
+.lfv-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    padding: .7rem 1rem; border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+}
+.lfv-title-wrap { min-width: 0; }
+.lfv-title { font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lfv-sub { font-size: .76rem; color: #64748b; display: flex; align-items: center; gap: .3rem; }
+.lfv-sub i { color: #64748b; }
+.lfv-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.lfv-btn {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .38rem .75rem; border-radius: 8px;
+    border: 1px solid #c7d2fe; background: #eef2ff; color: #1e3a8a; font-size: .84rem; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.lfv-btn:hover { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+.lfv-btn[hidden] { display: none; }
+.lfv-close {
+    width: 2.1rem; height: 2.1rem; display: grid; place-items: center; margin-left: .25rem;
+    border: 0; border-radius: 8px; background: transparent; color: #475569; font-size: 1rem; cursor: pointer;
+}
+.lfv-close:hover { background: #e2e8f0; color: #0f172a; }
+.lfv-btn:focus-visible, .lfv-close:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
+.lfv-body { position: relative; flex: 1 1 auto; background: #e2e8f0; }
+/* Parang papel: may palugit sa paligid at anino */
+.lfv-frame {
+    position: absolute; inset: 1rem 1.25rem; width: calc(100% - 2.5rem); height: calc(100% - 2rem);
+    border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; box-shadow: 0 4px 16px rgba(15, 23, 42, .12);
+}
+.lfv-loading { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #475569; font-size: .9rem; }
+.lfv.is-loading .lfv-loading { display: flex; }
+.lfv.is-loading .lfv-frame { visibility: hidden; }
+
+@media (max-width: 640px) {
+    .lfv { padding: 0; }
+    .lfv-panel { height: 100vh; border-radius: 0; }
+    .lfv-frame { inset: .5rem; width: calc(100% - 1rem); height: calc(100% - 1rem); }
+    .lfv-btn span { display: none; }
+}
+
+/* Create form: "LMR form · Attached automatically" (bagong LMR, wala pang preview) */
+#purchCreateModal .pcr-auto-form .pcr-thumb { background: #eef2ff; }
+#purchCreateModal .pcr-auto-form .pcr-thumb-icon i { color: #4f46e5; }
+#purchCreateModal .pcr-auto-form .pcr-thumb-icon span { background: #4f46e5; }
+#purchCreateModal .pcr-auto-form { border-style: dashed; border-color: #c7d2fe; }

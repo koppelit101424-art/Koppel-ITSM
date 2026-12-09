@@ -70,6 +70,7 @@
             document.dispatchEvent(new CustomEvent('ticket:opened', { detail: { id: tid } }));     // nakikita ngayon: basa na
             chat.addLive(d.messages || [], false);
             if (d.pins) chat.setPins(d.pins);
+            if (d.rates) chat.setRates(d.rates);
             if (d.logs && d.logs.length) appendLogs(d.logs);
             const before = ticket ? ticket.status + '|' + ticket.assigned_id + '|' + ticket.priority : '';
             renderTicket(d.ticket);
@@ -109,6 +110,28 @@
         aBtn.disabled = !t.can_reassign;
         $('atvTake').classList.toggle('d-none', !t.can_reassign || t.is_mine);
 
+        // Sagot ng customer: Resolved -> puwedeng i-Resolve; kung hindi -> Close lang
+        // (Settings > Tickets: always | ask | off)
+        const cf = $('atvConfirm');
+        const showCf = t.confirm_mode !== 'off' && (t.can_confirm || t.can_ask);
+        cf.classList.toggle('d-none', !showCf);
+        if (showCf) {
+            const c = t.can_confirm ? t.confirm : '';
+            const askBtn = t.can_ask && c !== 'resolved'
+                ? `<button type="button" class="atv-ask" id="atvAsk"><i class="fa-regular fa-circle-question me-1"></i>${t.can_confirm ? 'Ask again' : 'Ask customer'}</button>` : '';
+            cf.className = 'atv-confirm ' + (c === 'resolved' ? 'is-ok' : c === 'not resolved' ? 'is-no' : 'is-wait');
+            cf.innerHTML = (c === 'resolved'
+                ? '<i class="fa-solid fa-circle-check"></i><span>Customer says <b>Resolved</b>. You can now resolve this ticket.</span>'
+                : c === 'not resolved'
+                    ? '<i class="fa-solid fa-circle-xmark"></i><span>Customer says <b>Not resolved</b>. Until they say Resolved, this ticket can only be closed.</span>'
+                    : t.can_confirm
+                        ? '<i class="fa-regular fa-clock"></i><span>Waiting for the customer to mark it <b>Resolved</b>. Until then it can only be closed.</span>'
+                        : '<i class="fa-regular fa-circle-question"></i><span>When you think it is fixed, ask the customer. Resolve unlocks once they say <b>Resolved</b>.</span>')
+                + askBtn;
+        }
+
+        renderReopen(t);
+
         // Fields
         const setSel = (id, v) => {
             const el = $(id);
@@ -144,28 +167,22 @@
         $('tvHint').classList.toggle('d-none', !t.can_reply);
         const note = $('tvClosedNote');
         note.classList.toggle('d-none', t.can_reply);
-        note.querySelector('span').textContent = t.status === 'closed' ? 'This ticket is closed.' : "You don't have permission to reply.";
+        note.querySelector('span').textContent = t.chat_why || (t.status === 'closed' ? 'This ticket is closed.' : "You don't have permission to reply.");
         chat.setTicket(t, t.can_reply);
         $('atvNoteForm').classList.toggle('d-none', !t.can_note);
 
         // Rating
         const rated = $('tvRated');
-        rated.classList.toggle('d-none', t.status !== 'closed');
-        rated.innerHTML = t.rating > 0
-            ? `<span class="tk-stars">${[1, 2, 3, 4, 5].map(i => `<i class="fa-solid fa-star${i > t.rating ? ' off' : ''}"></i>`).join('')}</span>Customer rating`
-            : '<span class="text-muted">The requester has not rated this ticket yet.</span>';
+        // PRIVATE ang rating ng customer: sa CSAT / DSAT ng Performance page lang makikita
+        rated.classList.add('d-none');
+        rated.innerHTML = '';
 
         startSla();
     }
 
     function renderAttachments(items) {
         $('tvAttCount').textContent = items.length;
-        $('tvFiles').innerHTML = items.length ? items.map((a, i) => `
-            <li class="tv-file">
-                <i class="fa-regular ${a.kind === 'image' ? 'fa-file-image' : a.kind === 'pdf' ? 'fa-file-pdf' : 'fa-file'}"></i>
-                <button type="button" class="tv-file-name" data-tv-preview="${i}" title="Preview ${esc(a.name)}">${esc(a.name)}</button>
-                <a href="${esc(a.url)}" download title="Download" aria-label="Download ${esc(a.name)}"><i class="fa-solid fa-download"></i></a>
-            </li>`).join('') : '<li class="tv-none">No attachments</li>';
+        $('tvFiles').innerHTML = TicketUI.attTiles(items);   // maliit na preview; click = view
         $('tvFiles').dataset.list = JSON.stringify(items);
     }
 
@@ -394,6 +411,71 @@
             .then(() => { togglePanel('status', false); afterSave(`Status changed to ${cap(picked.value)}.`); })
             .catch(err => toast(err.message, 'danger'))
             .finally(() => { window.itsmBusy && itsmBusy(btn, false); });
+    });
+
+    /* ---------- Ask customer: "Naayos na ba?" (Settings > Tickets: mode 'ask') ---------- */
+    $('atvConfirm').addEventListener('click', e => {
+        const b = e.target.closest('#atvAsk');
+        if (!b || !tid) return;
+        b.disabled = true;
+        postJson('?page=ticket/includes/update_ticket_field', { ticket_id: tid, field: 'ask_confirm' })
+            .then(() => toast('The customer was asked to confirm.', 'success'))
+            .catch(err => { toast(err.message, 'danger'); b.disabled = false; });
+    });
+
+    /* ---------- Request to reopen ng customer: Reopen / Decline (laging may reason) ----------
+     *  Reason: sa Decline lang (para alam ng customer kung bakit; hindi magamit na pang-skip ng pila).
+     *  Nakikita ng customer ang reason. (shared/helpers/ticket_flow.php -> tf_reopen_decide)
+     */
+    const REOPEN_MIN = 10;
+    function renderReopen(t) {
+        const box = $('atvReopen');
+        const r = t.reopen || {};
+        const p = r.pending;
+        const lastHtml = r.last && t.can_reopen
+            ? `<div class="atv-reopen-last">Last request was <b>${esc(r.last.decision)}</b> by ${esc(r.last.by)}${r.last.reason ? `: “${esc(r.last.reason)}”` : '.'}</div>` : '';
+        if (!p) {
+            box.dataset.key = '';
+            box.classList.toggle('d-none', !lastHtml);
+            box.className = 'atv-reopen is-done' + (lastHtml ? '' : ' d-none');
+            box.innerHTML = lastHtml;
+            return;
+        }
+        const key = p.at + '|' + p.reason + '|' + (t.can_decide_reopen ? 1 : 0);
+        if (box.dataset.key === key && !box.classList.contains('d-none')) return;   // nagta-type pa: huwag burahin
+        box.dataset.key = key;
+        box.className = 'atv-reopen';
+        box.innerHTML = `<div class="atv-reopen-head"><i class="fa-solid fa-rotate-left"></i><span><b>${esc(t.requester || 'The customer')}</b> asks to reopen this ticket<small>${esc(p.at)}</small></span></div>
+            <div class="atv-reopen-why">“${esc(p.reason)}”</div>
+            ${t.can_decide_reopen ? `
+            <textarea class="form-control form-control-sm" id="atvReopenReason" rows="2" maxlength="1000" placeholder="Reason for declining (the customer will see this)"></textarea>
+            <div class="atv-reopen-foot">
+                <small class="atv-reopen-hint" id="atvReopenHint">A reason is needed only to decline.</small>
+                <button type="button" class="atv-reopen-btn is-no" data-atv-reopen="decline" disabled><i class="fa-solid fa-xmark me-1"></i>Decline</button>
+                <button type="button" class="atv-reopen-btn is-ok" data-atv-reopen="reopen"><i class="fa-solid fa-rotate-left me-1"></i>Reopen</button>
+            </div>` : '<small class="atv-reopen-hint">Only the assigned IT staff can reopen or decline.</small>'}
+            ${lastHtml}`;
+    }
+    $('atvReopen').addEventListener('input', e => {
+        if (e.target.id !== 'atvReopenReason') return;
+        const n = e.target.value.trim().length;
+        $('atvReopen').querySelector('[data-atv-reopen="decline"]').disabled = n < REOPEN_MIN;   // Decline lang ang may reason
+        $('atvReopenHint').textContent = n < REOPEN_MIN ? `To decline, write a reason (${n}/${REOPEN_MIN} characters).` : 'The customer will see this reason.';
+    });
+    $('atvReopen').addEventListener('click', e => {
+        const b = e.target.closest('[data-atv-reopen]');
+        if (!b || !tid) return;
+        const reason = $('atvReopenReason').value.trim();
+        const decision = b.dataset.atvReopen;
+        if (decision === 'decline' && reason.length < REOPEN_MIN) return;
+        $('atvReopen').querySelectorAll('button, textarea').forEach(x => { x.disabled = true; });
+        postJson('?page=ticket/includes/update_ticket_field', { ticket_id: tid, field: 'reopen_decision', value: decision, comment: reason })
+            .then(() => { $('atvReopen').dataset.key = ''; afterSave(decision === 'reopen' ? 'Ticket reopened.' : 'Reopen request declined.'); })
+            .catch(err => {
+                toast(err.message, 'danger');
+                $('atvReopen').querySelectorAll('button, textarea').forEach(x => { x.disabled = false; });
+                $('atvReopenReason').dispatchEvent(new Event('input', { bubbles: true }));   // Decline: balik sa tamang estado
+            });
     });
 
     /* ---------- Assign (inline) + Assign to me ---------- */

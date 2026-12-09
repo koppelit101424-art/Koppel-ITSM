@@ -43,7 +43,8 @@ if (!function_exists('itsm_imp_boot')) {
         $val = json_encode(['by' => (int) $by['id'], 'by_name' => (string) $by['name'], 'by_type' => (string) $by['type'],
                             'target' => $targetId, 'exp' => time() + 120,
                             'override' => $extra['override'] ?? null, 'user_type' => $extra['user_type'] ?? null,
-                            'label' => $extra['label'] ?? null, 'sel' => $extra['sel'] ?? null]);   // \u-escaped: ligtas sa latin1 na koneksyon (·, ñ)
+                            'label' => $extra['label'] ?? null, 'sel' => $extra['sel'] ?? null,
+                            'back' => $extra['back'] ?? null]);   // page key na babalikan sa Exit (hal. feedback); wala = Permissions   // \u-escaped: ligtas sa latin1 na koneksyon (·, ñ)
         $key = 'perm_pov_' . $token;
         $st = $conn->prepare('INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?)');
         $ok = $st && $st->bind_param('ss', $key, $val) && $st->execute();
@@ -135,7 +136,8 @@ if (!function_exists('itsm_imp_boot')) {
     function itsm_imp_end(): string
     {
         $imp = itsm_imp_active();
-        $back = (defined('ITSM_PORTAL') && ITSM_PORTAL === 'user' ? '../admin/' : '') . 'index.php?page=organization/permissions';
+        $page = is_string($imp['back'] ?? null) && preg_match('~^[a-z0-9_/]{1,60}(&[a-z_]+=\d{1,10})?$~', $imp['back']) ? $imp['back'] : 'organization/permissions';
+        $back = (defined('ITSM_PORTAL') && ITSM_PORTAL === 'user' ? '../admin/' : '') . 'index.php?page=' . $page;
         if (!$imp) return $back;
         $orig = is_array($imp['orig'] ?? null) ? $imp['orig'] : [];
         $_SESSION = $orig;                                             // walang laman = naka-logout sa portal na ito
@@ -175,6 +177,7 @@ if (!function_exists('itsm_imp_boot')) {
                                   'target' => $virtual ? 0 : (int) $u['user_id'], 'target_name' => $label,
                                   'override' => is_array($t['override'] ?? null) ? $t['override'] : null,
                                   'sel' => is_array($t['sel'] ?? null) ? $t['sel'] : null,
+                                  'back' => is_string($t['back'] ?? null) ? $t['back'] : null,
                                   'exp' => time() + ITSM_IMP_MINUTES * 60, 'orig' => $orig],
                     ];
                     if (function_exists('log_activity')) log_activity('view_as', 'permissions', 'started viewing the ' . (ITSM_PORTAL === 'user' ? 'User' : 'Admin') . ' portal as ' . $label . ' (read-only)');

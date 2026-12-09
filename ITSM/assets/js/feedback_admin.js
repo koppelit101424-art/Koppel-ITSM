@@ -61,7 +61,7 @@ jQuery(function ($j) {
         edit.querySelectorAll('select, input').forEach(i => { i.disabled = !FBA.canManage; });
         onEdit();
         $('faText').innerHTML = field('Message', d.details) + (d.expected ? field('Expected behavior', d.expected) : '') + (d.impact ? field('Impact (reporter)', d.impact) : '');
-        $('faFiles').innerHTML = d.files.map(shot).join('');
+        $('faFiles').innerHTML = d.files.map(shot).join('') + FBX.marksHtml(d.marks);
         $('faEnv').innerHTML = [['Reporter', x.reporter], ['Department', x.department + (x.company ? ' (' + x.company + ')' : '')], ['Page', c.page], ['Portal', c.portal], ['Browser', c.browser], ['OS', c.os], ['Viewport', c.viewport]].map(([k, v]) => `<div class="col-6">${field(k, v || 'Unknown')}</div>`).join('');
         $('faTalk').innerHTML = d.messages.filter(m => !(m.kind === 'event' && /^Status:/.test(m.body))).map(m => ['event', 'log'].includes(m.kind) ? `<div class="fb-ev"><span>${esc(m.who)}: ${esc(m.body)}</span><time>${esc(m.when)}</time></div>`
             : `<div class="fb-msg${m.kind === 'note' ? ' is-note' : m.reporter ? '' : ' is-me'}"><b>${esc(m.who)}${m.kind === 'note' ? ' · Internal note' : m.reporter ? ' · Reporter' : ''}</b><p>${esc(m.body)}</p><time>${esc(m.when)}</time></div>`).join('') || '<div class="text-muted small">No activity yet.</div>';

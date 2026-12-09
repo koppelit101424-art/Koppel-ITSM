@@ -146,6 +146,56 @@ if (!function_exists('fb_schema')) {
         return is_string($v) && !mb_check_encoding($v, 'UTF-8') ? mb_convert_encoding($v, 'UTF-8', 'ISO-8859-1') : $v;
     }
     function fb_when($v): string { return ($t = strtotime((string) $v)) ? date('M j, Y g:i A', $t) : ''; }
+    /*
+     * MARKA SA PAGE ("Mark on the page"): kahon + comment na iginuhit ng nag-report
+     * habang umiikot sa system (assets/js/feedback_mark.js). Additive na table.
+     */
+    function fb_mark_schema(mysqli $conn): void
+    {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        $r = $conn->query("SHOW TABLES LIKE 'feedback_mark_tb'");
+        if ($r && $r->num_rows) {
+            // Marka sa loob ng pop-up: 'modal:<id o pamagat>' ('' = page). Additive.
+            if (!$conn->query("SHOW COLUMNS FROM feedback_mark_tb LIKE 'anchor'")->num_rows) {
+                $conn->query("ALTER TABLE feedback_mark_tb ADD COLUMN anchor VARCHAR(120) NOT NULL DEFAULT '' AFTER context");
+            }
+            // Nakadikit sa mismong element (assets/js/mark_anchor.js). Additive.
+            if (!$conn->query("SHOW COLUMNS FROM feedback_mark_tb LIKE 'target'")->num_rows) {
+                $conn->query("ALTER TABLE feedback_mark_tb ADD COLUMN target TEXT NULL AFTER anchor");
+            }
+            return;
+        }
+        $conn->query("CREATE TABLE IF NOT EXISTS feedback_mark_tb (
+            mark_id     INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            feedback_id INT UNSIGNED NOT NULL,
+            portal      VARCHAR(10)  NOT NULL DEFAULT 'user',
+            page_key    VARCHAR(120) NOT NULL DEFAULT '',
+            page_title  VARCHAR(150) NOT NULL DEFAULT '',
+            url         VARCHAR(500) NOT NULL DEFAULT '',
+            context     VARCHAR(150) NOT NULL DEFAULT '',
+            anchor      VARCHAR(120) NOT NULL DEFAULT '',
+            target      TEXT NULL,
+            box_x INT NOT NULL, box_y INT NOT NULL, box_w INT NOT NULL, box_h INT NOT NULL,
+            view_w      INT NOT NULL DEFAULT 0,
+            comment     VARCHAR(1000) NOT NULL DEFAULT '',
+            KEY idx_fb (feedback_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+    }
+    /* Mga marka ng isang report (para sa detalye: "Show on page") */
+    function fb_marks(mysqli $conn, int $id): array
+    {
+        fb_mark_schema($conn);
+        $out = [];
+        foreach ($conn->query("SELECT * FROM feedback_mark_tb WHERE feedback_id = $id ORDER BY mark_id")->fetch_all(MYSQLI_ASSOC) as $i => $m) {
+            $out[] = ['id' => (int) $m['mark_id'], 'no' => $i + 1, 'portal' => (string) $m['portal'], 'page_key' => (string) $m['page_key'],
+                      'page_title' => fb_utf8($m['page_title']), 'url' => (string) $m['url'], 'context' => fb_utf8($m['context']),
+                      'comment' => fb_utf8($m['comment'])];
+        }
+        return $out;
+    }
+
     function fb_files(mysqli $conn, int $id): array
     {
         $out = [];

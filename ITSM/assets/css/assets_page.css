@@ -22,6 +22,14 @@
 .ap-title { margin: 0; font-size: 1.3rem; font-weight: 700; color: #0f172a; }
 .ap-sub { font-size: .84rem; color: var(--ap-muted); }
 
+/* ---------- TABS: Equipment | Consumables ---------- */
+.ap-kind-tabs { margin-bottom: .9rem; border-bottom: 1px solid var(--ap-line); font-family: Inter, system-ui, sans-serif; }
+.ap-kind-tabs .nav-link { font-weight: 600; color: var(--ap-muted); display: inline-flex; align-items: center; padding: .55rem 1rem; }
+.ap-kind-tabs .nav-link:hover { color: #0f172a; }
+.ap-kind-tabs .nav-link.active { color: var(--ap-navy); }
+.ap-kind-n { margin-left: .5rem; font-size: .75rem; font-weight: 700; padding: .05rem .45rem; border-radius: 999px; background: #f1f5f9; color: #475569; }
+.ap-kind-tabs .nav-link.active .ap-kind-n { background: var(--ap-navy); color: #fff; }
+
 /* ---------- STAT CARDS ---------- */
 .ap-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .85rem; margin-bottom: .9rem; font-family: Inter, system-ui, sans-serif; }
 .ap-stat {
@@ -31,6 +39,7 @@
 }
 button.ap-stat { width: 100%; font: inherit; text-align: left; cursor: pointer; }
 .ap-stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ap-stats-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }   /* Assets: + Needs attention */
 .ap-stat:hover { border-color: #c7d2fe; box-shadow: 0 6px 16px rgba(15, 23, 42, .07); transform: translateY(-1px); color: inherit; }
 .ap-stat:focus-visible { outline: 2px solid var(--ap-navy); outline-offset: 2px; }
 .ap-stat-ico { flex: none; width: 40px; height: 40px; border-radius: .7rem; display: flex; align-items: center; justify-content: center; font-size: 1rem; background: var(--bg); color: var(--fg); }

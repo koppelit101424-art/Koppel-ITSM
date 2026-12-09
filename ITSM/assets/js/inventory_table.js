@@ -145,6 +145,9 @@ jQuery(function ($) {
         holder.innerHTML = e.detail.rowHtml;
         const tr = holder.querySelector('tr');
         if (!tr) return;
+        // Tab (all_assets.php: INV_KIND): hindi idinadagdag ang item na nasa kabilang tab
+        const kind = window.INV_KIND;
+        if (kind && kind !== 'all' && tr.dataset.tracking && (tr.dataset.tracking === 'consumable') !== (kind === 'consumables')) return;
 
         // Sundin ang kasalukuyang napili sa QR at Brand para tama ang sort
         setSortValue(tr, 'qr');

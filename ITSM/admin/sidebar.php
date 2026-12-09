@@ -6,9 +6,10 @@
  *  ANO ITO : Pangunahing navigation ng admin portal. Naka-grupo ayon sa gawain:
  *              Overview        -> Dashboard, Announcements
  *              Service desk    -> Tickets ▾ (All, Assigned, SLA), IT LMR, Purchasing LMR
- *              Assets          -> Inventory ▾ (Assets, Desktops, Issuance), Credentials
+ *              Assets          -> Inventory ▾ (Assets, Desktops, Issuance, Audit & Check), Credentials
  *              Administration  -> Organization ▾ (Company, Departments, Users),
- *                                 Permissions, Logs, Settings
+ *                                 Permissions, System Consultations,
+ *                                 Network Monitor ▾ (Uptime Board, Incidents), Logs, Settings
  *              Account         -> Help Center, My signatures
  *            Open (may text) o collapsed (icon lang + tooltip); naaalala
  *            (page_boot.js). Tinatago ng perm_gate.js ang bawal na link at ang
@@ -19,9 +20,11 @@
  *            galaw: assets/js/sidebar.js (tooltip, ▾)
  * ============================================================================
  */
-$inventory_pages    = ['inventory/all_assets', 'inventory/asset_listing', 'inventory/desktops', 'inventory/transactions'];
+$inventory_pages    = ['inventory/all_assets', 'inventory/asset_listing', 'inventory/desktops', 'inventory/transactions', 'inventory/asset_audit'];
 $tickets_pages      = ['ticket/all_tickets', 'ticket/assigned_tickets', 'ticket/sla', 'ticket/sla_settings'];
 $organization_pages = ['organization/company', 'organization/departments', 'organization/users'];
+$netmon_pages       = ['netmon/board', 'netmon/incidents'];
+$pcinv_pages        = ['pcinv/devices'];
 $isAdminUser = ($_SESSION['user_type'] ?? '') === 'admin';
 
 // Estado ng sidebar mula sa cookie (galing sa assets/js/page_boot.js); default: collapsed
@@ -76,7 +79,8 @@ $navGroup = function (string $icon, string $label, bool $open, string $inner) {
                 // Assets: naka-highlight din sa lumang ?page=inventory/asset_listing
                 $navLink(itsm_href('admin', 'inventory/all_assets'), 'bi bi-hdd-stack', 'Assets', $page == 'inventory/all_assets' || $page == 'inventory/asset_listing', 'assets.view', ' data-nb="asset"')
               . $navLink(itsm_href('admin', 'inventory/desktops'), 'bi bi-pc-display', 'Desktops', $page == 'inventory/desktops', 'desktops.view')
-              . $navLink(itsm_href('admin', 'inventory/transactions'), 'bi bi-receipt', 'Issuance', $page == 'inventory/transactions', 'tx.view', ' data-nb="issued"')) ?>
+              . $navLink(itsm_href('admin', 'inventory/transactions'), 'bi bi-receipt', 'Issuance', $page == 'inventory/transactions', 'tx.view', ' data-nb="issued"')
+              . $navLink(itsm_href('admin', 'inventory/asset_audit'), 'bi bi-clipboard-check', 'Audit & Check', $page == 'inventory/asset_audit', 'assets.audit')) ?>
         <?= $navLink(itsm_href('admin', 'inventory/credentials'), 'bi bi-key', 'Credentials', $page == 'inventory/credentials', 'creds.view') ?>
 
         <!-- ADMINISTRATION -->
@@ -89,6 +93,14 @@ $navGroup = function (string $icon, string $label, bool $open, string $inner) {
             <?php /* Permissions: kung sino ang puwedeng gumawa ng ano (perm_rule_tb) */ ?>
             <?= $navLink(itsm_href('admin', 'organization/permissions'), 'bi bi-shield-check', 'Permissions', $page == 'organization/permissions', 'perms.manage') ?>
             <?php /* Logs: User Logs + System Logs (activity_logs) */ ?>
+            <?php /* System Consultations: talaan ng konsultasyon + Consultation mode */ ?>
+            <?= $navLink(itsm_href('admin', 'consultations'), 'bi bi-chat-square-text', 'System Consultations', $page == 'consultations') ?>
+            <?php /* Network Monitor: uptime ng internet ng branches at ng mga server (parang Uptime Kuma) */ ?>
+            <?= $navGroup('bi bi-activity', 'Network Monitor', in_array($page, $netmon_pages),
+                    $navLink(itsm_href('admin', 'netmon/board'), 'bi bi-broadcast-pin', 'Uptime Board', $page == 'netmon/board', 'netmon.view', ' data-nb="netmon"')
+                  . $navLink(itsm_href('admin', 'netmon/incidents'), 'bi bi-exclamation-diamond', 'Incidents', $page == 'netmon/incidents', 'netmon.view')) ?>
+            <?php /* PC Inventory: scan ng network, agent report, RDP */ ?>
+            <?= $navLink(itsm_href('admin', 'pcinv/devices'), 'bi bi-pc-display', 'PC Inventory', $page == 'pcinv/devices', 'apcinv.view', ' data-nb="pcinv"') ?>
             <?= $navLink(itsm_href('admin', 'logs'), 'bi bi-journal-text', 'Logs', $page == 'logs', 'logs.view') ?>
             <?= $navLink(itsm_href('admin', 'settings'), 'bi bi-gear', 'Settings', $page == 'settings', 'settings.manage') ?>
             <?php /* Control Panel: PR, kopya ng database, release (sa staging lang) */ ?>

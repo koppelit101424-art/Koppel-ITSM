@@ -108,9 +108,35 @@ $listFiles = static function (string $kind, array $items) use ($conn, $KINDS, $u
     return $out;
 };
 
-$listAll = static function (string $msg = '') use ($listItems, $listFiles, $viewer): array {
+/*
+ * LIVE na form (hindi file), may mini preview + viewer (lmr_form_viewer.js):
+ *   galing sa IT LMR -> ang IT LMR form (may Download PDF)
+ *   bagong LMR (pa_live_form_from) -> ang Purchasing LMR form na may lahat ng pirma at laman (Print)
+ */
+$liveForm = static function () use ($conn, $self, $lmrNo): ?array {
+    if (!purch_can($conn, 'purch.print')) return null;                  // walang Print: walang form
+    require_once __DIR__ . '/purch_approval.php';
+    $lmrId = (int) ($self[0]['lmr_id'] ?? 0);
+    $itNo = pa_it_source($conn, $lmrId);
+    $q = rawurlencode(trim($lmrNo));
+    if ($itNo === '') {
+        if ($lmrId <= 0 || $lmrId < pa_live_form_from($conn)) return null;   // lumang LMR: walang dagdag na card
+        return ['it_lmr_no' => '', 'title' => 'LMR form · ' . purch_lmr_label($conn, trim($lmrNo)),
+                'view'  => 'ticket/includes/print_purch_request.php?lmr_no=' . $q . '&view=1',
+                'print' => 'ticket/includes/print_purch_request.php?lmr_no=' . $q,
+                'pdf'   => '', 'pdf_name' => ''];                           // walang PDF: Print / Save as PDF ng browser
+    }
+    return ['it_lmr_no' => $itNo, 'title' => 'LMR form (from IT LMR ' . $itNo . ')',
+            'view'  => 'ticket/includes/print_purch_request.php?lmr_no=' . $q . '&view=1',
+            'print' => 'ticket/includes/print_purch_request.php?lmr_no=' . $q,
+            'pdf'   => 'ticket/includes/lmr_form.php?id=' . (int) $self[0]['request_id'],
+            'pdf_name' => preg_replace('/[^A-Za-z0-9._-]/', '_', purch_lmr_label($conn, trim($lmrNo))) . '_LMR_form.pdf'];
+};
+
+$listAll = static function (string $msg = '') use ($listItems, $listFiles, $viewer, $liveForm): array {
     $items = $listItems();
     return ['success' => true, 'message' => $msg, 'can_add_po' => (bool) ($viewer['is_purchasing'] || $viewer['can_attach_po']),
+            'form' => $liveForm(),
             'item_count' => count($items),
             'attachments' => $listFiles('attachment', $items), 'po' => $listFiles('po', $items),
             'limits' => ['files' => PURCH_ATT_MAX_FILES, 'total_bytes' => PURCH_ATT_MAX_TOTAL, 'types' => PURCH_ATT_TYPES]];

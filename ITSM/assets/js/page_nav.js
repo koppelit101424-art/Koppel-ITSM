@@ -464,7 +464,22 @@
     }
 
     /* Error ng script habang pinapatakbo ang bagong page */
-    var runErrors = 0, lastErr = null;
+    var runErrors = 0, lastErr = null, errNotes = [];
+    // Itala sa Logs ang error (para makita kung BAKIT nag-reload ang page)
+    function noteErr(msg, where) { if (errNotes.length < 5) errNotes.push(String(msg || 'error').slice(0, 240) + (where ? ' @ ' + String(where).slice(-120) : '')); }
+    function sendErrs(page) {
+        if (!errNotes.length) return;
+        try {
+            var body = 'events=' + encodeURIComponent(JSON.stringify(errNotes.map(function (m) {
+                return { t: 'js_error', to: m, page: page, key: page, url: location.pathname + location.search, at: new Date().toTimeString().slice(0, 8) };
+            })));
+            var x = new XMLHttpRequest();
+            x.open('POST', 'index.php?ajax=ui_log', false);            // sabay, bago ang reload
+            x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+            x.send(body);
+        } catch (e) { /* walang magagawa */ }
+        errNotes = [];
+    }
     _add.call(window, 'error', function (e) {
         if (!swapping || !e || e.target !== window) return;
         lastErr = e;
@@ -472,6 +487,7 @@
         // Hindi sira ng page: abiso ng browser (Chrome), extension, ibang site
         if (/ResizeObserver loop/i.test(e.message || '') || String(e.filename || '').indexOf(location.origin) !== 0) return;
         runErrors++;
+        noteErr(e.message, (e.filename || '') + ':' + (e.lineno || 0));
     }, true);
 
     /* Patakbuhin ang mga script ng bagong laman, sunod-sunod */
@@ -592,7 +608,7 @@
 
             return waitStyles(content).then(function () {
                 swapping = true;
-                runErrors = 0;
+                runErrors = 0; errNotes = [];
                 queue = [];
                 return runScripts(content);
             }).then(function () {
@@ -601,7 +617,7 @@
                 for (var guard = 0; queue.length && guard < 20; guard++) {
                     var q = queue; queue = [];
                     q.forEach(function (fn) {
-                        try { fn(); } catch (e) { runErrors++; console.error(e); }
+                        try { fn(); } catch (e) { runErrors++; console.error(e); noteErr(e && e.message, e && e.stack ? String(e.stack).split('\n')[1] : ''); }
                     });
                 }
                 swapping = false;
@@ -612,6 +628,7 @@
                     var p = current || 'dashboard';
                     addHard(p);
                     console.warn('[page_nav] Script error sa "' + p + '" pagkatapos ng swap; normal na reload na lang.');
+                    sendErrs(p);
                     location.reload();
                     throw 'hard';
                 }

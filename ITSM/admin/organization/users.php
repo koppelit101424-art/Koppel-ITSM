@@ -173,6 +173,11 @@ uksort($compCount, static fn($a, $b) => $compCount[$b] <=> $compCount[$a] ?: str
         <!-- Inililipat ng users.js sa kanan ng search bar -->
         <div id="usrToolbarButtons" class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
             <div id="usrChips" class="d-flex flex-wrap gap-1 align-items-center"></div>
+            <?php if ($isAdmin): ?>
+            <button type="button" id="usrIntegBtn" class="btn btn-sm btn-outline-secondary" title="Active Directory sign-in and database access check">
+                <i class="bi bi-plug me-1"></i> Integrations
+            </button>
+            <?php endif; ?>
             <button type="button" id="usrPrintBtn" data-perm="users.export" class="btn btn-sm btn-outline-secondary" title="Print the users shown (filters applied)">
                 <i class="bi bi-printer me-1"></i> Print
             </button>
@@ -264,4 +269,5 @@ uksort($compCount, static fn($a, $b) => $compCount[$b] <=> $compCount[$a] ?: str
 <script src="../assets/js/table_view_mode.js"></script>
 <script src="../assets/js/assets_page.js"></script>
 <script src="../assets/js/users.js"></script>
+<?php if ($isAdmin): ?><script src="../assets/js/users_integrations.js"></script><?php endif; ?>
 <script src="../assets/js/users_page.js"></script>

@@ -56,7 +56,10 @@ $lmrNo  = trim((string) ($_POST['lmr_no'] ?? ''));
 $one    = (int) ($_POST['request_id'] ?? 0);
 $reason = trim((string) ($_POST['reason'] ?? ''));
 if ($lmrNo === '')                                                                  $fail(422, 'LMR No. is required.');
-if (strcasecmp(trim((string) ($_POST['confirm'] ?? '')), $lmrNo) !== 0)             $fail(422, 'Type the LMR No. exactly to confirm.');
+// Ipinapakitang LMR No. (hindi pa approved: CMPNY-DEPT-YYMM-XXXXX, hindi REQ-…); iyon ang tina-type ng user
+$lmrLabel = purch_lmr_label($conn, $lmrNo);
+$typed    = trim((string) ($_POST['confirm'] ?? ''));
+if (strcasecmp($typed, $lmrLabel) !== 0 && strcasecmp($typed, $lmrNo) !== 0)        $fail(422, 'Type the LMR No. exactly to confirm.');
 if ($reason === '')                                                                 $fail(422, 'Please enter the reason.');
 if (mb_strlen($reason) > 500)                                                       $fail(422, 'The reason must not exceed 500 characters.');
 
@@ -136,7 +139,7 @@ mysqli_report($reportMode);
 
 $n = count($ids);
 if (function_exists('log_activity')) {
-    log_activity('delete', 'purchasing', 'deleted ' . ($left ? '1 item of ' : '') . 'Purchasing LMR ' . $lmrNo . ' (' . $n . ' item' . ($n === 1 ? '' : 's') . ')',
+    log_activity('delete', 'purchasing', 'deleted ' . ($left ? '1 item of ' : '') . 'Purchasing LMR ' . $lmrLabel . ' (' . $n . ' item' . ($n === 1 ? '' : 's') . ')',
         ['request_ids' => $ids, 'items' => array_column($rows, 'item'), 'reason' => $reason], 'warning');
 }
-$reply(200, ['success' => true, 'ids' => $ids, 'message' => $lmrNo . ($left ? ': item deleted.' : ' was deleted (' . $n . ' item' . ($n === 1 ? '' : 's') . ').')]);
+$reply(200, ['success' => true, 'ids' => $ids, 'message' => $lmrLabel . ($left ? ': item deleted.' : ' was deleted (' . $n . ' item' . ($n === 1 ? '' : 's') . ').')]);

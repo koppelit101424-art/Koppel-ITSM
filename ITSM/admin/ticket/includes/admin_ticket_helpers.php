@@ -25,13 +25,13 @@ require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
 function atv_flow(string $status) {
     $flow = [
         'waiting for support'  => ['waiting for customer', 'in progress', 'escalated', 'pending', 'canceled'],
-        'pending'              => ['waiting for support', 'in progress', 'canceled', 'resolved'],
-        'waiting for customer' => ['waiting for support', 'escalated', 'canceled'],
-        'in progress'          => ['pending', 'canceled', 'resolved'],
-        'escalated'            => ['in progress'],
+        'pending'              => ['waiting for support', 'in progress', 'canceled', 'resolved', 'closed'],
+        'waiting for customer' => ['waiting for support', 'in progress', 'escalated', 'pending', 'canceled', 'resolved', 'closed'],
+        'in progress'          => ['waiting for customer', 'escalated', 'pending', 'canceled', 'resolved', 'closed'],
+        'escalated'            => ['in progress', 'waiting for customer', 'pending', 'canceled', 'resolved', 'closed'],
         'canceled'             => ['closed', 'reopened'],
         'resolved'             => ['closed', 'reopened'],
-        'reopened'             => ['waiting for support', 'waiting for customer', 'in progress', 'escalated', 'pending', 'canceled', 'resolved'],
+        'reopened'             => ['waiting for support', 'waiting for customer', 'in progress', 'escalated', 'pending', 'canceled', 'resolved', 'closed'],
         'closed'               => [],
     ];
     return $flow[strtolower($status)] ?? [];
@@ -39,7 +39,7 @@ function atv_flow(string $status) {
 
 function atv_ticket(mysqli $conn, int $ticket_id, int $me) {
     $st = $conn->prepare("
-        SELECT t.*, a.fullname AS assignee, u.department, u.email AS requester_email, r.rating
+        SELECT t.*, a.fullname AS assignee, u.department, u.email AS requester_email, r.rating, " . tf_confirm_sql('t') . " AS customer_confirm, " . tf_confirm_req_sql('t') . " AS confirm_asked
         FROM ticket_tb t
         LEFT JOIN user_tb a ON a.user_id = t.assigned_to
         LEFT JOIN user_tb u ON u.user_id = t.user_id
@@ -52,9 +52,10 @@ function atv_ticket(mysqli $conn, int $ticket_id, int $me) {
     $t = $st->get_result()->fetch_assoc();
     $st->close();
     if (!$t) return null;
-    if (perm_allowed($conn, 'atickets.view_all', true)) return $t;
-    if (perm_allowed($conn, 'atickets.view_assigned', true) && (int) $t['assigned_to'] === $me) return $t;
-    return null;
+    $t['confirm_mode'] = tf_confirm_mode($conn);   // Settings > Tickets
+    $t['reopen']       = tf_reopen_info($conn, (int) $t['ticket_id']);   // Request to reopen ng customer
+    // Nasa Triage: lahat ng IT; may assignee na: siya lang (Settings > Tickets; ticket_flow.php)
+    return tf_can_see($conn, $t['assigned_to'], $me) ? $t : null;
 }
 
 function atv_summary(mysqli $conn, array $t, int $me) {
@@ -89,6 +90,8 @@ function atv_summary(mysqli $conn, array $t, int $me) {
         ];
     }
 
+    $s['can_ask'] = $s['can_ask'] && $mine && perm_allowed($conn, 'atickets.update', true);   // "Ask customer" (mode 'ask')
+    $s['rating'] = 0;   // PRIVATE: hindi nakikita ng IT ang rating bawat ticket (CSAT / DSAT lang sa Performance)
     return $s + [
         'user_id'      => (int) $t['user_id'],
         'department'   => (string) ($t['department'] ?? ''),
@@ -97,12 +100,17 @@ function atv_summary(mysqli $conn, array $t, int $me) {
         'urgency'      => strtolower((string) ($t['urgency'] ?? '')),
         'impact_key'   => strtolower((string) $t['impact']),
         'is_mine'      => $mine,
-        'flow'         => atv_flow($status),
+        // Resolved: kapag "Resolved" ang sagot ng customer lang (ticket_flow.php)
+        'flow'         => tf_next_statuses($status, atv_flow($status), (string) $s['confirm'], (string) $s['confirm_mode']),
         'can_edit'     => !$closed && $mine && perm_allowed($conn, 'atickets.update', true),
         'can_status'   => !$closed && $mine && perm_allowed($conn, 'atickets.update', true),
         'can_reassign' => !$closed && perm_allowed($conn, 'atickets.reassign', true),
-        'can_reply'    => !$closed && perm_allowed($conn, 'atickets.reply', true),
+        'can_reply'    => !$closed && $s['chat_ok'] && perm_allowed($conn, 'atickets.reply', true),
+        'chat_why'     => $s['chat_ok'] ? '' : str_replace('Chat opens once it is assigned to IT staff.', 'Assign it first (Assign to me) to start the chat.', $s['chat_why']),
         'can_note'     => perm_allowed($conn, 'atickets.update', true) || perm_allowed($conn, 'atickets.reply', true),
+        // Request to reopen: ang naka-assign (o kahit sino kapag nasa Triage) ang magpapasya
+        'can_decide_reopen' => !empty($s['reopen']['pending']) && ($mine || tf_is_unassigned($t['assigned_to']))
+                               && perm_allowed($conn, 'atickets.update', true),
         'sla'          => [
             'deadline' => $deadline->format('Y-m-d\TH:i:s'),
             'hours'    => $slaHours,

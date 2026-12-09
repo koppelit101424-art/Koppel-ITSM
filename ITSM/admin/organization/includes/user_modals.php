@@ -179,7 +179,7 @@ $opts = $col === 'position' ? array_values(array_filter($lists['position'], stat
             </select>
             <div class="invalid-feedback" data-err="user_type"></div>
           </div>
-          <div class="col-md-6 usr-only-add">
+          <div class="col-md-6 usr-only-add" id="usrFPwBox">
             <label class="form-label" for="usrFPw">Password</label>
             <div class="input-group has-validation">
               <input type="password" class="form-control" id="usrFPw" name="password" autocomplete="new-password" placeholder="Leave blank to make one">
@@ -187,7 +187,83 @@ $opts = $col === 'position' ? array_values(array_filter($lists['position'], stat
               <div class="invalid-feedback" data-err="password"></div>
             </div>
           </div>
+          <!-- Add lang: sa unang sign-in, pipili ang user ng sariling password (login.php "Set a new password").
+               May MySQL: MySQL password ang napapalitan. AD lang (walang MySQL): hindi puwede (sa Windows). -->
+          <div class="col-12 usr-only-add" id="usrFMustBox">
+            <div class="form-check usr-must-pw">
+              <input class="form-check-input" type="checkbox" id="usrFMust" name="must_change_pw" value="1" checked>
+              <label class="form-check-label" for="usrFMust">
+                <b>Ask for a new password at first sign-in</b>
+                <small data-must-hint="itsm">The user signs in with the password above, then chooses their own before they can continue.</small>
+                <small data-must-hint="db" class="d-none">The user signs in with their MySQL password, then chooses a new one. Their MySQL password is changed too.</small>
+                <small data-must-hint="ad" class="d-none">Not available: this user signs in with their Active Directory password, which is changed in Windows.</small>
+              </label>
+            </div>
+          </div>
         </div>
+
+        <?php if (!empty($isAdmin)): ?>
+        <!-- ================= v3.00: DATABASE ACCESS + ACTIVE DIRECTORY (admin lang) =================
+             Sinusubok sa Save (user_api.php -> integ_form_validate): mali = hindi mase-save.
+             Walang password na sine-save. Galaw: assets/js/users_integrations.js -->
+        <input type="hidden" name="integ" value="1">
+        <div class="usr-f-section mt-4">Database access</div>
+        <div class="usr-integ" id="usrIntegDb">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="usrDbOn" name="dbms_on" value="1">
+            <label class="form-check-label" for="usrDbOn"><b>Integrate with MySQL</b><small>The user signs in with their MySQL account password. No ITSM password.</small></label>
+            <div class="invalid-feedback d-block" data-err="dbms_on"></div>
+          </div>
+          <div class="usr-integ-body d-none" data-integ-body="db">
+            <p class="usr-integ-hint mt-0">Enter the MySQL account from the DBA. The user signs in to ITSM with this MySQL password. It is checked with MySQL automatically when you stop typing; the user cannot be saved without a working MySQL account.</p>
+            <div class="row g-2">
+              <div class="col-md-5">
+                <label class="form-label" for="usrDbUser">MySQL username <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="usrDbUser" name="dbms_user" maxlength="80" autocomplete="off" spellcheck="false" placeholder="From the DBA">
+                <div class="invalid-feedback" data-err="dbms_user"></div>
+              </div>
+              <div class="col-md-7">
+                <label class="form-label" for="usrDbPw">MySQL password <span class="text-danger" data-db-req>*</span></label>
+                <div class="input-group has-validation">
+                  <input type="password" class="form-control" id="usrDbPw" name="dbms_password" autocomplete="new-password" placeholder="From the DBA">
+                  <div class="invalid-feedback" data-err="dbms_password"></div>
+                </div>
+                <div class="form-text d-none" data-db-keep>Leave blank to keep the current MySQL account.</div>
+              </div>
+            </div>
+            <div class="usr-integ-result" data-integ-result="dbms" role="status"></div>
+            <p class="usr-integ-hint mb-0">The password is only used to check the account. ITSM does not save it.</p>
+          </div>
+        </div>
+
+        <div class="usr-f-section mt-4">Active Directory</div>
+        <div class="usr-integ" id="usrIntegAd">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="usrAdOn" name="ad_on" value="1">
+            <label class="form-check-label" for="usrAdOn"><b>Integrate with Active Directory</b><small>Enter the user's AD username and password. Users without MySQL sign in with their AD password.</small></label>
+            <div class="invalid-feedback d-block" data-err="ad_on"></div>
+          </div>
+          <p class="usr-integ-hint usr-integ-warn d-none" data-ad-off>The Active Directory check is not set up yet. Open <b>Integrations</b> in the toolbar.</p>
+          <div class="usr-integ-body d-none" data-integ-body="ad">
+            <p class="usr-integ-hint mt-0">It is checked with Active Directory automatically when you stop typing. Let the employee type their own password.</p>
+            <div class="row g-2">
+              <div class="col-md-5">
+                <label class="form-label" for="usrAdUser">AD username <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="usrAdUser" name="ad_user" maxlength="150" autocomplete="off" spellcheck="false" placeholder="e.g., jdelacruz">
+                <div class="invalid-feedback" data-err="ad_user"></div>
+              </div>
+              <div class="col-md-7">
+                <label class="form-label" for="usrAdPw">AD password <span class="text-danger" data-ad-req>*</span></label>
+                <input type="password" class="form-control" id="usrAdPw" name="ad_password" autocomplete="new-password" placeholder="The employee's Windows password">
+                <div class="invalid-feedback" data-err="ad_password"></div>
+                <div class="form-text d-none" data-ad-keep>Leave blank to keep the current AD account.</div>
+              </div>
+            </div>
+            <div class="usr-integ-result" data-integ-result="ad" role="status"></div>
+            <p class="usr-integ-hint mb-0">The password is only used to check the account. ITSM does not save it.</p>
+          </div>
+        </div>
+        <?php endif; ?>
       </div>
       <div class="modal-footer">
         <span class="text-muted small me-auto">* Required</span>
@@ -219,6 +295,14 @@ $opts = $col === 'position' ? array_values(array_filter($lists['position'], stat
         <label class="form-label" for="usrPwConfirm">Confirm password <span class="text-danger">*</span></label>
         <input type="password" class="form-control" id="usrPwConfirm" name="confirm" autocomplete="new-password" required>
         <div class="invalid-feedback" data-err="confirm"></div>
+        <!-- Sa susunod na sign-in, pipili ang user ng sariling password (login.php "Set a new password") -->
+        <div class="form-check usr-must-pw mt-3">
+          <input class="form-check-input" type="checkbox" id="usrPwMust" name="must_change_pw" value="1" checked>
+          <label class="form-check-label" for="usrPwMust">
+            <b>Ask for a new password at next sign-in</b>
+            <small>The user signs in with this password, then chooses their own. Users with MySQL change their MySQL password there.</small>
+          </label>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -227,3 +311,65 @@ $opts = $col === 'position' ? array_values(array_filter($lists['position'], stat
     </form>
   </div>
 </div>
+
+<?php if (!empty($isAdmin)): ?>
+<!-- ================= INTEGRATIONS (admin): Active Directory + Database =================
+     Kalagayan, Test, at ON / OFF. Galaw: assets/js/users_integrations.js -->
+<div class="modal fade usr-modal" id="usrIntegModal" tabindex="-1" aria-labelledby="usrIntegTitle" aria-hidden="true" data-whoami="<?= htmlspecialchars(itsm_url('ITSM/sso/whoami.php'), ENT_QUOTES, 'UTF-8') ?>">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header usr-m-head">
+        <h5 class="modal-title" id="usrIntegTitle"><i class="bi bi-plug me-2"></i>Integrations</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <section class="usr-ig-card" data-ig="ad">
+          <div class="usr-ig-head">
+            <div><h6>Active Directory password check</h6><small>Checks the AD username and password in Add and Edit user. Users with AD and without MySQL sign in with their AD password.</small></div>
+            <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" id="usrIgAdOn" aria-label="Active Directory sign-in on or off"></div>
+          </div>
+          <ul class="usr-ig-checks" data-ig-checks="ad"></ul>
+          <div class="usr-ig-acts"><button type="button" class="btn btn-sm btn-outline-primary" data-ig-test="ad"><i class="bi bi-plug me-1"></i>Test connection</button><span class="usr-ig-msg" data-ig-msg="ad"></span></div>
+          <details class="usr-ig-setup"><summary>How to set it up</summary><ol>
+            <li>Server: <code>sudo dnf install php-ldap</code>, then <code>sudo systemctl reload php-fpm</code> (no one is signed out).</li>
+            <li>Copy the CA certificate of each domain controller to the server (<code>/var/lib/samba/private/tls/ca.pem</code> on ad1 and ad2), and join them into <code>/etc/pki/tls/certs/koppel-ad-ca.pem</code>.</li>
+            <li>Server: create <code>ad.php</code> in the config folder from the template (<code>ITSM/shared/config/ad.example.php</code>), owner root, group apache, mode 640. It has no password.</li>
+            <li>Press <b>Test connection</b>. When it passes, turn on the switch.</li>
+          </ol></details>
+        </section>
+
+        <section class="usr-ig-card" data-ig="sso">
+          <div class="usr-ig-head">
+            <div><h6>Windows account detection</h6><small>On domain PCs, the sign-in page recognizes the user's Windows account, so they only type their password. No one is signed in without a password.</small></div>
+            <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" id="usrIgSsoOn" aria-label="Single sign-on on or off"></div>
+          </div>
+          <ul class="usr-ig-checks" data-ig-checks="sso"></ul>
+          <div class="usr-ig-acts"><button type="button" class="btn btn-sm btn-outline-primary" data-ig-test="sso"><i class="bi bi-pc-display me-1"></i>Test from this PC</button><span class="usr-ig-msg" data-ig-msg="sso"></span></div>
+          <details class="usr-ig-setup"><summary>How to set it up</summary><ol>
+            <li>Join the PCs to the domain. Users sign in to Windows with their domain account.</li>
+            <li>Open ITSM by its name, for example <code>http://itsm.koppel.local/Koppel-ITSM/</code>, not the IP address. Kerberos does not work with an IP address.</li>
+            <li>AD admin: make a service account with the SPN <code>HTTP/itsm.koppel.local</code> and export a keytab file for the server.</li>
+            <li>Server: <code>sudo dnf install mod_auth_gssapi</code>, copy the keytab to <code>/etc/httpd/itsm.keytab</code> (owner apache, mode 600), install <code>itsm_sso.conf</code> (template from IT) in <code>/etc/httpd/conf.d/</code>, then <code>sudo systemctl restart httpd</code>.</li>
+            <li>AD admin (Group Policy): add the ITSM name to the browsers' "Local intranet" sites, so Edge and Chrome send the Windows sign-in.</li>
+            <li>On a domain PC, press <b>Test from this PC</b>. When it passes, turn on the switch. Users are recognized by the AD username in their ITSM account.</li>
+          </ol></details>
+        </section>
+
+        <section class="usr-ig-card" data-ig="dbms">
+          <div class="usr-ig-head">
+            <div><h6>MySQL accounts</h6><small>Users with "Integrate with MySQL" sign in with their MySQL account password. The account must exist in MySQL before the user can be saved.</small></div>
+          </div>
+          <ul class="usr-ig-checks" data-ig-checks="dbms"></ul>
+          <div class="usr-ig-acts"><button type="button" class="btn btn-sm btn-outline-primary" data-ig-test="dbms"><i class="bi bi-plug me-1"></i>Test connection</button><span class="usr-ig-msg" data-ig-msg="dbms"></span></div>
+          <details class="usr-ig-setup"><summary>How to set it up</summary><ol>
+            <li>DBA: create a MySQL account for the user (not root), allowed from the ITSM server (e.g., <code>'jdelacruz'@'localhost'</code>), and give the username and password to the user.</li>
+            <li>Admin: in Add or Edit user, turn on "Integrate with MySQL" and enter the MySQL username and password with the user. ITSM checks it before saving.</li>
+            <li>If MySQL is on another server, create <code>dbms.php</code> in the config folder with its host and port (template from IT). Otherwise nothing is needed.</li>
+          </ol></details>
+        </section>
+        <p class="small text-muted mb-0"><i class="bi bi-shield-lock me-1"></i>ITSM never saves AD or MySQL passwords. If Active Directory is down, turn its switch off: those users sign in with the ITSM password again. At least one admin always stays without MySQL and Active Directory.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<?php endif; ?>

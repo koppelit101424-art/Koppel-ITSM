@@ -1,0 +1,19 @@
+title: MySQL Accounts and Windows Sign-in
+users title: Sign in with your Windows account
+version: v3.00
+update: Major
+date & time: 2026-12-03
+new:
+- Users: new "Integrate with MySQL" in Add and Edit user (admins only). Enter the MySQL username and password from the DBA. ITSM checks the account in MySQL automatically 2 seconds after you stop typing, and again when you save. If there is no such MySQL account, the user is not saved. These users have no ITSM password: they sign in with their MySQL password.
+- Users: new "Integrate with Active Directory" in Add and Edit user (admins only). Enter the AD username and password; it is checked with Active Directory automatically 2 seconds after you stop typing, and again when you save. If Active Directory does not accept it, the user is not saved.
+- Users: new Integrations button with the setup status and Test connection for MySQL, Active Directory and Windows account detection, with on/off switches.
+- [all] Sign-in: on a computer joined to the company domain, ITSM first checks who is signed in to Windows. If that Windows account belongs to an ITSM user, their profile card is shown and they only type their password (their database password, if they have a database account). If not, they are asked to contact IT to register. Log in with another account is always there. Other computers show the usual sign-in form.
+- Sign-in: users with a MySQL account sign in with their MySQL password. Users set to Active Directory (without MySQL) can use their AD password or their ITSM password.
+
+notes:
+- ITSM never saves Active Directory or MySQL passwords. They are only used to check.
+- ITSM does not create MySQL accounts. The database admin creates them and changes their passwords.
+- Windows account detection needs domain PCs, the ITSM name (itsm.koppel.local) instead of the IP address, and Kerberos on the server. It stays off until it is tested. It never signs anyone in without a password.
+- Active Directory is checked with LDAPS (port 636) only, using the user's own username and password (no service account). After 3 wrong AD passwords, checks wait 15 minutes, so the AD account is not locked.
+- If Active Directory is down, turn off its switch in Integrations. At least one admin always stays without MySQL and Active Directory.
+- Users with MySQL or Active Directory cannot use "Email me a code". MySQL passwords are reset by the database admin; AD passwords in Active Directory.

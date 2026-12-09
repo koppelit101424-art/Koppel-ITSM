@@ -14,7 +14,8 @@
  *                 Purchasing: Update panel sa kanan ->
  *                   All items      -> ticket/includes/update_lmr.php
  *                   This item only -> ticket/includes/assign_request.php
- *              3. ⋮ o right-click ng bawat row / item: View, Update, Select, Edit, Cancel LMR (sariling Pending), Print LMR
+ *              3. Right-click (o pindutin nang matagal sa phone / tablet) ng bawat row / item:
+ *                 Sign / Approve, View, Update, Select, Edit, Cancel LMR (sariling Pending), Print LMR
  *              4. Purchasing: checkbox -> bulk bar sa ibaba ->
  *                 Bulk Update pop-up (ticket/includes/bulk_update_requests.php)
  *              5. Export CSV at Print LMR (lahat ng nakikita, o ang mga napili)
@@ -480,21 +481,26 @@ jQuery(function ($) {
     });
 
     /*
-     * EXPAND ALL / COLLAPSE ALL: mga LMR na may maraming item.
-     * Expand: mga tugma sa search / filter ngayon (lahat ng page). Collapse: lahat.
+     * EXPAND ALL / COLLAPSE ALL (iisang button): mga LMR na may maraming item.
+     * May nakabukas -> "Collapse all LMRs" (isara lahat); wala -> "Expand all LMRs"
+     * (buksan ang mga tugma sa search / filter / tab ngayon, lahat ng page).
      */
     const multi = sel => table.rows(sel || {}).nodes().toArray().filter(tr => rowItems(tr).length > 1);
+    const allBtn = document.getElementById('purchAllToggle');
+    let anyOpen = false;
     function allButtons() {
-        const list = multi({ search: 'applied' }), open = list.filter(tr => table.row(tr).child.isShown()).length;
+        const list = multi({ search: 'applied' });
+        anyOpen = list.some(tr => table.row(tr).child.isShown());
         document.getElementById('purchAllBtns').classList.toggle('d-none', !list.length);
-        document.getElementById('purchExpandAll').disabled = open === list.length;
-        document.getElementById('purchCollapseAll').disabled = !open;
+        allBtn.innerHTML = anyOpen ? '<i class="bi bi-arrows-collapse"></i><span>Collapse all LMRs</span>' : '<i class="bi bi-arrows-expand"></i><span>Expand all LMRs</span>';
+        allBtn.title = anyOpen ? 'Show one row per LMR' : 'Show the items of every LMR in the list';
+        allBtn.setAttribute('aria-pressed', String(anyOpen));
     }
-    document.getElementById('purchExpandAll').addEventListener('click', () => {
-        multi({ search: 'applied' }).forEach(tr => { if (!table.row(tr).child.isShown()) openChild(tr); });
+    allBtn.addEventListener('click', () => {
+        if (anyOpen) multi().forEach(closeChild);
+        else multi({ search: 'applied' }).forEach(tr => { if (!table.row(tr).child.isShown()) openChild(tr); });
         allButtons();
     });
-    document.getElementById('purchCollapseAll').addEventListener('click', () => { multi().forEach(closeChild); allButtons(); });
     table.on('draw', allButtons);
 
     // =====================================================================
@@ -581,10 +587,38 @@ jQuery(function ($) {
         const bad = live.find(x => x.cancel_why);
         return bad ? bad.cancel_why : '';
     }
+    // Edit LMR (edit_lmr.php): buong LMR lang; bakit hindi puwede (null = huwag ipakita)
+    const EDIT_HIDE = ['Only the creator or the requestor can edit', 'You have no permission to edit'];
+    function editWhy(items) {
+        items = items.filter(x => x.status !== 'cancelled');            // na-cancel na item: hindi kasama sa Edit
+        if (!items.length || EDIT_HIDE.includes(items[0].edit_why)) return null;
+        const bad = items.find(x => !x.can_edit);
+        return bad ? (bad.edit_why || 'Cannot be edited') : '';
+    }
+    /* Buksan ang Edit LMR pop-up (purch_lmr_create.js); luma: hiwalay na page */
+    function openEditLmr(id) {
+        if (window.purchEditLmr) { window.purchEditLmr(id); return; }
+        const u = '?page=ticket/includes/edit_request&request_id=' + encodeURIComponent(id);
+        if (window.itsmNav) itsmNav.go(u); else location.href = u;
+    }
     function cmLink(act, icon, label, opt) {
         opt = opt || {};
         return `<a href="#" role="menuitem" data-cm="${act}"${opt.why ? ' class="is-off" aria-disabled="true"' : opt.danger ? ' class="text-danger"' : ''}${opt.perm && !opt.why ? permAttr(opt.perm) : ''}>
             <i class="fas ${icon}${opt.danger || opt.why ? '' : ' text-secondary'}"></i><span class="lmr-cm-txt">${escH(label)}${opt.why ? '<small>' + escH(opt.why) + '</small>' : ''}</span></a>`;
+    }
+    // Archive / Unarchive: buong LMR lang (hindi sa item ng ▸), Purchasing na may Update
+    function archiveLink(tr, one, items) {
+        if (one || !items[0].can_archive || !window.purchBucket) return '';
+        const tab = purchBucket(tr);
+        if (tab === 'archived') return cmLink('unarchive', 'fa-box-open', 'Unarchive', { perm: 'update' });
+        if (tab === 'closed' || tab === 'rejected') return '';
+        return cmLink('archive', 'fa-box-archive', 'Archive', { perm: 'update' });
+    }
+    function setArchived(items, on) {
+        const d = items[0];
+        postForm('ticket/includes/archive_lmr.php', new URLSearchParams({ lmr_no: d.lmr_no, do: on ? 'archive' : 'unarchive' }))
+            .then(res => { toast(res.message || 'Saved.', 'success'); return refreshRows(items.map(x => x.id)); })
+            .catch(err => toast(err.message, 'danger'));
     }
     tableEl.addEventListener('contextmenu', e => {
         if (e.target.closest('input, .dropdown-menu')) return;
@@ -601,12 +635,15 @@ jQuery(function ($) {
         const picked = list.every(x => selected.has(String(x.id)));
         const item = one && many;                            // isang item ng maraming-item na LMR
         cm.innerHTML = `<div class="lmr-cm-title">${escH(target.lmr_label || target.lmr_no)}${one ? ' · ' + escH(one.item) : many ? ' · ' + items.length + ' items' : ' · ' + escH(target.item)}</div>`
+            + (!one && tr.dataset.paStage ? cmLink('pa_sign', 'fa-signature', tr.dataset.paStage === 'approve' ? 'Approve' : 'Sign') : '')   // purch_approval.js
             + cmLink('view', 'fa-eye', item ? 'View item' : 'View details')
             + (!one && many ? cmLink('expand', 'fa-list', table.row(tr).child.isShown() ? 'Hide items' : 'Show the ' + items.length + ' items') : '')
             + (cfg.isPurchasing && list.some(x => x.can_update) ? cmLink('update', 'fa-arrows-rotate', item ? 'Update item' : 'Update status', { perm: 'update' }) : '')
-            + ((one || !many) && target.can_edit ? cmLink('edit', 'fa-pen', 'Edit', { perm: 'edit' }) : '')
+            + (editWhy(items) !== null ? cmLink('edit', 'fa-pen', 'Edit LMR', { perm: 'edit', why: editWhy(items) }) : '')
             + (target.can_print ? cmLink('print', 'fa-print', 'Print LMR', { perm: 'print' }) : '')
             + (cfg.isPurchasing ? cmLink('select', picked ? 'fa-square' : 'fa-square-check', picked ? 'Unselect' : 'Select') : '')
+            + archiveLink(tr, one, items)
+            + (!one && items[0].can_ask && window.paAskOpen ? cmLink('ask', 'fa-file-signature', 'Ask for signature…') : '')
             + '<hr>' + cmLink('cancel', 'fa-ban', item ? 'Cancel item' : 'Cancel LMR', { danger: true, perm: 'cancel', why: item ? one.cancel_why : cancelWhy(items) })
             + (cfg.canDelete ? cmLink('delete', 'fa-trash', item ? 'Delete item' : 'Delete LMR', { danger: true }) : '');
         tr.classList.add('purch-cm-on');
@@ -620,6 +657,43 @@ jQuery(function ($) {
         cm.style.top  = Math.max(8, top) + scrollY + 'px';
         cm.querySelector('a').focus({ preventScroll: true });
     });
+    // ---------------------------------------------------------------------
+    //  PINDUTIN NANG MATAGAL (phone / tablet, walang right-click):
+    //  ~0.5 s na hawak sa row -> kaparehong menu. Hindi tutuloy ang tap
+    //  (hindi bubukas ang details). Kapag gumalaw ang daliri (scroll), kanselado.
+    //  Android: may sarili itong contextmenu sa long-press -> isa lang ang lalabas.
+    // ---------------------------------------------------------------------
+    const HOLD_MS = 500, HOLD_MOVE = 10;
+    let hold = null;                                         // { timer, x, y, target, fired }
+    const holdCancel = () => { if (hold) clearTimeout(hold.timer); };
+    tableEl.addEventListener('touchstart', e => {
+        holdCancel();
+        hold = null;
+        if (e.touches.length !== 1 || e.target.closest('input, a, button, .purch-expand')) return;
+        const t = e.touches[0];
+        const target = e.target;
+        if (!target.closest('tbody tr[data-lmr], .purch-ci')) return;
+        hold = { x: t.clientX, y: t.clientY, target, fired: false };
+        hold.timer = setTimeout(() => {
+            if (!hold || hold.fired) return;
+            hold.fired = true;
+            if (navigator.vibrate) navigator.vibrate(15);
+            hold.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: hold.x, clientY: hold.y }));
+        }, HOLD_MS);
+    }, { passive: true });
+    tableEl.addEventListener('touchmove', e => {
+        if (!hold || hold.fired) return;
+        const t = e.touches[0];
+        if (Math.abs(t.clientX - hold.x) > HOLD_MOVE || Math.abs(t.clientY - hold.y) > HOLD_MOVE) { holdCancel(); hold = null; }
+    }, { passive: true });
+    tableEl.addEventListener('touchend', e => {
+        holdCancel();
+        if (hold && hold.fired && e.cancelable) e.preventDefault();   // walang click pagkatapos (hindi bubukas ang details / hindi sasara ang menu)
+    }, { passive: false });
+    tableEl.addEventListener('touchcancel', () => { holdCancel(); hold = null; });
+    // Sariling long-press ng browser (Android): huwag nang ulitin ang sa atin
+    tableEl.addEventListener('contextmenu', e => { if (hold && !hold.fired && e.isTrusted) { holdCancel(); hold.fired = true; } }, true);
+
     cm.addEventListener('click', e => {
         const a = e.target.closest('[data-cm]');
         if (!a || !cmFor) return;
@@ -629,12 +703,15 @@ jQuery(function ($) {
         hideMenu();
         const want = one ? 'item' : 'lmr', id = one ? one.id : firstItem(tr);
         if (act === 'view') openDetails(id, want);
+        if (act === 'pa_sign') { const b = tr.querySelector('[data-pa-open]'); if (b) b.click(); }
         if (act === 'expand') toggleChild(tr);
         if (act === 'update') { openDetails(id, want); if (upd && !upd.status.disabled) upd.status.focus(); }
-        if (act === 'edit') { const u = '?page=ticket/includes/edit_request&request_id=' + encodeURIComponent((one || items[0]).id); if (window.itsmNav) itsmNav.go(u); else location.href = u; }
+        if (act === 'edit') openEditLmr(items[0].id);
         if (act === 'print') printLmr(items[0]);
         if (act === 'delete') openDelete(items, one && items.length > 1 ? one : null);
         if (act === 'cancel') openCancel(items, one && items.length > 1 ? one : null);
+        if (act === 'archive' || act === 'unarchive') setArchived(items, act === 'archive');
+        if (act === 'ask' && window.paAskOpen) paAskOpen(items[0].lmr_id);       // purch_approval.js
         if (act === 'select') {
             const list = one ? [one] : items, on = !list.every(x => selected.has(String(x.id)));
             list.forEach(x => on ? selected.add(String(x.id)) : selected.delete(String(x.id)));
@@ -829,8 +906,11 @@ jQuery(function ($) {
         if (all) renderItems(items);
 
         // Mga gawain sa itaas
-        el('purchDEdit').href = '?page=ticket/includes/edit_request&request_id=' + encodeURIComponent(d.id);
-        el('purchDEdit').classList.toggle('d-none', all || !d.can_edit);
+        // Edit LMR: buong LMR (lahat ng item ay puwede)
+        const editAll = currentRow ? lmrItems() : [d];
+        el('purchDEdit').dataset.id = d.id;
+        el('purchDEdit').classList.toggle('d-none', editWhy(editAll) !== '');
+        el('purchDEdit').title = 'Edit this LMR (while Pending)';
         el('purchDCancel').classList.toggle('d-none', !(all ? canCancelLmr(items) : d.can_cancel));
         el('purchDCancel').querySelector('span').textContent = all || !many ? 'Cancel LMR' : 'Cancel item';
         el('purchDCancel').title = all || !many ? 'Cancel LMR' : 'Cancel this item only';
@@ -931,7 +1011,9 @@ jQuery(function ($) {
         u.hash = '';
         const d = cur();
         if (open && d) {
-            u.searchParams.set('lmr', d.lmr_no);
+            // Hindi pa approved: walang REQ-… sa address bar (request_id ng unang item na lang)
+            if (d.no_pending) u.searchParams.set('request_id', (lmrItems()[0] || d).id);
+            else u.searchParams.set('lmr', d.lmr_no);
             if (scope === 'item' && lmrItems().length > 1) u.searchParams.set('item', d.id);
         }
         return u.href.replace(/%2F/gi, '/');
@@ -1207,17 +1289,42 @@ jQuery(function ($) {
             </li>`;
     }
 
+    // Galing sa IT LMR: ang LIVE na form (hindi file), una sa Attachments; click -> viewer (lmr_form_viewer.js)
+    function formCard(f) {
+        return `
+            <li class="pd-fcard pd-fk-form" title="${escH(f.title)}">
+                <a class="pd-fthumb" href="${escH(f.view)}" data-live-form aria-label="View ${escH(f.title)}">
+                    ${window.lmrFormViewer ? lmrFormViewer.thumb(f.view, f.title) : ''}
+                    <span class="pd-fthumb-open"><i class="bi bi-arrows-fullscreen"></i>View</span>
+                </a>
+                <div class="pd-finfo">
+                    <div class="pd-fname">${escH(f.title)}</div>
+                    <div class="pd-fmeta"><i class="bi bi-file-earmark-text"></i>LMR form · always up to date</div>
+                    <div class="pd-fmeta pd-fdate">Shows the signatures as of now</div>
+                </div>
+            </li>`;
+    }
+
     function renderFilesTab(res) {
         filesData = res;
         const multi = res.item_count > 1;
+        const live = res.form ? 1 : 0;
         [['attachment', res.attachments || [], 'No attachments yet.'], ['po', res.po || [], 'No PO attachments yet.']].forEach(([k, list, empty]) => {
             const sec = fSection(k);
-            sec.querySelector('[data-files-count]').textContent = list.length;
-            sec.querySelector('[data-files-list]').innerHTML = list.length ? list.map(f => fileCard(f, multi)).join('')
-                : '<li class="pd-empty"><i class="bi bi-inbox d-block mb-1"></i>' + empty + '</li>';
+            const form = k === 'attachment' && res.form ? formCard(res.form) : '';
+            sec.querySelector('[data-files-count]').textContent = list.length + (k === 'attachment' ? live : 0);
+            sec.querySelector('[data-files-list]').innerHTML = form + (list.length ? list.map(f => fileCard(f, multi)).join('')
+                : (form ? '' : '<li class="pd-empty"><i class="bi bi-inbox d-block mb-1"></i>' + empty + '</li>'));
         });
-        el('pdCountFiles').textContent = (res.attachments || []).length + (res.po || []).length;
+        el('pdCountFiles').textContent = (res.attachments || []).length + (res.po || []).length + live;
     }
+    detailsEl.addEventListener('click', e => {
+        const a = e.target.closest('[data-live-form]');
+        if (!a || !filesData || !filesData.form || !window.lmrFormViewer) return;
+        e.preventDefault();
+        const f = filesData.form;
+        lmrFormViewer.open({ title: f.title, view: f.view, print: f.print, pdf: f.pdf, pdfName: f.pdf_name });
+    });
 
     // --- Upload sa loob ng tab ---
     function openUploader(kind) {
@@ -1453,6 +1560,8 @@ jQuery(function ($) {
         el('purchCancelReason').value = '';
         cancelModal.show();
     }
+    // Edit LMR mula sa Details (pop-up; purch_lmr_create.js)
+    el('purchDEdit').addEventListener('click', e => { e.preventDefault(); if (e.currentTarget.dataset.id) openEditLmr(+e.currentTarget.dataset.id); });
     el('purchDCancel').addEventListener('click', () => {
         if (saving || !okToLeave()) return;
         openCancel(lmrItems(), scope === 'lmr' ? null : cur());
@@ -1488,18 +1597,18 @@ jQuery(function ($) {
     let delFor = null;                                       // { lmr, id (isang item; 0 = buong LMR), ids, left }
     let delBusy = false;
     const delReady = () => !!delFor && el('purchDeleteReason').value.trim() !== ''
-        && el('purchDeleteConfirm').value.trim().toLowerCase() === delFor.lmr.toLowerCase();
+        && [delFor.label, delFor.lmr].map(x => String(x).toLowerCase()).includes(el('purchDeleteConfirm').value.trim().toLowerCase());   // ipinapakitang LMR No. (o ang susi)
     function openDelete(items, one) {
         if (!delModal || !items.length) return;
         const single = one && items.length > 1;
-        delFor = { lmr: items[0].lmr_no, id: single ? one.id : 0, ids: items.map(x => x.id), left: single ? items.filter(x => x.id !== one.id).map(x => x.id) : [] };
+        delFor = { lmr: items[0].lmr_no, label: items[0].lmr_label || items[0].lmr_no, id: single ? one.id : 0, ids: items.map(x => x.id), left: single ? items.filter(x => x.id !== one.id).map(x => x.id) : [] };
         const word = single ? 'Delete item' : 'Delete LMR';
         el('purchDeleteTitle').querySelector('span').textContent = word;
         el('purchDeleteSave').querySelector('span').textContent = word;
-        el('purchDeleteNo').textContent = delFor.lmr;
+        el('purchDeleteNo').textContent = delFor.label;
         el('purchDeleteText').innerHTML = single
-            ? 'Delete <b>' + escH(one.item) + '</b> from <b>' + escH(delFor.lmr) + '</b>? The other ' + delFor.left.length + ' item' + (delFor.left.length === 1 ? '' : 's') + ' will stay.'
-            : 'Delete <b>' + escH(delFor.lmr) + '</b> with ' + (items.length > 1 ? 'all of its <b>' + items.length + ' items</b>' : '<b>1 item</b>') + ' and its activity?';
+            ? 'Delete <b>' + escH(one.item) + '</b> from <b>' + escH(delFor.label) + '</b>? The other ' + delFor.left.length + ' item' + (delFor.left.length === 1 ? '' : 's') + ' will stay.'
+            : 'Delete <b>' + escH(delFor.label) + '</b> with ' + (items.length > 1 ? 'all of its <b>' + items.length + ' items</b>' : '<b>1 item</b>') + ' and its activity?';
         el('purchDeleteReason').value = el('purchDeleteConfirm').value = '';
         el('purchDeleteSave').disabled = true;
         delModal.show();
@@ -1646,6 +1755,12 @@ jQuery(function ($) {
         upd.category.value  = cat === '0' ? '' : cat;
         upd.priority.value  = same('priority', upd.priority);
         upd.status.value    = same('status', upd.status);
+        if (upd.status.value === '' && src[0].status) {                 // hal. Pending / LMR Approved: pirma ang nagpapalit nito
+            const o = new Option(src[0].status_label + ' (set by signature)', src[0].status);
+            o.dataset.temp = '1';
+            upd.status.insertBefore(o, upd.status.firstChild);
+            upd.status.value = src[0].status;
+        }
         if (uniqOf(src, 'order_status').length > 1) {
             const o = new Option('Mixed (keep as is)', '');
             o.dataset.temp = '1';

@@ -45,7 +45,8 @@
     CATALOG.forEach(p => p.modules.forEach(m => m.actions.forEach(a => { ACTION[a.key] = Object.assign({ module: m.label, portal: p.label }, a); })));
     const TYPE_ICON = { view: 'bi-eye', create: 'bi-plus-circle', edit: 'bi-pencil', delete: 'bi-trash', status: 'bi-arrow-repeat',
                         interact: 'bi-chat-dots', export: 'bi-download', print: 'bi-printer', manage: 'bi-sliders' };
-    const SCOPE_ICON = { department: 'bi-building', position: 'bi-person-vcard', user: 'bi-person' };
+    const SCOPE_ICON = { department: 'bi-building', position: 'bi-person-vcard', user: 'bi-person', default: 'bi-globe2' };
+    const allowOnly = sc => sc === 'department' || sc === 'default';       // Allow / Not set lang (walang Deny)
     const ENFORCED = new Set(window.PERM_ENFORCED || []);
     /* Badge sa kanan ng pangalan: saang portal ang user (ayon sa user type) */
     function portalBadge(userType) {
@@ -81,7 +82,9 @@
         saved: {},                // key -> 1|0
         draft: {},                // key -> 1|0
         inherited: {},            // key -> { allow, from }   (User lang)
-        presets: []
+        presets: [],
+        sel: new Set(),           // napiling positions (checkbox; para sa Group)
+        groups: []                // [{id, name}] (Positions)
     };
     const isDirty = () => changedKeys().length > 0;
     function changedKeys() {
@@ -135,7 +138,8 @@
             if (scope !== st.scope || no !== st.listReq) return;
             st.lists[scope] = j.items;
             st.userWithRules = j.with_rules;
-            if (scope === 'position') st.rankedCount = j.ranked || 0;
+            if (scope === 'position') { st.rankedCount = j.ranked || 0; st.groups = j.groups || []; }
+            if (j.default) setDefaultBadge(j.default.allow);
             renderSubjects();
         }).catch(err => { listEl.innerHTML = '<div class="perm-loading text-danger">' + esc(err.message) + '</div>'; });
     }
@@ -156,12 +160,28 @@
         const rankable = st.scope === 'position';
         const canDrag = rankable && !q && !onlySetEl.checked;
         updateRankHint(canDrag);
+        // Groups: header bago ang unang miyembro; "Other positions" bago ang walang group
+        let lastG = null;
+        const groups = rankable ? (st.groups || []) : [];
+        const groupHead = it => {
+            if (!groups.length) return '';
+            const g = it.group || 0;
+            if (g === lastG) return '';
+            lastG = g;
+            const gi = groups.find(x => x.id === g);
+            const n = shown.filter(x => (x.group || 0) === g).length;
+            return '<div class="perm-group-head' + (g ? '' : ' is-other') + '" data-group="' + g + '" tabindex="0" title="' + (g ? 'Group: positions here are above the ones outside groups. Right-click for actions.' : 'Positions not in a group') + '">'
+                 + '<i class="bi ' + (g ? 'bi-folder2-open' : 'bi-list-ul') + '"></i><span>' + esc(gi ? gi.name : 'Other positions') + '</span><small>' + n + '</small></div>';
+        };
         listEl.innerHTML = shown.map(it => {
             const active = st.subject && st.subject.scope === st.scope && st.subject.key === it.key;
             const xtra = rankable && it.extra ? ' · <span class="perm-extra-tag" title="Users who have this as an extra role">+' + it.extra + ' extra</span>' : '';
+            const ulink = (it.users || it.extra)
+                ? '<span class="perm-users-link" role="button" tabindex="0" data-users="' + esc(it.key) + '" title="Show the users">' + it.users + ' user' + (it.users === 1 ? '' : 's') + '</span>'
+                : it.users + ' users';
             const sub = st.scope === 'user'
                 ? esc(it.sub || '—') + (it.active ? '' : ' · <span class="text-danger">inactive</span>')
-                : it.users + ' user' + (it.users === 1 ? '' : 's') + xtra + (it.users === 0 && !it.extra
+                : ulink + xtra + (it.users === 0 && !it.extra
                     ? (it.added ? ' · <span class="perm-added-tag">added here</span>' : ' · <span class="text-muted">no users yet</span>') : '');
             const allow = st.scope === 'user' ? null : it.allow;
             const badges = st.scope === 'user'
@@ -174,7 +194,10 @@
                  + '<span class="perm-subject-badges">' + badges + '</span></button>';
             if (!rankable) return btn;
             const no = items.indexOf(it) + 1;
-            return '<div class="perm-subject-row' + (canDrag ? ' can-drag' : '') + (active ? ' active' : '') + '" data-row-key="' + esc(it.key) + '">'
+            const sel = st.sel.has(it.key);
+            return groupHead(it)
+                 + '<div class="perm-subject-row' + (canDrag ? ' can-drag' : '') + (active ? ' active' : '') + (sel ? ' is-picked' : '') + (it.group ? ' in-group' : '') + '" data-row-key="' + esc(it.key) + '" data-group="' + (it.group || 0) + '">'
+                 + '<input type="checkbox" class="form-check-input perm-sel" data-sel="' + esc(it.key) + '"' + (sel ? ' checked' : '') + ' aria-label="Select ' + esc(it.name) + '" title="Select (right-click for actions)">'
                  + (canDrag ? '<span class="perm-drag" title="Drag to change the order (or Alt + ↑ / ↓)"><i class="bi bi-grip-vertical"></i></span>' : '')
                  + '<span class="perm-rank' + (it.rank ? '' : ' is-unranked') + '" title="' + (it.rank ? 'Rank ' + no : 'Not ordered yet (A–Z at the bottom)') + '">' + no + '</span>'
                  + btn + '</div>';
@@ -235,6 +258,15 @@
         listEl.classList.remove('is-sorting');
         const order = orderOfDom();
         if (order.join('\n') === dragStartOrder) return;
+        // Napunta sa ibang group (o labas ng group)? Ilipat ang miyembro
+        let h = row.previousElementSibling;
+        while (h && !h.classList.contains('perm-group-head')) h = h.previousElementSibling;
+        const was = +row.dataset.group || 0, now = h ? (+h.dataset.group || 0) : was;
+        if ((st.groups || []).length && now !== was) {
+            const it = itemOf(row.dataset.rowKey);
+            groupOp(now ? { op: 'add', id: now, names: JSON.stringify([it.name]) } : { op: 'remove', names: JSON.stringify([it.name]) });
+            return;
+        }
         applyOrder(order, row.dataset.rowKey);
     });
     // Keyboard: Alt + ↑ / ↓ sa napiling position
@@ -284,6 +316,10 @@
     }
 
     listEl.addEventListener('click', e => {
+        const ul = e.target.closest('.perm-users-link');
+        if (ul) { e.preventDefault(); e.stopPropagation(); const it = itemOf(ul.dataset.users); openUsers(st.scope, ul.dataset.users, it ? it.name : ul.dataset.users); return; }
+        const cb = e.target.closest('.perm-sel');
+        if (cb) { if (cb.checked) st.sel.add(cb.dataset.sel); else st.sel.delete(cb.dataset.sel); cb.closest('.perm-subject-row').classList.toggle('is-picked', cb.checked); return; }
         const btn = e.target.closest('.perm-subject');
         if (!btn) return;
         const key = btn.dataset.key;
@@ -318,6 +354,7 @@
             renderHead();
             renderMatrix();
             renderSubjects();
+            $('#permDefaultBtn').classList.toggle('active', scope === 'default');
             updateSavebar();
         }).catch(err => {
             toast(err.message, 'danger');
@@ -330,7 +367,15 @@
         $('#permSubjectIco').innerHTML = '<i class="bi ' + SCOPE_ICON[s.scope] + '"></i>';
         $('#permSubjectIco').className = 'perm-subject-ico perm-ico-' + s.scope;
         $('#permSubjectName').innerHTML = esc(s.name) + (s.scope === 'user' ? portalBadge(s.user_type) : '');
-        let meta = { department: 'Department', position: 'Position', user: 'User' }[s.scope];
+        let meta = { department: 'Department', position: 'Position', user: 'User', default: 'Everyone' }[s.scope];
+        if (s.scope === 'default') {
+            $('#permSubjectMeta').innerHTML = 'Everyone · <span class="perm-users-link" role="button" tabindex="0" data-head-users="1">' + s.users + ' active users</span>'
+                + ' · Used when nothing is set for the user, their positions or departments.';
+            $('#permRemoveBtn').classList.add('d-none');
+            $('#permLegend').innerHTML = '';
+            $('#permLegend').classList.add('d-none');
+            return;
+        }
         if (s.scope === 'user') {
             const deps = s.departments || [];
             const dep = deps.length ? 'Department' + (deps.length > 1 ? 's: ' : ': ') + deps.join(', ')
@@ -345,6 +390,10 @@
                   + (s.added && !s.users ? ' · added here; applies to users with this exact name' : '');
         }
         $('#permSubjectMeta').textContent = meta;
+        if (s.scope !== 'user' && (s.users || s.extra)) {                  // "N users" -> listahan
+            $('#permSubjectMeta').innerHTML = esc(meta).replace(esc(s.users + ' user' + (s.users === 1 ? '' : 's')),
+                '<span class="perm-users-link" role="button" tabindex="0" data-head-users="1">' + s.users + ' user' + (s.users === 1 ? '' : 's') + '</span>');
+        }
         $('#permRemoveBtn').classList.toggle('d-none', !(s.added && !s.users));
         // Walang legend (tooltip na lang sa mga button sa kanan)
         $('#permLegend').innerHTML = '';
@@ -366,7 +415,8 @@
         if (s === 'allow') return 'Allowed';
         if (s === 'deny') return 'Denied';
         if (scope === 'department') return 'Not set';
-        if (scope === 'position') return 'Inherit (from a lower role or the department)';
+        if (scope === 'default') return 'Not set: not allowed when nothing else allows it';
+        if (scope === 'position') return 'Inherit (from a lower role, the department or @default)';
         const inh = st.inherited[k];
         if (!inh) return 'Inherit: not set anywhere, so not allowed';
         return 'Inherit: ' + (inh.allow ? 'allowed' : 'denied') + ' by ' + inh.from;
@@ -375,7 +425,7 @@
     function segHtml(k) {
         const s = stateOf(k);
         const a = ACTION[k];
-        const dept = st.subject.scope === 'department';
+        const dept = allowOnly(st.subject.scope);
         const opts = dept
             ? [['allow', '1', 'bi-check-lg', 'Allow'], ['inherit', '', 'bi-dash-lg', 'Not set']]
             : [['allow', '1', 'bi-check-lg', 'Allow'],
@@ -392,6 +442,7 @@
         if (s === 'allow') return '<span class="perm-note perm-note-allow">Allowed</span>';
         if (s === 'deny') return '<span class="perm-note perm-note-deny">Denied</span>';
         if (scope === 'department') return '<span class="perm-note">Not set</span>';
+        if (scope === 'default') return '<span class="perm-note">Not set → not allowed</span>';
         if (scope === 'position') return '<span class="perm-note">Inherit · lower role / department</span>';
         const inh = st.inherited[k];
         if (!inh) return '<span class="perm-note">Inherit · not set → <b>not allowed</b></span>';
@@ -478,7 +529,7 @@
                 +   '<label class="perm-enf" title="Enforce: when ON, only allowed people can use ' + esc(m.label) + '">'
                 +     '<input type="checkbox" class="form-check-input perm-enf-input" role="switch" data-enf="' + m.id + '"' + (ENFORCED.has(m.id) ? ' checked' : '') + '>'
                 +     '<span>Enforce</span></label>'
-                +   (st.subject.scope !== 'department'
+                +   (!allowOnly(st.subject.scope)
                         ? '<div class="dropdown ms-1"><button type="button" class="perm-module-more" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More for ' + esc(m.label) + '"><i class="bi bi-three-dots"></i></button>'
                           + '<ul class="dropdown-menu dropdown-menu-end shadow-sm">'
                           + '<li><button type="button" class="dropdown-item" data-bulk="allow" data-group="' + m.id + '"><i class="bi bi-check-lg me-2 text-primary"></i>Allow all</button></li>'
@@ -529,7 +580,7 @@
         const allow = ALL_KEYS.filter(k => st.draft[k] === 1).length;
         const deny = ALL_KEYS.filter(k => st.draft[k] === 0).length;
         $('#permSummary').innerHTML = '<span class="perm-badge perm-badge-allow"><i class="bi bi-check-lg"></i>' + allow + ' allowed</span>'
-            + (st.subject.scope !== 'department' ? '<span class="perm-badge perm-badge-deny"><i class="bi bi-x-lg"></i>' + deny + ' denied</span>' : '');
+            + (!allowOnly(st.subject.scope) ? '<span class="perm-badge perm-badge-deny"><i class="bi bi-x-lg"></i>' + deny + ' denied</span>' : '');
     }
 
     function setKey(k, v) {
@@ -539,7 +590,7 @@
     /* Susunod na estado kapag kinlik: dept ✓<->blank; iba: blank -> ✓ -> ✕ -> blank */
     function nextState(k) {
         const s = stateOf(k);
-        if (st.subject.scope === 'department') return s === 'allow' ? null : 1;
+        if (allowOnly(st.subject.scope)) return s === 'allow' ? null : 1;
         return s === 'inherit' ? 1 : s === 'allow' ? 0 : null;
     }
 
@@ -638,7 +689,8 @@
             updateSavebar();
             toast(res.data.message || 'Saved.');
             // Bagong bilang sa listahan
-            if (subject.scope === 'user') loadSubjects(); else { delete st.lists[subject.scope]; if (st.scope === subject.scope) loadSubjects(true); }
+            if (subject.scope === 'default') setDefaultBadge(Object.values(draft).filter(v => v === 1).length);
+            else if (subject.scope === 'user') loadSubjects(); else { delete st.lists[subject.scope]; if (st.scope === subject.scope) loadSubjects(true); }
         }).catch(() => toast('Could not connect. Please check your internet and try again.', 'danger'))
           .finally(() => { btn.disabled = false; spin.classList.add('d-none'); });
     }
@@ -654,7 +706,7 @@
         if (!st.subject) return;
         itsmConfirm({
             title: 'Clear all settings?',
-            message: 'Every box of ' + st.subject.name + ' goes back to ' + (st.subject.scope === 'department' ? 'not set' : 'inherit') + '. Nothing is saved until you click Save changes.',
+            message: 'Every box of ' + st.subject.name + ' goes back to ' + (allowOnly(st.subject.scope) ? 'not set' : 'inherit') + '. Nothing is saved until you click Save changes.',
             confirmText: 'Clear all',
             variant: 'warning'
         }).then(ok => { if (ok) { st.draft = {}; renderMatrix(); updateSavebar(); } });
@@ -784,7 +836,7 @@
         const perms = chkData.perms;
         const onlyAllowed = $('#permCheckAllowedOnly').checked;
         const allowed = ALL_KEYS.filter(k => perms[k] && perms[k].allow).length;
-        const SRC = { user: 'User', position: 'Position', department: 'Department', none: 'Not set' };
+        const SRC = { user: 'User', position: 'Position', department: 'Department', default: '@default', none: 'Not set' };
         let html = '<div class="perm-check-user">'
             + '<span class="perm-subject-ico perm-ico-user"><i class="bi bi-person"></i></span>'
             + '<div class="flex-grow-1 min-w-0"><div class="perm-subject-name">' + esc(u.name) + portalBadge(u.user_type) + (u.is_active ? '' : ' <span class="badge text-bg-secondary">inactive</span>') + '</div>'
@@ -1061,7 +1113,7 @@
         if (st.lists[scope]) return Promise.resolve(st.lists[scope]);
         return get('perm_subjects', { type: scope }).then(j => {
             st.lists[scope] = j.items;
-            if (scope === 'position') st.rankedCount = j.ranked || 0;
+            if (scope === 'position') { st.rankedCount = j.ranked || 0; st.groups = j.groups || []; }
             return j.items;
         });
     }
@@ -1282,8 +1334,248 @@
     function presetFor(s) {
         if (s.scope === 'user') return { user: { id: s.key, name: s.name, user_type: s.user_type } };
         if (s.scope === 'position') return { roles: [s.name] };
+        if (s.scope === 'default') return {};
         return { departments: [s.name] };
     }
+
+    /* ======================================================================
+     *  @default, RIGHT-CLICK MENU, RENAME / DELETE, GROUPS, MGA USER
+     * ==================================================================== */
+    function itemOf(key) { return (st.lists[st.scope] || []).find(x => x.key === key) || null; }
+    function setDefaultBadge(n) {
+        $('#permDefaultBadge').innerHTML = n ? '<span class="perm-badge perm-badge-allow" title="Allowed for everyone"><i class="bi bi-check-lg"></i>' + n + '</span>' : '';
+    }
+    $('#permDefaultBtn').addEventListener('click', () => {
+        if (st.subject && st.subject.scope === 'default') return;
+        confirmLeave().then(ok => { if (ok) openSubject('default', '@default'); });
+    });
+    $('#permSubjectMeta').addEventListener('click', e => {
+        if (!e.target.closest('[data-head-users]') || !st.subject) return;
+        openUsers(st.subject.scope, st.subject.key, st.subject.name);
+    });
+    root.addEventListener('keydown', e => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.perm-users-link')) { e.preventDefault(); e.target.click(); }
+    });
+
+    // ---------- Mga user (modal) ----------
+    const usersModalEl = document.getElementById('permUsersModal');
+    const usersModal = window.bootstrap ? bootstrap.Modal.getOrCreateInstance(usersModalEl) : null;
+    let usersData = [];
+    function renderUsers() {
+        const q = document.getElementById('permUsersFind').value.trim().toLowerCase();
+        const list = usersData.filter(u => !q || (u.name + ' ' + u.emp_id + ' ' + u.position + ' ' + u.department).toLowerCase().includes(q));
+        document.getElementById('permUsersCount').textContent = list.length + ' of ' + usersData.length + ' user' + (usersData.length === 1 ? '' : 's');
+        document.getElementById('permUsersList').innerHTML = list.length ? list.map(u =>
+            '<div class="perm-user-item"><span class="perm-user-av">' + esc((u.name || '?').split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase()) + '</span>'
+            + '<span class="perm-user-txt"><b>' + esc(u.name) + portalBadge(u.user_type) + '</b><small>' + esc([u.emp_id, u.position, u.department].filter(Boolean).join(' · ') || '—') + '</small></span>'
+            + (u.via === 'extra' ? '<span class="perm-added-tag" title="Given as an extra role / department on the Permissions page">extra</span>' : '')
+            + (u.active ? '' : '<span class="badge text-bg-secondary">inactive</span>') + '</div>').join('')
+            : '<div class="perm-loading">' + (usersData.length ? 'No user matches.' : 'No users.') + '</div>';
+    }
+    function openUsers(scope, key, name) {
+        document.getElementById('permUsersTitle').innerHTML = '<i class="bi bi-people me-2"></i>' + esc(scope === 'default' ? 'Everyone (@default)' : name);
+        document.getElementById('permUsersFind').value = '';
+        document.getElementById('permUsersList').innerHTML = '<div class="perm-loading"><span class="spinner-border spinner-border-sm me-2"></span>Loading...</div>';
+        document.getElementById('permUsersCount').textContent = '';
+        usersModal.show();
+        get('perm_subject_users', { scope, key }).then(j => { usersData = j.users || []; renderUsers(); })
+            .catch(err => { document.getElementById('permUsersList').innerHTML = '<div class="perm-loading text-danger">' + esc(err.message) + '</div>'; });
+    }
+    document.getElementById('permUsersFind').addEventListener('input', renderUsers);
+
+    // ---------- Pangalan (modal): rename / bagong group ----------
+    const nameModalEl = document.getElementById('permNameModal');
+    const nameModal = window.bootstrap ? bootstrap.Modal.getOrCreateInstance(nameModalEl) : null;
+    const nameInput = document.getElementById('permNameInput');
+    let nameJob = null;                                      // { save: name => Promise<res> }
+    function askName(o) {
+        nameJob = o;
+        document.getElementById('permNameTitle').innerHTML = '<i class="bi ' + (o.icon || 'bi-pencil') + ' me-2"></i>' + esc(o.title);
+        document.getElementById('permNameLabel').innerHTML = esc(o.label) + ' <span class="text-danger">*</span>';
+        document.getElementById('permNameHelp').innerHTML = o.help || '';
+        nameInput.value = o.value || '';
+        nameInput.classList.remove('is-invalid');
+        nameModal.show();
+        setTimeout(() => { nameInput.focus(); nameInput.select(); }, 300);
+    }
+    nameInput.addEventListener('input', () => nameInput.classList.remove('is-invalid'));
+    document.getElementById('permNameForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const v = nameInput.value.trim();
+        const err = document.getElementById('permNameErr');
+        if (!v) { nameInput.classList.add('is-invalid'); err.textContent = 'Enter a name.'; return; }
+        const btn = document.getElementById('permNameSave'), spin = btn.querySelector('.spinner-border');
+        btn.disabled = true; spin.classList.remove('d-none');
+        nameJob.save(v).then(res => {
+            if (!res.ok) {
+                if (res.data.errors && res.data.errors.name) { nameInput.classList.add('is-invalid'); err.textContent = res.data.errors.name; }
+                else toast(res.data.message || 'Could not save.', 'danger');
+                return;
+            }
+            nameModal.hide();
+            toast(res.data.message || 'Saved.');
+            if (nameJob.done) nameJob.done(res.data);
+        }).catch(() => toast('Could not connect. Please try again.', 'danger'))
+          .finally(() => { btn.disabled = false; spin.classList.add('d-none'); });
+    });
+
+    function reloadList(openKey) {
+        const scope = st.scope;
+        delete st.lists[scope];
+        return loadSubjects(true).then(() => { if (openKey !== undefined && openKey !== null) openSubject(scope, openKey); });
+    }
+
+    // ---------- Rename / Delete ----------
+    function renameSubject(scope, it) {
+        const what = scope === 'position' ? 'position' : 'department';
+        askName({ title: 'Rename ' + what, label: 'New ' + what + ' name', value: it.name,
+            help: 'Changes the ' + what + ' on the account of <b>all ' + it.users + ' user' + (it.users === 1 ? '' : 's') + '</b>, and keeps its permissions'
+                + (scope === 'position' ? ', rank and group.' : '. Old requests and tickets keep the old name.'),
+            save: name => post('perm_subject_rename', { scope, key: it.key, name }),
+            done: d => {
+                const wasOpen = st.subject && st.subject.scope === scope && st.subject.key === it.key;
+                if (wasOpen && isDirty()) { st.saved = Object.assign({}, st.draft); }
+                reloadList(wasOpen ? d.key : null);
+            } });
+    }
+    function deleteSubject(scope, it) {
+        const what = scope === 'position' ? 'position' : 'department';
+        post('perm_subject_delete', { scope, key: it.key }).then(res => {
+            if (!res.ok) { toast(res.data.message || 'Could not delete.', 'danger'); return; }
+            const users = res.data.users || [];
+            const acct = users.filter(u => u.via === 'account').length;
+            itsmConfirm({
+                title: 'Delete the ' + what + ' "' + it.name + '"?',
+                message: (users.length
+                    ? users.length + ' user' + (users.length === 1 ? '' : 's') + ' will lose this ' + what + ' and its permissions'
+                      + (acct ? '. Their ' + what + ' on the account becomes blank' : '') + '. They fall back to their other settings or @default.'
+                    : 'No user has this ' + what + '.') + (res.data.rules ? ' Its ' + res.data.rules + ' setting(s) are removed.' : '') + ' This cannot be undone.',
+                items: users.slice(0, 200).map(u => u.name + (u.via === 'extra' ? ' (extra)' : '') + (u.active ? '' : ' (inactive)')),
+                confirmText: 'Delete',
+                variant: 'danger',
+                onConfirm: () => post('perm_subject_delete', { scope, key: it.key, confirm: 1 }).then(r => {
+                    if (!r.ok) throw new Error(r.data.message || 'Could not delete.');
+                    toast(r.data.message);
+                })
+            }).then(ok => {
+                if (!ok) return;
+                if (st.subject && st.subject.scope === scope && st.subject.key === it.key) {
+                    st.subject = null; st.saved = {}; st.draft = {};
+                    $('#permEditor').classList.add('d-none');
+                    $('#permEmpty').classList.remove('d-none');
+                    updateSavebar();
+                }
+                st.sel.delete(it.key);
+                reloadList();
+            });
+        }).catch(() => toast('Could not connect. Please try again.', 'danger'));
+    }
+
+    // ---------- Groups ----------
+    function groupOp(data) {
+        return post('perm_group_save', data).then(res => {
+            if (!res.ok) { toast(res.data.message || 'Could not save.', 'danger'); return res; }
+            toast(res.data.message);
+            st.sel.clear();
+            reloadList();
+            return res;
+        }).catch(() => toast('Could not connect. Please try again.', 'danger'));
+    }
+    const picked = key => {                                   // napili; kung wala sa napili ang ni-right-click: siya lang
+        if (key && !st.sel.has(key)) return [key];
+        return [...st.sel];
+    };
+    const namesOf = keys => JSON.stringify(keys.map(k => (itemOf(k) || { name: k }).name));
+
+    // ---------- Right-click menu ----------
+    const cm = document.getElementById('permCtxMenu');
+    let cmFor = null;
+    function hideCm() { cm.hidden = true; cmFor = null; }
+    function cmItem(act, icon, label, opt) {
+        opt = opt || {};
+        return '<button type="button" class="perm-cm-item' + (opt.danger ? ' is-danger' : '') + '" role="menuitem" data-cm="' + act + '"' + (opt.arg !== undefined ? ' data-arg="' + esc(opt.arg) + '"' : '')
+             + (opt.off ? ' disabled' : '') + '><i class="bi ' + icon + '"></i><span>' + esc(label) + '</span></button>';
+    }
+    listEl.addEventListener('contextmenu', e => {
+        if (st.scope === 'user') return;
+        const head = e.target.closest('.perm-group-head');
+        const row = e.target.closest('.perm-subject-row, .perm-subject');
+        if (!head && !row) return;
+        e.preventDefault();
+        let html;
+        if (head) {
+            const gid = +head.dataset.group;
+            if (!gid) { hideCm(); return; }
+            const gi = (st.groups || []).find(g => g.id === gid);
+            const idx = (st.groups || []).indexOf(gi);
+            cmFor = { group: gi };
+            html = '<div class="perm-cm-title"><i class="bi bi-folder2-open me-1"></i>' + esc(gi ? gi.name : '') + '</div>'
+                 + cmItem('g-rename', 'bi-pencil', 'Rename group')
+                 + cmItem('g-up', 'bi-arrow-up', 'Move group up', { off: idx <= 0 })
+                 + cmItem('g-down', 'bi-arrow-down', 'Move group down', { off: idx >= st.groups.length - 1 })
+                 + '<hr>' + cmItem('g-delete', 'bi-folder-x', 'Ungroup (keep positions)', { danger: true });
+        } else {
+            const key = row.dataset.rowKey || row.dataset.key;
+            const it = itemOf(key);
+            if (!it) return;
+            cmFor = { key, it };
+            const isPos = st.scope === 'position';
+            const sel = isPos ? picked(key) : [key];
+            const many = sel.length > 1;
+            html = '<div class="perm-cm-title">' + esc(many ? sel.length + ' positions selected' : it.name) + '</div>'
+                 + (many ? '' : cmItem('open', 'bi-box-arrow-in-right', 'Open'))
+                 + (many ? '' : cmItem('users', 'bi-people', 'Show users (' + it.users + ')', { off: !it.users && !it.extra }))
+                 + (many ? '' : cmItem('rename', 'bi-pencil', 'Rename'));
+            if (isPos) {
+                html += '<hr><div class="perm-cm-sub">Group</div>'
+                     + cmItem('g-new', 'bi-folder-plus', 'New group from ' + (many ? 'these ' + sel.length : 'this'))
+                     + (st.groups || []).filter(g => many || g.id !== it.group).map(g => cmItem('g-add', 'bi-folder-symlink', 'Move to “' + g.name + '”', { arg: g.id })).join('')
+                     + (sel.some(k => (itemOf(k) || {}).group) ? cmItem('g-remove', 'bi-folder-minus', 'Remove from group') : '')
+                     + (st.sel.size ? cmItem('unselect', 'bi-square', 'Clear selection (' + st.sel.size + ')') : '');
+            }
+            if (!many) html += '<hr>' + cmItem('delete', 'bi-trash', 'Delete ' + (isPos ? 'position' : 'department'), { danger: true });
+        }
+        cm.innerHTML = html;
+        cm.hidden = false;
+        const w = cm.offsetWidth, h = cm.offsetHeight;
+        cm.style.left = Math.max(8, Math.min(e.clientX, innerWidth - w - 8)) + 'px';
+        cm.style.top = Math.max(8, Math.min(e.clientY, innerHeight - h - 8)) + 'px';
+        const first = cm.querySelector('.perm-cm-item:not([disabled])');
+        if (first) first.focus();
+    });
+    cm.addEventListener('click', e => {
+        const b = e.target.closest('[data-cm]');
+        if (!b || !cmFor) return;
+        const f = cmFor, act = b.dataset.cm, scope = st.scope;
+        hideCm();
+        if (act === 'open') confirmLeave().then(ok => { if (ok) openSubject(scope, f.key); });
+        if (act === 'users') openUsers(scope, f.key, f.it.name);
+        if (act === 'rename') confirmLeave().then(ok => { if (ok) renameSubject(scope, f.it); });
+        if (act === 'delete') deleteSubject(scope, f.it);
+        if (act === 'unselect') { st.sel.clear(); renderSubjects(); }
+        if (act === 'g-new') {
+            const keys = picked(f.key);
+            askName({ title: 'New group', icon: 'bi-folder-plus', label: 'Group name', value: '',
+                help: keys.length + ' position' + (keys.length === 1 ? '' : 's') + ' go into this group. Positions in a group are above the ones outside groups in the hierarchy.',
+                save: name => post('perm_group_save', { op: 'create', name, names: namesOf(keys) }),
+                done: () => { st.sel.clear(); reloadList(); } });
+        }
+        if (act === 'g-add') groupOp({ op: 'add', id: b.dataset.arg, names: namesOf(picked(f.key)) });
+        if (act === 'g-remove') groupOp({ op: 'remove', names: namesOf(picked(f.key)) });
+        if (act === 'g-rename') askName({ title: 'Rename group', icon: 'bi-folder2-open', label: 'Group name', value: f.group.name,
+                save: name => post('perm_group_save', { op: 'rename', id: f.group.id, name }), done: () => reloadList() });
+        if (act === 'g-up' || act === 'g-down') groupOp({ op: 'move', id: f.group.id, dir: act === 'g-up' ? 'up' : 'down' });
+        if (act === 'g-delete') itsmConfirm({ title: 'Ungroup "' + f.group.name + '"?', message: 'The group is removed. Its positions stay, with their permissions, below the other groups.',
+                confirmText: 'Ungroup', variant: 'warning' }).then(ok => { if (ok) groupOp({ op: 'delete', id: f.group.id }); });
+    });
+    cm.addEventListener('keydown', e => {
+        const items = [...cm.querySelectorAll('.perm-cm-item:not([disabled])')], i = items.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); hideCm(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
+    });
+    document.addEventListener('click', e => { if (!cm.hidden && !cm.contains(e.target)) hideCm(); });
+    document.addEventListener('scroll', hideCm, true);
+    window.addEventListener('resize', hideCm);
 
     /* ---------- Simula ---------- */
     loadSubjects();

@@ -10,6 +10,16 @@ if (!purch_can($conn, 'purch.edit_own')) {
     return;
 }
 
+/*
+ * LUMANG PAGE: napalitan na ng "Edit LMR" pop-up (shared/purchasing/edit_lmr.php),
+ * na nag-e-edit ng buong LMR at nagre-reset ng mga pirma kapag may binago.
+ * Lumilipat na lang sa Purchasing LMR at doon binubuksan ang Edit (?edit=).
+ */
+$editTo = '?page=ticket/purch_lmr&edit=' . (int) ($_GET['request_id'] ?? 0);
+echo '<script>location.replace(' . json_encode($editTo) . ');</script>'
+   . '<p class="p-3">Opening the LMR… <a href="' . htmlspecialchars($editTo) . '">Continue</a></p>';
+return;
+
 $created_by = (int)$_SESSION['user_id'];
 
 $request_id = isset($_GET['request_id'])
@@ -187,7 +197,7 @@ if (strcasecmp(trim($request['status']), 'pending') !== 0) {
                         type="text"
                         name="lmr_no"
                         class="form-control"
-                        value="<?= htmlspecialchars($request['lmr_no'] ?? '') ?>"
+                        value="<?= htmlspecialchars(purch_lmr_label($conn, (string) ($request['lmr_no'] ?? ''))) /* hindi pa approved: …-XXXXX */ ?>"
                         readonly
                         title="The LMR number cannot be changed here."
                     >

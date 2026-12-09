@@ -34,7 +34,7 @@ if (!perm_allowed($conn, 'tickets.view_own')) {
 
 <link rel="stylesheet" href="../assets/css/inventory_table.css">
 <link rel="stylesheet" href="../assets/css/lmr_table.css">
-<link rel="stylesheet" href="../assets/css/my_tickets.css">
+<link rel="stylesheet" href="../assets/css/my_tickets.css?v=<?= @filemtime(__DIR__ . "/../../assets/css/my_tickets.css") ?>">
 
 <div class="tk-page">
 
@@ -103,6 +103,7 @@ if (!perm_allowed($conn, 'tickets.view_own')) {
                 <button type="button" class="lmr-filter" data-group="resolved">Resolved <span class="lmr-count" data-count="resolved">0</span></button>
                 <button type="button" class="lmr-filter" data-group="closed">Closed <span class="lmr-count" data-count="closed">0</span></button>
                 <button type="button" class="lmr-filter" data-group="canceled">Canceled <span class="lmr-count" data-count="canceled">0</span></button>
+                <button type="button" class="lmr-filter" data-group="archived" title="Tickets with no activity for a long time. Open one to ask IT Support to reopen it."><i class="fa-solid fa-box-archive me-1"></i>Archived <span class="lmr-count" data-count="archived">0</span></button>
                 <button type="button" class="lmr-filter" data-group="">All <span class="lmr-count" data-count="all">0</span></button>
             </div>
 
@@ -155,7 +156,7 @@ if (!perm_allowed($conn, 'tickets.view_own')) {
  *  ANO ITO : Kinukuha ang rows ng "My Tickets" mula sa backend at
  *            inilalagay sa table. Ito lang ang naglalagay ng rows; walang
  *            rows na naka-type sa page na ito. Ina-update din ang bilang
- *            ng status chips (Open / Resolved / Closed / Canceled / All).
+ *            ng status chips (Open / Resolved / Closed / Canceled / Archived / All).
  *
  *  GAMIT   : loadTickets();   // isang beses; tinatawag ulit kapag may realtime
  *                             // signal ("user.<id>") o pagbalik sa tab (walang polling)
@@ -236,7 +237,7 @@ function loadTickets() {
             const rows = Array.from(holder.querySelectorAll("tr.ticket-row"));
 
             // Bilang ng bawat chip
-            const counts = { open: 0, resolved: 0, closed: 0, canceled: 0, all: rows.length };
+            const counts = { open: 0, resolved: 0, closed: 0, canceled: 0, archived: 0, all: rows.length };
             rows.forEach(r => { if (r.dataset.group in counts) counts[r.dataset.group]++; });
             document.querySelectorAll('.tk-page [data-count]').forEach(el => {
                 el.textContent = counts[el.dataset.count] || 0;

@@ -45,6 +45,7 @@
 
 require_once __DIR__ . '/item_action_helpers.php';
 require_once __DIR__ . '/../../ticket/includes/lmr_helpers.php';   // IT LMR link at reserba
+require_once __DIR__ . '/asset_ledger.php';                           // status ng asset (In Repair, Missing ...)
 
 if (!function_exists('hand_out_item')) {
 
@@ -120,6 +121,18 @@ if (!function_exists('hand_out_item')) {
             if (!isset($allowed[$lmrKey])) {
                 throw new HandOutError('Please choose a valid IT LMR status.', 422);
             }
+        }
+
+        // ASSET LEDGER (asset_ledger.php): bawal ibigay ang naka-Archive o may status
+        // na In Repair / Missing / Retired / Disposed (palitan muna ang status)
+        if ((int) ($item['is_archived'] ?? 0) === 1) {
+            throw new HandOutError($item['item_code'] . ' (' . $item['name'] . ') is in the Archive. Restore it first.', 422);
+        }
+        $life = (string) ($item['lifecycle'] ?? '');
+        if ($life !== '' || (int) ($item['condition_id'] ?? 0) === 4) {
+            $lifeLabel = $life !== '' && function_exists('asset_state_label') ? asset_state_label($life) : 'Disposed';
+            throw new HandOutError($item['item_code'] . ' (' . $item['name'] . ') is marked ' . $lifeLabel
+                . '. Change its status to Normal first.', 422);
         }
 
         if ($quantity > (int) $item['quantity'] + $reservedHere) {

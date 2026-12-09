@@ -97,3 +97,6 @@
 /* ---------- RESPONSIVE ---------- */
 @media (max-width: 1199.98px) { .tk-types { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 575.98px)  { .tk-types { grid-template-columns: 1fr; } .tk-subject { max-width: 200px; } }
+
+/* Reopen request na naghihintay (fetch_tickets.php) */
+.tk-reopen-tag { display: inline-flex; align-items: center; gap: .25rem; margin-left: .35rem; padding: .1rem .45rem; border-radius: 999px; font-size: .68rem; font-weight: 600; color: #92400e; background: #fef3c7; white-space: nowrap; }

@@ -76,11 +76,17 @@
      * ------------------------------------------------------------------------
      */
     function summarize(list) {
-        var s = { n: list.length, qty: 0, stock: 0, use: 0, consumed: 0, serials: 0, maxId: 0, latest: '', latestTxt: '', index: [] };
+        var s = { n: list.length, qty: 0, stock: 0, use: 0, consumed: 0, attention: 0, other: 0, serials: 0, maxId: 0, latest: '', latestTxt: '', index: [] };
         list.forEach(function (u) {
             var d = u.dataset;
             s.qty += parseInt(d.qty, 10) || 0;
-            if (d.status === 'In Stock') s.stock++; else if (d.status === 'Consumed') s.consumed++; else s.use++;
+            // data-state (asset_ledger.php): stock | deployed | borrowed | installed | repair | missing | unknown | ...
+            var st = d.state || '';
+            if (d.status === 'In Stock') s.stock++;
+            else if (d.status === 'Consumed') s.consumed++;
+            else if (!st || st === 'use' || st === 'deployed' || st === 'borrowed' || st === 'installed') s.use++;
+            else if (st === 'repair' || st === 'missing' || st === 'unknown') s.attention++;
+            else s.other++;
             if (hasSerial(d.serial)) s.serials++;
             s.maxId = Math.max(s.maxId, parseInt(d.itemId, 10) || 0);
             var iso = isoOf(d.received);
@@ -152,6 +158,8 @@
             + (s.stock ? '<span class="inv-pill inv-pill-stock">' + s.stock + ' in stock</span>' : '')
             + (s.use ? '<span class="inv-pill inv-pill-use">' + s.use + ' in use</span>' : '')
             + (s.consumed ? '<span class="inv-pill inv-pill-consumed">' + s.consumed + ' consumed</span>' : '')
+            + (s.attention ? '<span class="inv-pill inv-pill-missing" title="In repair, missing or no record">' + s.attention + ' need attention</span>' : '')
+            + (s.other ? '<span class="inv-pill inv-pill-retired" title="Retired, disposed or archived">' + s.other + ' retired</span>' : '')
             + '</span>';
         c[12].innerHTML = condHtml;
     }
@@ -312,8 +320,26 @@
      *   may group -> idagdag ang mga unit sa group (o bagong row ng group), bukas
      *   walang group -> bagong row (inventory_table.js: "inventory:item-added")
      */
+    /*
+     * TAB (all_assets.php: window.INV_KIND = equipment | consumables | all)
+     *   kindMismatch(tr) -> true kapag ang row ay hindi bagay sa tab na bukas
+     *   kindNote()       -> toast kung saang tab makikita ang item
+     */
+    function kindMismatch(tr) {
+        var k = window.INV_KIND;
+        if (!tr || !k || k === 'all' || !tr.dataset.tracking) return false;
+        var cons = tr.dataset.tracking === 'consumable';
+        return k === 'equipment' ? cons : !cons;
+    }
+    function kindNote(n) {
+        var where = window.INV_KIND === 'equipment' ? 'Consumables' : 'Equipment';
+        if (window.showToast) showToast((n > 1 ? n + ' items are' : 'This item is') + ' now in the ' + where + ' tab.', 'info');
+    }
+
     function addItems(data) {
         var items = (data && data.items) || [];
+        var first = items.length ? parseRow(items[0].row_html) : null;
+        if (kindMismatch(first)) { kindNote(items.length); return; }   // na-save, pero nasa kabilang tab
         if (!data.group) {
             items.forEach(function (it) {
                 document.dispatchEvent(new CustomEvent('inventory:item-added', { detail: { rowHtml: it.row_html } }));
@@ -462,6 +488,11 @@
     // Na-edit na unit (inventory_table.js ang nagpapalit ng row): i-update ang buod
     document.addEventListener('inventory:item-updated', function (e) {
         var id = String((e.detail || {}).itemId);
+        // Napalitan ang type (hal. naging Consumables): alisin sa tab na ito
+        if (kindMismatch(parseRow((e.detail || {}).rowHtml))) {
+            setTimeout(function () { if (window.invRemoveUnits) window.invRemoveUnits([id]); kindNote(1); }, 0);
+            return;
+        }
         setTimeout(function () {
             Object.keys(units).forEach(function (gid) {
                 var u = units[gid].filter(function (x) { return String(x.dataset.itemId) === id; })[0];

@@ -21,13 +21,13 @@ function tl_maps() {
     /* ---------- Workflow ng status (anong puwedeng ilipat) ---------- */
     $statusFlow = [
         'waiting for support'  => ['waiting for customer', 'in progress', 'escalated', 'pending', 'canceled'],
-        'pending'              => ['waiting for support', 'in progress', 'canceled', 'resolved'],
-        'waiting for customer' => ['waiting for support', 'escalated', 'canceled'],
-        'in progress'          => ['pending', 'canceled', 'resolved'],
-        'escalated'            => ['in progress'],
+        'pending'              => ['waiting for support', 'in progress', 'canceled', 'resolved', 'closed'],
+        'waiting for customer' => ['waiting for support', 'in progress', 'escalated', 'pending', 'canceled', 'resolved', 'closed'],
+        'in progress'          => ['waiting for customer', 'escalated', 'pending', 'canceled', 'resolved', 'closed'],
+        'escalated'            => ['in progress', 'waiting for customer', 'pending', 'canceled', 'resolved', 'closed'],
         'canceled'             => ['closed', 'reopened'],
         'resolved'             => ['closed', 'reopened'],
-        'reopened'             => ['waiting for support', 'waiting for customer', 'in progress', 'escalated', 'pending', 'canceled', 'resolved'],
+        'reopened'             => ['waiting for support', 'waiting for customer', 'in progress', 'escalated', 'pending', 'canceled', 'resolved', 'closed'],
         'closed'               => [],
     ];
     $statusMeta = [   // tone (lmr_table.css) + icon
@@ -85,12 +85,20 @@ function tl_sla_state(?mysqli $conn, array $t) {
 }
 
 // SQL ng listahan (iisa para sa page at sa realtime row)
+/* Dagdag na column: sagot ng customer (status options), huling galaw (Archived), nakabinbing reopen request */
+function tl_confirm_col() {
+    require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
+    return "CASE WHEN LOWER(t.status) IN ('canceled', 'resolved', 'closed') THEN NULL ELSE " . tf_confirm_sql('t') . " END AS customer_confirm,
+            " . tf_last_act_sql('t') . " AS last_act,
+            CASE WHEN LOWER(t.status) IN ('resolved', 'closed') THEN " . tf_reopen_sql('t') . " ELSE NULL END AS reopen_reason";
+}
+
 function tl_select_sql() {
     return "
         SELECT t.ticket_id, t.ticket_number, t.user_id, t.ticket_category, t.impact, t.priority,
                t.subject, t.subject_details, t.issue, t.status, t.assigned_to, t.date_created,
                u.fullname AS requester, u.department,
-               a.fullname AS assignee
+               a.fullname AS assignee, " . tl_confirm_col() . "
         FROM ticket_tb t
         LEFT JOIN user_tb u ON u.user_id = t.user_id
         LEFT JOIN user_tb a ON a.user_id = t.assigned_to AND a.user_type = 'admin'
@@ -123,6 +131,10 @@ function tl_row_html(array $t, array $ctx) {
                         'category' => strtolower((string) $t['ticket_category']), 'priority' => $prio,
                         'impact' => strtolower((string) $t['impact']), 'created' => $ts ? date('Y-m-d', $ts) : '',
                         'sla' => tl_sla_state($ctx['conn'] ?? null, $t),
+                        // Archived: walang galaw nang N araw (Settings > Tickets); reopen: may request ang customer
+                        'archived' => isset($ctx['conn'], $t['last_act']) && strtotime((string) $t['last_act']) < time() - tf_archive_days($ctx['conn']) * 86400,
+                        'reopen' => !empty($t['reopen_reason']),
+                        'next' => isset($ctx['conn']) ? tf_next_statuses($status, $statusFlow[$status] ?? [], (string) ($t['customer_confirm'] ?? ''), tf_confirm_mode($ctx['conn'])) : null,
                     ];
                 ?>
                 <?php

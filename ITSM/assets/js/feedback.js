@@ -48,7 +48,7 @@ jQuery(function ($j) {
         $('fbVAsk').hidden = x.status !== 'resolved' || d.confirmed;
         $('fbVAsk').innerHTML = '<span>We marked this as done. Is it working for you now?</span><button type="button" class="btn btn-sm btn-success" data-ok="1">Yes, it works</button><button type="button" class="btn btn-sm btn-outline-secondary" data-ok="0">Still happening</button>';
         $('fbVText').innerHTML = field('Message', d.details) + (d.expected ? field('What you expected', d.expected) : '');
-        $('fbVFiles').innerHTML = d.files.map(shot).join('');
+        $('fbVFiles').innerHTML = d.files.map(shot).join('') + FBX.marksHtml(d.marks);
         $('fbVInfo').innerHTML = field('About', x.type_label) + field('Where', x.area) + (d.impact ? field('Effect on your work', d.impact) : '') + field('Status', x.status_label);
         $('fbVTalk').innerHTML = d.messages.map(talk).join('') || '<div class="text-muted small">No updates yet. We will notify you when there is one.</div>';
         const i = items.findIndex(y => y.id === x.id);

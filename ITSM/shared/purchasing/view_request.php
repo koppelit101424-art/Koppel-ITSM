@@ -1647,7 +1647,7 @@ exit;
                             </div>
 
                             <div class="request-value fw-bold">
-                                <?= htmlspecialchars($lmr_no) ?>
+                                <?= htmlspecialchars(purch_lmr_label($conn, $lmr_no)) /* hindi pa approved: CMPNY-DEPT-YYMM-XXXXX (hindi REQ-…) */ ?>
                             </div>
 
                         </div>

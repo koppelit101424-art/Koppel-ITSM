@@ -75,7 +75,7 @@ item_action_db_strict(true);
 try {
     $conn->begin_transaction();
     foreach ($olds as [$old, $qty]) {
-        $done[] = [$old, $qty, return_line_write($conn, $old, $qty, $date, $oneIss ? '' : $remarks)];
+        $done[] = [$old, $qty, return_line_write($conn, $old, $qty, $date, $oneIss ? '' : $remarks, $remarks)];
     }
     if ($oneIss) issuance_add_return_remarks($conn, $oneIss, $date, $remarks);
     $conn->commit();

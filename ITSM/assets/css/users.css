@@ -174,3 +174,47 @@
     display: inline-block; padding: 0 .4rem; border-radius: 999px; border: 1px dashed #c4b5fd;
     background: #faf5ff; color: #6d28d9; font-size: .68rem; font-weight: 500; line-height: 1.5; white-space: nowrap; cursor: help;
 }
+
+/* ---------- v3.00: DATABASE ACCESS + ACTIVE DIRECTORY (Add / Edit user, admin) ---------- */
+.usr-integ { padding: .85rem 1rem; border: 1px solid #e2e8f0; border-radius: .75rem; background: #f8fafc; }
+.usr-integ .form-switch { display: flex; align-items: flex-start; gap: .6rem; padding-left: 0; margin: 0; flex-wrap: wrap; }
+.usr-integ .form-switch .form-check-input { flex: none; margin: .2rem 0 0; float: none; width: 2.4em; height: 1.3em; cursor: pointer; }
+.usr-integ .form-switch .form-check-label { flex: 1; cursor: pointer; }
+.usr-integ .form-switch .form-check-label b { display: block; font-weight: 600; color: #0f172a; }
+.usr-integ .form-switch .form-check-label small { display: block; color: #64748b; }
+.usr-integ .form-switch .invalid-feedback { flex-basis: 100%; }
+.usr-integ-body { margin-top: .85rem; padding-top: .85rem; border-top: 1px dashed #dbe2ea; }
+.usr-integ-hint { margin: .35rem 0 .6rem; font-size: .8125rem; color: #64748b; }
+.usr-integ-warn { margin: .6rem 0 0; color: #8a4b00; }
+.usr-integ-result { margin-top: .5rem; font-size: .8125rem; font-weight: 600; }
+.usr-integ-result:empty { display: none; }
+.usr-integ-result.is-ok { color: #146c43; }
+.usr-integ-result.is-bad { color: #b42318; }
+
+/* ---------- v3.00: INTEGRATIONS pop-up ---------- */
+.usr-ig-card { padding: 1rem 1.1rem; border: 1px solid #e2e8f0; border-radius: .8rem; margin-bottom: 1rem; }
+.usr-ig-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.usr-ig-head h6 { margin: 0; font-weight: 700; color: #0f172a; }
+.usr-ig-head small { color: #64748b; }
+.usr-ig-head .form-check-input { width: 2.6em; height: 1.4em; cursor: pointer; }
+.usr-ig-checks { list-style: none; margin: .8rem 0; padding: 0; display: grid; gap: .35rem; font-size: .875rem; }
+.usr-ig-checks li { display: flex; gap: .5rem; align-items: flex-start; }
+.usr-ig-checks li.ok i { color: #16a34a; }
+.usr-ig-checks li.bad i { color: #dc2626; }
+.usr-ig-checks li.warn i { color: #94a3b8; }
+.usr-ig-acts { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.usr-ig-msg { font-size: .8125rem; color: #64748b; }
+.usr-ig-msg.is-ok { color: #146c43; font-weight: 600; }
+.usr-ig-msg.is-bad { color: #b42318; font-weight: 600; }
+.usr-ig-setup { margin-top: .8rem; font-size: .85rem; color: #334155; }
+.usr-ig-setup summary { cursor: pointer; font-weight: 600; color: #1E3A8A; }
+.usr-ig-setup ol { margin: .5rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
+.usr-integ-link { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: .85rem; padding-bottom: .85rem; border-bottom: 1px dashed #dbe2ea; }
+.usr-integ-linked { flex-basis: 100%; padding: .6rem .8rem; border-radius: .6rem; background: #eef6ff; border: 1px solid #cfe0f7; font-size: .875rem; color: #0f172a; }
+.usr-db-hide { display: none !important; }
+
+/* Add user: "Ask for a new password at first sign-in" */
+.usr-must-pw { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: .6rem; padding: .6rem .75rem .6rem 2.25rem; }
+.usr-must-pw .form-check-label b { display: block; font-weight: 600; }
+.usr-must-pw .form-check-label small { display: block; color: #64748b; }
+.usr-must-pw .form-check-input:disabled + .form-check-label { opacity: .75; }

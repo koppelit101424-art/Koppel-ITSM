@@ -413,3 +413,63 @@
 .perm-row { grid-template-columns: auto minmax(0, 1fr) 80px minmax(150px, 230px) auto; }
 .perm-row .perm-type { justify-self: center; }
 .perm-row .perm-seg { grid-column: 5; }
+
+/* ===================== @default, groups, right-click, mga user ===================== */
+.perm-lvl-default { background: #ede9fe; color: #5b21b6; }
+.perm-ico-default { background: #ede9fe; color: #5b21b6; }
+/* @default: laging nasa itaas ng listahan */
+.perm-default-btn {
+    box-sizing: border-box; width: calc(100% - 1.2rem) !important; margin: .6rem .6rem .25rem !important;
+    width: 100%; display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; padding: .55rem .65rem;
+    border: 1px dashed #c4b5fd; border-radius: .6rem; background: #faf5ff; text-align: left; color: inherit;
+}
+.perm-default-btn:hover { background: #f3e8ff; }
+.perm-default-btn.active { border-style: solid; border-color: #7c3aed; background: #f3e8ff; box-shadow: 0 0 0 2px rgba(124, 58, 237, .15); }
+.perm-default-ico { width: 2rem; height: 2rem; flex: 0 0 2rem; display: grid; place-items: center; border-radius: 50%; background: #ede9fe; color: #6d28d9; }
+.perm-default-btn .perm-subject-txt { flex: 1 1 auto; min-width: 0; }
+/* "N users": puwedeng i-click */
+.perm-users-link { color: #1d4ed8; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; }
+.perm-users-link:hover { color: #1e3a8a; text-decoration-style: solid; }
+.perm-users-link:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+/* Checkbox sa tabi ng ⋮⋮ */
+.perm-sel { flex: 0 0 auto; margin: 0 .1rem 0 .25rem; cursor: pointer; }
+.perm-subject-row.is-picked { background: #eff6ff; }
+.perm-subject-row.in-group { padding-left: .55rem; border-left: 2px solid #c7d2fe; margin-left: .35rem; }
+/* Header ng group */
+.perm-group-head {
+    display: flex; align-items: center; gap: .4rem; margin: .5rem 0 .15rem; padding: .25rem .45rem;
+    font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #4338ca;
+    border-radius: .4rem; cursor: context-menu; user-select: none;
+}
+.perm-group-head span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-group-head small { font-weight: 600; color: #64748b; }
+.perm-group-head:hover { background: #eef2ff; }
+.perm-group-head.is-other { color: #64748b; cursor: default; }
+.perm-group-head.is-other:hover { background: transparent; }
+.perm-group-head:focus-visible { outline: 2px solid #93c5fd; }
+/* Right-click menu */
+.perm-cmenu {
+    position: fixed; z-index: 1080; min-width: 220px; max-width: 300px; padding: .35rem; background: #fff;
+    border: 1px solid #e2e8f0; border-radius: .6rem; box-shadow: 0 12px 30px rgba(15, 23, 42, .18);
+}
+.perm-cmenu[hidden] { display: none; }
+.perm-cm-title { padding: .3rem .55rem .4rem; font-size: .78rem; font-weight: 700; color: #0f172a; border-bottom: 1px solid #f1f5f9; margin-bottom: .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-cm-sub { padding: .15rem .55rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #94a3b8; }
+.perm-cmenu hr { margin: .3rem 0; border-color: #e2e8f0; opacity: 1; }
+.perm-cm-item {
+    width: 100%; display: flex; align-items: center; gap: .55rem; padding: .38rem .55rem; border: 0; border-radius: .4rem;
+    background: transparent; font-size: .85rem; color: #1e293b; text-align: left;
+}
+.perm-cm-item i { width: 1rem; color: #64748b; }
+.perm-cm-item span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-cm-item:hover:not([disabled]), .perm-cm-item:focus-visible { background: #eff6ff; outline: none; }
+.perm-cm-item[disabled] { opacity: .45; }
+.perm-cm-item.is-danger, .perm-cm-item.is-danger i { color: #b91c1c; }
+.perm-cm-item.is-danger:hover { background: #fef2f2; }
+/* Mga user (modal) */
+.perm-users-list { display: flex; flex-direction: column; gap: .25rem; }
+.perm-user-item { display: flex; align-items: center; gap: .6rem; padding: .45rem .55rem; border: 1px solid #f1f5f9; border-radius: .5rem; }
+.perm-user-av { width: 2rem; height: 2rem; flex: 0 0 2rem; display: grid; place-items: center; border-radius: 50%; background: #e0e7ff; color: #3730a3; font-size: .72rem; font-weight: 700; }
+.perm-user-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.perm-user-txt b { font-size: .88rem; }
+.perm-user-txt small { color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

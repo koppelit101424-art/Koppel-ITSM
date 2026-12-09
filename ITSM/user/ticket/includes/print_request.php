@@ -14,13 +14,16 @@ $fullname = $_SESSION['fullname'];
 // IT reco box (huling column): IT users lang
 require_once __DIR__ . '/../../../shared/helpers/it_user.php';
 $itBox = itsm_is_it_user($conn, (int) ($_SESSION['user_id'] ?? 0));
-require_once __DIR__ . '/../../../shared/helpers/lmr_old_unit.php';   // laman ng IT box: date of purchase + For purchase / For issuance
+require_once __DIR__ . '/../../../shared/helpers/lmr_old_unit.php';
+// v3.xx: signature over printed name (Pre-approver / IT Supervisor)
+require_once __DIR__ . '/../../../shared/helpers/lmr_approval.php';
 // ✅ Get LMR No from URL (not request_id)
 $lmr_no = trim($_GET['lmr_no'] ?? '');
 
 if (empty($lmr_no)) {
     die('LMR No is required.');
 }
+$laSig = la_print_overlay($conn, $lmr_no);
 
 // ✅ Fetch ALL rows with this LMR No
 $sql = "SELECT * FROM request_tb WHERE lmr_no = ? ORDER BY request_id ASC";
@@ -153,7 +156,10 @@ $recStmt->close();
     table td {
     white-space: pre-wrap;
 }
+    /* Landscape bilang default; ang laki ng papel ay nasa print dialog pa rin (A4, Letter o Legal) */
+    @page { size: landscape; margin: 10mm; }
   </style>
+  <?= $laSig['css'] ?>
 </head>
 <body>
   <div class="">
@@ -220,6 +226,7 @@ $recStmt->close();
       </tbody>
         
     </table>
+    <?= $laSig['open'] ?>
     <table style="border-top: none;">
       <tr class="f">
             <td colspan="2">PREPARED BY: </td>
@@ -276,8 +283,8 @@ $recStmt->close();
             <td class="distributions">Original Copy (Purchasing Dept.) <br> Duplicate Copy (Requititioning Dept) </td>
         </tr>      
         <tr class="l">
-            <td colspan="2"> Date:<?= $shared['date_created'] ?></td>
-            <td>  Date</td>
+            <td colspan="2"> Date:<?= $laSig['date']('pre') ?: $shared['date_created'] ?></td>
+            <td>  Date<?= ($d = $laSig['date']('sup')) !== '' ? ':' . $d : '' ?></td>
             <td>  Date</td>
             <td>  Date</td>
             <td class="distribution">  Date</td>
@@ -286,15 +293,11 @@ $recStmt->close();
             <td class="distribution"></td>
         </tr>
     </table>
+    <?= $laSig['close'] ?>
 
   </div>
 
-<script>
-  // Auto print on page load
-  window.onload = function() {
-    window.print();
-  };
-</script>
+<?= $laSig['js'] /* auto print kapag loaded na ang mga signature (walang print sa map mode) */ ?>
 </body>
 </html>
 <?php $conn->close(); ?>

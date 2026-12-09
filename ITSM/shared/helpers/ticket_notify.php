@@ -81,6 +81,12 @@ if (!function_exists('tn_event')) {
     {
         $res = $conn->query("SELECT user_id FROM user_tb WHERE is_active = 1 AND user_type IN ('admin', 'agent', 'manager')");
         $ids = array_map('intval', array_column($res ? $res->fetch_all(MYSQLI_ASSOC) : [], 'user_id'));
+        // Settings > Tickets "assigned": may assignee na -> siya lang ang aabisuhan (ticket_flow.php)
+        require_once __DIR__ . '/ticket_flow.php';
+        if (tf_visibility_mode($conn) === 'assigned' && !tf_is_unassigned($t['assigned_to'] ?? 0)) {
+            $assigned = (int) $t['assigned_to'];
+            return in_array($assigned, $ids, true) ? [$assigned] : [];
+        }
         $enforced = function_exists('perm_module_of') && in_array(perm_module_of('atickets.view_all'), perm_enforced_real($conn), true);
         if (!$enforced) return $ids;
         $assigned = (int) ($t['assigned_to'] ?? 0);
@@ -170,6 +176,8 @@ if (!function_exists('tn_event')) {
                 case 'status':      $what = 'changed the status to ' . ucwords($val); break;
                 case 'assigned_to': $what = 'assigned the ticket to ' . ($val !== '' ? $val : 'someone'); break;
                 case 'priority':    $what = 'changed the priority to ' . ucfirst($val); break;
+                case 'reopen_request':  $what = 'asked to reopen the ticket'; break;
+                case 'reopen_decision': $what = strtolower($val) === 'declined' ? 'declined the request to reopen' : 'reopened the ticket'; break;
                 default:            $what = 'updated the ' . str_replace(['ticket_', '_'], ['', ' '], $field);
             }
             notif_push($conn, $actorId === $requester ? $handlers : [$requester, $assigned], 'ticket_activity', $ticketId, $actorId, $label, $who . ' ' . $what);

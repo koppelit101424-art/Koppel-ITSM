@@ -156,8 +156,13 @@ if (!function_exists('purch_viewer')) {
         $v['can_comment']   = purch_can($conn, 'purch.comment');
         $v['can_goods']     = purch_can($conn, 'purch.goods');
         $v['can_print']     = purch_can($conn, 'purch.print');
+        $v['can_archive']   = $isPurch && purch_can($conn, 'purch.update', $isPurch);   // manual Archive / Unarchive
         $v['can_export']    = purch_can($conn, 'purch.export');
         $v['can_settings']  = purch_can($conn, 'purch.settings', $isPurch);
+        // PURCHASING LMR APPROVAL: staff = naka-assign lang; Pending = Approver lang (admin: lahat)
+        require_once __DIR__ . '/purch_approval.php';
+        $v['is_admin'] = $isAdmin;
+        $v['pa']       = pa_view($conn, $uid, $isAdmin, $isPurchDept);
         return $v;
     }
 
@@ -186,10 +191,18 @@ if (!function_exists('purch_viewer')) {
 
         // Saklaw (purch_viewer): all | group | dept | own | none
         $scope = $viewer['scope'] ?? ($viewer['is_purchasing'] ? ($viewer['is_admin_portal'] ? 'all' : 'group') : 'dept');
-        if ($scope === 'none') {
+        $hdr   = purch_lmr_schema($conn);
+        require_once __DIR__ . '/purch_approval.php';            // pa_view_sql(), pa_it_col()
+        if ($hdr) pa_schema($conn);                              // purch_approval_tb (huling pirma)
+        $pa    = $hdr ? ($viewer['pa'] ?? ['on' => false]) : ['on' => false];   // approval (purch_approval.php)
+        $paMore = $pa['on'] && ($pa['approve'] || $pa['sign'] || !empty($pa['heads']) || !empty($pa['asked_me']));   // Approver / dept head: may makikita kahit walang saklaw
+        if ($pa['on'] && $pa['staff'] && $scope !== 'none') $scope = 'all';    // Purchasing staff: lahat ng naka-assign sa kanya (kahit ibang company)
+        if ($scope === 'none' && !$paMore) {
             return [];                                           // walang permission na makakita
         }
-        if ($scope === 'group') {
+        if ($scope === 'none') {
+            $where[] = '0';
+        } elseif ($scope === 'group') {
             $companies = purch_company_group($viewer['company']);
             if (!$companies) {
                 return [];                                       // walang grupo: walang makikita
@@ -208,6 +221,12 @@ if (!function_exists('purch_viewer')) {
             $types  .= 'ii';
             array_push($params, (int) $viewer['user_id'], (int) $viewer['user_id']);
         }
+        if ($pa['on']) {                                         // saklaw + approval -> iisang kondisyon
+            [$paSql, $paT, $paP] = pa_view_sql($conn, $pa, (int) $viewer['user_id'], $where ? implode(' AND ', $where) : '1');
+            $where  = [$paSql];
+            $types .= $paT;
+            array_push($params, ...$paP);
+        }
 
         $ids = array_values(array_filter(array_map('intval', $ids), static fn($i) => $i > 0));
         if ($ids) {
@@ -219,8 +238,7 @@ if (!function_exists('purch_viewer')) {
             $types  .= str_repeat('s', count($lmrNos));
             array_push($params, ...$lmrNos);
         }
-        // Isang row bawat LMR: requester ng LMR (kapag handa ang structure)
-        $hdr = purch_lmr_schema($conn);
+        // Isang row bawat LMR: requester ng LMR (kapag handa ang structure) -> $hdr (itaas)
 
         $sql = "SELECT r.request_id, r.user_id, r.lmr_no, r.department, r.item, r.category_id,
                        rc.category_name, r.description, r.quantity, r.UoM, r.date_needed, r.remarks,
@@ -230,10 +248,19 @@ if (!function_exists('purch_viewer')) {
                        " . ($hdr && purch_lmr_has_project($conn) ? 'h.project_customer,' : 'NULL AS project_customer,') . "
                        " . ($hdr && purch_lmr_has_prepared($conn) ? 'h.prepared_by,' : 'NULL AS prepared_by,') . "
                        " . ($hdr && purch_lmr_has_ref($conn) ? 'h.ref_no,' : 'NULL AS ref_no,') . "
+                       " . ($hdr ? 'h.department AS lmr_department,' : 'NULL AS lmr_department,') . "
+                       " . ($hdr && pa_it_col($conn) ? 'h.it_lmr_no,' : 'NULL AS it_lmr_no,') . "
                        u.fullname  AS requestor_name,
                        COALESCE(ru.company, u.company) AS company,
                        pu.fullname AS purchaser_fullname,
-                       r.date_updated, f.final_at, f.rejected_at, f.cancelled_at
+                       r.date_updated, f.final_at, f.rejected_at, f.cancelled_at,
+                       " . ($hdr && purch_archive_col($conn) ? 'h.archived_at,' : 'NULL AS archived_at,') . "
+                       " . ($hdr ? pa_awaiting_sql($conn) . ' AS appr_wait,' : '0 AS appr_wait,') . "
+                       -- Huling galaw (Archived / Active): history (status, purchaser, order, PO no., comment,
+                       -- bulk, cancel, bura ng item), attachment, PO attachment, pirma ng LMR
+                       GREATEST(r.date_created, COALESCE(hl.last_at, r.date_created), COALESCE(al.last_at, r.date_created),
+                                COALESCE(pl.last_at, r.date_created)"
+             . ($hdr ? ', COALESCE(sl.last_at, r.date_created)' : '') . ") AS last_at
                 FROM purch_request_tb r
                 LEFT JOIN user_tb u              ON u.user_id = r.created_by
                 LEFT JOIN user_tb ru             ON ru.user_id = r.user_id          -- requestor
@@ -246,8 +273,12 @@ if (!function_exists('purch_viewer')) {
                              FROM (SELECT request_id, date_created, LOWER(JSON_VALUE(changes_json, '$.status.new')) AS st
                                      FROM purch_request_history_tb) s
                             WHERE s.st IN ('final po approved', 'rejected', 'cancelled')
-                            GROUP BY s.request_id) f ON f.request_id = r.request_id"
-             . ($hdr ? ' LEFT JOIN purch_lmr_tb h ON h.lmr_id = r.lmr_id' : '')
+                            GROUP BY s.request_id) f ON f.request_id = r.request_id
+                LEFT JOIN (SELECT request_id, MAX(date_created) AS last_at FROM purch_request_history_tb GROUP BY request_id) hl ON hl.request_id = r.request_id
+                LEFT JOIN (SELECT request_id, MAX(date_uploaded) AS last_at FROM purch_request_attachments GROUP BY request_id) al ON al.request_id = r.request_id
+                LEFT JOIN (SELECT request_id, MAX(date_uploaded) AS last_at FROM po_attachment GROUP BY request_id) pl ON pl.request_id = r.request_id"
+             . ($hdr ? ' LEFT JOIN purch_lmr_tb h ON h.lmr_id = r.lmr_id'
+                     . ' LEFT JOIN (SELECT lmr_id, MAX(signed_at) AS last_at FROM purch_approval_tb GROUP BY lmr_id) sl ON sl.lmr_id = r.lmr_id' : '')
              . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
              . ' ORDER BY r.date_created ASC, r.request_id ASC';
 
@@ -389,14 +420,23 @@ if (!function_exists('purch_viewer')) {
             'created'        => purch_date($row['date_created']),
             'created_iso'    => $iso($row['date_created']),
             'created_raw'    => (string) $row['date_created'],
+            'last_iso'       => $iso($row['last_at'] ?? '') ?: $iso($row['date_created']),   // huling galaw (Archived tab)
             'needed'         => purch_date($row['date_needed']),
             'needed_iso'     => $iso($row['date_needed']),
             // Humihinto sa araw na naging Final PO Approved (kasama ang Closed na dumaan dito), Rejected o Cancelled
             // days_end: 'done' = Final PO (berde) | 'ended' = Rejected / Cancelled (abo) | '' = tuloy ang bilang
             'days'           => purch_working_days($row['date_created'], $doneAt),
             'days_end'       => $doneAt === null ? '' : (in_array($status, ['rejected', 'cancelled'], true) ? 'ended' : 'done'),
-            // Edit: sariling Pending lang, at sa user portal lang (walang route sa admin)
-            'can_edit'       => $mine && $status === 'pending' && !$viewer['is_admin_portal'],
+            // Edit LMR (edit_lmr.php): ang gumawa o ang requestor, Pending, user at admin portal.
+            // Ang buong LMR ay puwede lang kapag LAHAT ng item ay can_edit (purch_lmr.js).
+            'can_edit'       => $own && $status === 'pending' && !empty($viewer['can_edit_own'])
+                                && (int) ($row['lmr_id'] ?? 0) > 0 && trim((string) ($row['it_lmr_no'] ?? '')) === '',
+            // Bakit hindi puwedeng i-edit (menu); '' = puwede
+            'edit_why'       => !$own ? 'Only the creator or the requestor can edit'
+                              : ($status !== 'pending' ? 'Only Pending can be edited'
+                              : (empty($viewer['can_edit_own']) ? 'You have no permission to edit'
+                              : ((int) ($row['lmr_id'] ?? 0) <= 0 ? 'This older LMR cannot be edited'
+                              : (trim((string) ($row['it_lmr_no'] ?? '')) !== '' ? 'Made from IT LMR ' . trim((string) $row['it_lmr_no']) . ' (its form is the signed one)' : '')))),
             // Cancel: ang requestor o ang gumawa, habang Pending (cancel_lmr.php)
             'can_cancel'     => $viewer['can_cancel_own'] && $status === 'pending' && $own,
             // Bakit hindi puwedeng i-cancel (menu); '' = puwede
@@ -408,6 +448,14 @@ if (!function_exists('purch_viewer')) {
             'can_update'     => $viewer['is_purchasing'] && in_array($status, purch_selectable_statuses(), true),
             // Print: sinumang may permission, kasama ang Purchasing (dati: nakatago sa Purchasing)
             'can_print'      => !$viewer['is_purchasing'] || $viewer['can_print'],
+            // Hinihintay pa ang pirma ng Approver (kahit umusad na ang status): Pending tab, walang LMR No.
+            'appr_wait'      => !empty($row['appr_wait']),
+            // Manual na Archive (right-click > Archive); hanggang i-Unarchive
+            'archived'       => !empty($row['archived_at']),
+            'can_archive'    => !empty($viewer['can_archive']) && (int) ($row['lmr_id'] ?? 0) > 0,
+            // Ask for signature: may humiling na pumirma ako (For My Signature tab) / puwede akong humiling
+            'ask_me'         => (bool) array_filter($viewer['pa']['asked'][(int) ($row['lmr_id'] ?? 0)] ?? [], static fn($u) => in_array((int) $viewer['user_id'], $u, true)),
+            'can_ask'        => (int) ($row['lmr_id'] ?? 0) > 0 && ($viewer['is_purchasing'] || $own),
         ];
     }
 
@@ -488,20 +536,28 @@ if (!function_exists('purch_viewer')) {
 
         $json   = $h(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $search = $h(($first['lmr_label'] !== $lmr ? $lmr . ' ' : '') . implode(' ', array_map(static fn($d) => $d['item'] . ' ' . $d['po'] . ' ' . $d['category'] . ' ' . $d['description'] . ' ' . $d['purchaser'], $data)));
-        // Cancel LMR: lahat ng item na hindi pa cancelled ay puwede niyang kanselahin
-        $live   = array_filter($data, static fn($d) => $d['status'] !== 'cancelled');
-        $cancel = $live && !array_filter($live, static fn($d) => !$d['can_cancel']);
-        $why    = $live ? (array_values(array_filter(array_column($live, 'cancel_why')))[0] ?? '') : 'Already cancelled';
-        $menu = '<li><a class="dropdown-item" href="#" data-purch-action="view"><i class="fas fa-eye me-2 text-secondary"></i>View details</a></li>'
-              . ($n > 1 ? '<li><a class="dropdown-item" href="#" data-purch-action="expand"><i class="fas fa-list me-2 text-secondary"></i>Show the ' . $n . ' items</a></li>' : '')
-              . ($n === 1 && $first['can_edit'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.edit_own') . ' href="?page=ticket/includes/edit_request&request_id=' . $first['id'] . '"><i class="fas fa-pen me-2 text-primary"></i>Edit</a></li>' : '')
-              . ($first['can_print'] ? '<li><a class="dropdown-item"' . purch_perm_attr('purch.print') . ' href="#" data-purch-action="print"><i class="fas fa-print me-2 text-secondary"></i>Print LMR</a></li>' : '')
-              . '<li><hr class="dropdown-divider"></li>'
-              . ($cancel ? '<li><a class="dropdown-item text-danger"' . purch_perm_attr('purch.cancel_own') . ' href="#" data-purch-action="cancel"><i class="fas fa-ban me-2"></i>Cancel LMR</a></li>'
-                         : '<li><span class="dropdown-item disabled" aria-disabled="true"><i class="fas fa-ban me-2"></i>Cancel LMR<small class="purch-why">' . $h($why) . '</small></span></li>')
-              . ($viewer['can_delete'] ? '<li><a class="dropdown-item text-danger" href="#" data-purch-action="delete"><i class="fas fa-trash me-2"></i>Delete LMR</a></li>' : '');
 
-        $html = '<tr data-lmr="' . $h($lmr) . '" data-request-id="' . $first['id'] . '" data-items="' . $json . '">';
+        // PURCHASING LMR APPROVAL: Approve / Sign button kapag siya ang hinihintay na pumirma
+        $pa     = $viewer['pa'] ?? [];
+        $paLmr  = (int) ($items[0]['lmr_id'] ?? 0);
+        $paCtx  = pa_ctx_row($items, $pa) + ['awaiting' => (bool) array_filter($data, static fn($d) => $d['appr_wait'])];
+        $paOpen = ($paLmr && !empty($pa['active']))                                   // mga hakbang na bukas (bago ma-approve: ilan sabay)
+                ? pa_open_of(array_column($data, 'status'), $pa['have'][$paLmr] ?? [], $pa['lists'], $paCtx) : [];
+        $paWait = in_array('approve', $paOpen, true) ? 'approve' : ($paOpen[0] ?? '');   // ang hinihintay (Approver lang ang required)
+        $paNext = pa_my_stage($paOpen, (int) $viewer['user_id'], $paCtx, $pa['lists']);   // siya ang pipirma
+        $paBtn  = $paNext === '' ? '' : '<button type="button" class="pa-row-btn' . ($paNext === 'approve' ? ' is-approve' : '') . '" data-pa-open data-lmr-id="' . $paLmr . '" data-stage="' . $paNext . '"'
+                . ' title="' . $h(pa_stages()[$paNext]['label'] . ': review and sign') . '"><i class="bi ' . ($paNext === 'approve' ? 'bi-check2-circle' : 'bi-pen') . '"></i>' . $h(pa_stages()[$paNext]['verb']) . '</button>';
+
+        // ✓ + buong pangalan ng pumirma (kapareho ng IT LMR); nasa title ang hakbang at petsa
+        $paDone = '';
+        foreach (['prepared' => 'Prepared', 'checked' => 'Checked', 'approve' => 'Approved', 'canvass' => 'Canvassed', 'canvass_ok' => 'Canvass approved'] as $k => $w) {
+            $a = $paLmr ? ($pa['have'][$paLmr][$k] ?? null) : null;
+            if (!is_array($a)) continue;
+            $paDone .= '<div class="lmr-sub la-done" title="' . $h($w . ' by ' . $a['name'] . ' · ' . date('M j, Y g:i A', strtotime($a['at']))) . '">'
+                     . '<i class="bi ' . ($k === 'approve' ? 'bi-patch-check' : 'bi-check2-circle') . '"></i> ' . $h($a['name']) . '</div>';
+        }
+
+        $html = '<tr data-lmr="' . $h($lmr) . '" data-request-id="' . $first['id'] . '" data-items="' . $json . '"' . ($paNext !== '' ? ' data-pa-stage="' . $paNext . '"' : '') . '>';
         if ($viewer['is_purchasing']) {
             $html .= '<td class="inv-check-cell"><input type="checkbox" class="form-check-input purch-lmr-check" aria-label="Select all ' . $n . ' item(s) of ' . $h($lmr) . '"></td>';
         }
@@ -522,19 +578,76 @@ if (!function_exists('purch_viewer')) {
             . '<td>' . (count($purchasers) === 1 && $purchasers[0] === 'Unassigned' ? '<span class="purch-unassigned">Unassigned</span>'
                       : ($purchasers ? $h($purchasers[0]) . (count($purchasers) > 1 ? '<div class="lmr-sub">+ ' . (count($purchasers) - 1) . ' more</div>' : '') : $dash)) . '</td>'
             . '<td data-order="' . ($prank[$topPrio] ?? 9) . '">' . ($topPrio !== '' ? $pill($topPrioItem['priority_tone'], $topPrioItem['priority_label']) : $dash) . '</td>'
-            . '<td data-order="' . ($ranks[$least] ?? 99) . '"' . ($n > 1 ? ' title="' . $h($stTitle) . '"' : '') . '>'
+            // Walang "Waiting: …" badge (masikip): nasa title (hover) na lang ng status
+            . '<td data-order="' . ($ranks[$least] ?? 99) . '"' . (($stHover = trim(($n > 1 ? $stTitle : '') . (in_array($paWait, ['prepared', 'checked', 'approve'], true) ? ($n > 1 ? ' · ' : '') . 'Waiting: ' . pa_stages()[$paWait]['label'] : ''))) !== '' ? ' title="' . $h($stHover) . '"' : '') . '>'
             .     $pill($leastItem['status_tone'], $leastItem['status_label'])
+            .     $paDone
             .     (count($statuses) > 1 ? '<div class="lmr-sub purch-mixed"><i class="bi bi-layers me-1"></i>' . count($statuses) . ' statuses</div>'
                     : ($first['order_status'] !== 'n/a' && $n === 1 ? '<div class="lmr-sub purch-order-sub">' . $h($first['order_label']) . '</div>' : '')) . '</td>'
             . '<td class="inv-xcol">' . ($orders ? $h(implode(', ', $orders)) : $dash) . '</td>'
             . '<td class="inv-xcol" data-order="' . $h($first['created_raw']) . '">' . $h($first['created']) . '</td>'
             . '<td data-order="' . $days . '"><span class="purch-days' . ($daysEnd !== '' ? ' is-' . $daysEnd : ($days > 15 ? ' is-late' : '')) . '" title="' . (['done' => 'Working days from creation to Final PO Approved (Mon–Fri). No longer counting.', 'ended' => 'Working days until it was rejected or cancelled (Mon–Fri). No longer counting.'][$daysEnd] ?? 'Working days since the request was created (Mon–Fri)') . '">' . $days . ' day' . ($days === 1 ? '' : 's') . '</span></td>'
             . '<td data-order="' . $h($neededIso) . '">' . $h($neededLbl) . '</td>'
-            . '<td class="lmr-actions-cell"><div class="dropdown">'
-            .   '<button type="button" class="lmr-act-btn" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" aria-label="Actions for ' . $h($lmr) . '" title="Actions"><i class="bi bi-three-dots-vertical"></i></button>'
-            .   '<ul class="dropdown-menu dropdown-menu-end shadow-sm">' . $menu . '</ul>'
-            . '</div></td>'
+            // Wala nang ⋮: lahat ng action ay nasa right-click menu (purch_lmr.js) at sa pag-click ng row (View details)
+            . '<td class="lmr-actions-cell">' . $paBtn . '</td>'
             . '</tr>';
         return $html;
+    }
+}
+
+if (!function_exists('purch_archive_col')) {
+    /*
+     * May purch_lmr_tb.archived_at na ba (manual na Archive). $create = gawin kapag wala
+     * (additive: ADD COLUMN lang). Huwag gawin sa loob ng transaction (implicit commit ang ALTER).
+     */
+    function purch_archive_col(mysqli $conn, bool $create = false): bool
+    {
+        static $has = null;
+        if ($has === null || ($create && !$has)) {
+            $r = $conn->query("SHOW COLUMNS FROM purch_lmr_tb LIKE 'archived_at'");
+            $has = $r && $r->num_rows > 0;
+            if (!$has && $create) {
+                $has = (bool) $conn->query('ALTER TABLE purch_lmr_tb ADD COLUMN IF NOT EXISTS archived_at DATETIME NULL DEFAULT NULL, ADD COLUMN IF NOT EXISTS archived_by INT NULL DEFAULT NULL');
+            }
+        }
+        return $has;
+    }
+}
+
+if (!function_exists('purch_tab_of')) {
+    /* Ilang araw na WALANG GALAW bago mapunta sa Archived (hindi pa Closed) */
+    function purch_archive_days(): int
+    {
+        return 30;
+    }
+
+    /*
+     * Tab ng isang LMR sa Purchasing LMR table (kapareho ng bucket() sa assets/js/purch_tabs.js).
+     *   Pending  -> may item na Pending, O hindi pa approved (appr_wait; puwede nang umusad ang status)
+     *   Rejected -> lahat ng item ay Rejected / Cancelled
+     *   Closed   -> tapos na (status o order status "closed"; ang iba ay Rejected / Cancelled lang)
+     *   Archived -> naka-Archive (manual, right-click hanggang Unarchive), O
+     *               hindi pa tapos at 30 araw (purch_archive_days) nang walang galaw
+     *               (huling update, history, attachment o pirma ng KAHIT ANONG item)
+     *   Active   -> ang iba (may galaw sa loob ng 30 araw; 'ongoing' ang susi)
+     * DATA  : mga item ng LMR (status, order_status, last_iso o created_iso)
+     * OUTPUT: pending | ongoing | rejected | closed | archived
+     */
+    function purch_tab_of(array $items): string
+    {
+        $sts = array_unique(array_map(static function ($r) {
+            $s = strtolower(trim((string) ($r['status'] ?? '')));
+            return strtolower(trim((string) ($r['order_status'] ?? ''))) === 'closed' ? 'closed' : $s;
+        }, $items));
+        if (!array_diff($sts, ['rejected', 'cancelled', 'closed'])) return in_array('closed', $sts, true) ? 'closed' : 'rejected';
+        // Manual na Archive: Archived hanggang i-Unarchive (hindi para sa tapos na: Closed / Rejected)
+        $manual = (bool) array_filter($items, static fn($r) => !empty($r['archived']) || !empty($r['archived_at']));
+        if ($manual) return 'archived';
+        // Hindi pa approved (kahit umusad na ang status, hal. Canvassing): Pending pa rin
+        if (in_array('pending', $sts, true) || array_filter($items, static fn($r) => !empty($r['appr_wait']))) return 'pending';
+        $dates = array_filter(array_map(static fn($r) => substr((string) ($r['last_iso'] ?? $r['created_iso'] ?? $r['date_created'] ?? ''), 0, 10), $items));
+        $last = $dates ? max($dates) : '';
+        $age = $last !== '' && ($t = strtotime($last)) ? (int) floor((strtotime('today') - $t) / 86400) : 0;
+        return $age >= purch_archive_days() ? 'archived' : 'ongoing';
     }
 }

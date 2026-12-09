@@ -118,6 +118,8 @@ if (!$stmt->execute()) {
 
 // Realtime: lumabas agad sa admin list at sa My Tickets ng user
 require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
+tf_auto_assign($conn, (int) $stmt->insert_id);   // Round robin (Settings > Tickets)
 tv_notify((int) $stmt->insert_id, 'new', $conn);
 
 // Return success

@@ -7,7 +7,7 @@
  *                at palit ng petsa; naka-update ang URL, gumagana ang Back / Forward
  *              - "Custom" chip -> focus sa petsa
  *              - click sa Met / Failed -> pop-up na listahan ng ticket (AJAX):
- *                response at resolution vs target (bar), rating, at
+ *                response at resolution vs target (bar), at
  *                status timeline kapag binuksan ang ticket
  *              - search sa loob ng pop-up
  *  GAMIT   : <script src="../assets/js/sla.js"></script> pagkatapos ng window.SLA_PAGE
@@ -123,12 +123,6 @@
             <span class="sla-bar sla-t-${tone}"><span style="width:${pct}%"></span></span>
         </div>`;
     }
-    function stars(n) {
-        if (!n) return '<small class="text-muted">Not rated</small>';
-        let o = '';
-        for (let i = 1; i <= 5; i++) o += `<i class="${i <= n ? 'fa-solid' : 'fa-regular'} fa-star"></i>`;
-        return `<span class="sla-stars sm">${o}</span>`;
-    }
     function timeline(logs) {
         if (!logs || !logs.length) return '<div class="text-muted small p-2">No status changes recorded.</div>';
         return `<ol class="sla-tl">${logs.map(l => `
@@ -154,7 +148,6 @@
                     <span class="sla-pill"><span></span>${esc(cap(t.priority))}</span>
                     <span class="sla-tk-subj text-truncate"><b>${esc(t.subject)}</b>${t.details ? ' · ' + esc(t.details) : ''}</span>
                     <span class="ms-auto d-flex align-items-center gap-2 flex-none">
-                        ${stars(t.rating)}
                         <span class="sla-badge ${t.met ? 'is-met' : 'is-failed'}">${t.met ? 'Met' : 'Failed'}</span>
                         <i class="fa-solid fa-chevron-down sla-tk-caret"></i>
                     </span>

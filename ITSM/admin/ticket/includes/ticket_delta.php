@@ -16,6 +16,7 @@ require_once __DIR__ . '/admin_ticket_helpers.php';
 
 $me        = (int) $_SESSION['user_id'];
 $ticket_id = (int) ($_GET['ticket_id'] ?? 0);
+tf_sweep($conn, $ticket_id);   // 10 minutong walang sagot ang customer -> waiting for customer (fallback ng cron)
 session_write_close();
 
 $t = atv_ticket($conn, $ticket_id, $me);

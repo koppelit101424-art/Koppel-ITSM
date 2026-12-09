@@ -81,6 +81,10 @@ foreach (array_slice($events, 0, 60) as $ev) {
         case 'submit':
             $desc = 'submitted the form ' . $q($label ?: 'form') . $where;
             break;
+        case 'js_error':                                            // page_nav.js: error ng script pagkatapos lumipat ng page (kaya nag-reload)
+            $level = 'error';
+            $desc = 'had a page script error (the page reloaded): ' . $show($to) . $where;
+            break;
         case 'validation':
             $level = 'warning';
             $desc = 'got a form error on ' . $q($field ?: 'a field') . ': ' . $show($to) . $where;

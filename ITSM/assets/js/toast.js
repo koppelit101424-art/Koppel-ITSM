@@ -161,6 +161,39 @@
 
     window.showToast = showToast;
 
+    /* ---------- STAGING: dummy email (shared/helpers/mailer.php) ----------
+       Sa staging, walang totoong email. Ipinapakita bilang toast:
+         AJAX (fetch / jQuery) -> header X-ITSM-Dummy-Mail
+         ibang page            -> itsmDummyMail([...]) mula sa index.php (session)
+       Isang beses lang bawat email (id sa sessionStorage). */
+    let seenMail;
+    try { seenMail = new Set(JSON.parse(sessionStorage.getItem('itsmDummySeen') || '[]')); } catch (_) { seenMail = new Set(); }
+    function dummyMail(list) {
+        (list || []).forEach(m => {
+            if (!m || !m.id || seenMail.has(m.id)) return;
+            seenMail.add(m.id);
+            showToast('Staging: dummy email only, nothing was sent. To: ' + (m.to || '—') + (m.subject ? ' · ' + m.subject : ''), 'info');
+        });
+        try { sessionStorage.setItem('itsmDummySeen', JSON.stringify([...seenMail].slice(-50))); } catch (_) { /* private mode */ }
+    }
+    window.itsmDummyMail = dummyMail;
+    const readMailHeader = v => { if (v) { try { dummyMail(JSON.parse(decodeURIComponent(v))); } catch (_) { /* sira */ } } };
+    if (window.fetch && !window.fetch._itsmMail) {
+        const f0 = window.fetch;
+        window.fetch = function () {
+            return f0.apply(this, arguments).then(r => { try { readMailHeader(r.headers.get('X-ITSM-Dummy-Mail')); } catch (_) { /* opaque */ } return r; });
+        };
+        window.fetch._itsmMail = true;
+    }
+    if (window.XMLHttpRequest && !XMLHttpRequest.prototype._itsmMail) {
+        const s0 = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function () {
+            this.addEventListener('load', () => { try { readMailHeader(this.getResponseHeader('X-ITSM-Dummy-Mail')); } catch (_) { /* wala */ } });
+            return s0.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype._itsmMail = true;
+    }
+
     // Mga mensaheng galing sa server: ?msg= at mga .alert sa page
     // (pagka-load, at pagkalipat ng page nang walang reload: assets/js/page_nav.js)
     function fromServer(e) {

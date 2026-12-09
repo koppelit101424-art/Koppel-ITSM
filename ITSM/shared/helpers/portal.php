@@ -44,7 +44,7 @@ if (!function_exists('itsm_portal_of')) {
     function itsm_full_url(string $path): string
     {
         $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
-        if (!in_array($host, ['115.88.1.63', 'portal.koppel-itsm.local'], true)) $host = '115.88.1.63';
+        if (!in_array($host, ['115.88.1.63', 'portal.koppel-itsm.local', 'itsm.koppel.local'], true)) $host = '115.88.1.63';   // itsm.koppel.local: para sa Windows sign-in (Kerberos)
         return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . $host . itsm_url($path);
     }
 
@@ -105,6 +105,7 @@ if (!function_exists('itsm_portal_of')) {
         session_destroy();
         session_id('');
         setcookie(session_name(), '', ['expires' => 1, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
+        setcookie(session_name() . '_DK', '', ['expires' => 1, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);   // susi ng MySQL sign-in (db_user.php)
     }
 
     /* ------------------------------------------------------------------ LOGIN */
@@ -163,6 +164,7 @@ if (!function_exists('itsm_portal_of')) {
             'issues'           => 'feedback',
             'assets'           => 'inventory/all_assets',
             'desktops'         => 'inventory/desktops',
+            'asset-audit'      => 'inventory/asset_audit',
             'issuance'         => 'inventory/transactions',
             'credentials'      => 'inventory/credentials',
             'company'          => 'organization/company',
@@ -170,10 +172,13 @@ if (!function_exists('itsm_portal_of')) {
             'users'            => 'organization/users',
             'permissions'      => 'organization/permissions',
             'logs'             => 'logs',
+            'network-monitor'  => 'netmon/board',        // Network Monitor (uptime board)
+            'network-incidents' => 'netmon/incidents',   // Network Monitor > Incidents
             'settings'         => 'settings',
             'control-panel'    => 'deploy',
             'help'             => 'help/center',
             'signatures'       => 'signature',
+            'profile'          => 'profile',            // My profile (dropdown sa kanang-itaas)
             'about'            => 'about',
         ] : [
             'announcements'    => 'announcement/announcements',
@@ -184,6 +189,8 @@ if (!function_exists('itsm_portal_of')) {
             'purchasing-lmr'   => 'ticket/purch_lmr',
             'feedback'         => 'feedback',
             'help'             => 'help/center',
+            'signatures'       => 'signature',          // My Signatures (Purchasing LMR approver)
+            'profile'          => 'profile',            // My profile (dropdown sa kanang-itaas)
             'about'            => 'about',
         ];
     }

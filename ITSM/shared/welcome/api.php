@@ -77,9 +77,15 @@ if ($admin) {
         if ($n) $add('bi-chat-dots', 'blue', $n === 1 ? 'IT replied to your ticket' : "IT replied to $n of your tickets", '', $one($n, $id));
         [$n, $id] = $count("SELECT COUNT(*), MIN(ticket_id) FROM ticket_tb WHERE user_id = ? AND $open");
         if ($n) $add('bi-ticket-perforated', 'blue', $s($n, 'open ticket', 'open tickets'), 'IT is working on it', $one($n, $id));
-        [$n, $id] = $count("SELECT COUNT(*), MIN(t.ticket_id) FROM ticket_tb t LEFT JOIN ticket_ratings r ON r.ticket_id = t.ticket_id
-                             WHERE t.user_id = ? AND LOWER(t.status) = 'closed' AND r.ticket_id IS NULL AND t.date_created >= NOW() - INTERVAL 30 DAY");
-        if ($n) $add('bi-star', 'amber', $s($n, 'closed ticket to rate', 'closed tickets to rate'), 'Tell IT how it went', $one($n, $id));
+        // Mga tanong ng rating sa usapan na wala pang sagot (shared/helpers/ticket_flow.php)
+        $csat = $conn->query("SHOW TABLES LIKE 'ticket_csat_tb'");
+        if ($csat && $csat->num_rows) {
+            [$n, $id] = $count("SELECT COUNT(DISTINCT m.ticket_id), MIN(m.ticket_id) FROM ticket_messages m
+                                 JOIN ticket_tb t ON t.ticket_id = m.ticket_id
+                                 LEFT JOIN ticket_csat_tb c ON c.message_id = m.message_id
+                                 WHERE t.user_id = ? AND m.kind = 'rate' AND c.csat_id IS NULL AND m.created_at >= NOW() - INTERVAL 30 DAY");
+            if ($n) $add('bi-star', 'amber', $s($n, 'ticket to rate', 'tickets to rate'), 'Tell IT how it went', $one($n, $id));
+        }
     }
     if ($can('itlmr.view_own')) {
         [$n] = $count("SELECT COUNT(DISTINCT lmr_no) FROM request_tb WHERE user_id = ? AND LOWER(TRIM(status)) NOT IN ('received', 'closed', 'canceled', 'cancelled', 'rejected')");

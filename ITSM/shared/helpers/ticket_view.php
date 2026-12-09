@@ -27,6 +27,7 @@
 
 require_once __DIR__ . '/ticket_chat.php';   // reply_to + files ng chat
 require_once __DIR__ . '/realtime.php';      // token at publish ng realtime hub
+require_once __DIR__ . '/ticket_flow.php';   // lock ng chat, automatic na status, rating
 
 function tv_json(array $data, int $code = 200) {
     http_response_code($code);
@@ -38,7 +39,7 @@ function tv_json(array $data, int $code = 200) {
 // Ticket ng naka-login lang (iba -> null, kaya 404/403 ang sagot ng endpoint)
 function tv_own_ticket(mysqli $conn, int $ticket_id, int $user_id) {
     $st = $conn->prepare("
-        SELECT t.*, a.fullname AS assignee, r.rating
+        SELECT t.*, a.fullname AS assignee, r.rating, " . tf_confirm_sql('t') . " AS customer_confirm, " . tf_confirm_req_sql('t') . " AS confirm_asked
         FROM ticket_tb t
         LEFT JOIN user_tb a ON t.assigned_to = a.user_id
         LEFT JOIN ticket_ratings r ON r.ticket_id = t.ticket_id
@@ -49,6 +50,10 @@ function tv_own_ticket(mysqli $conn, int $ticket_id, int $user_id) {
     $st->execute();
     $row = $st->get_result()->fetch_assoc();
     $st->close();
+    if ($row) {
+        $row['confirm_mode'] = tf_confirm_mode($conn);   // Settings > Tickets
+        $row['reopen']       = tf_reopen_info($conn, (int) $row['ticket_id']);   // Request to reopen
+    }
     return $row ?: null;
 }
 
@@ -79,9 +84,21 @@ function tv_ticket_summary(array $t) {
         'requester'       => (string) $t['fullname'],
         'created'         => $ts ? date('M d, Y h:i A', $ts) : '',
         'rating'          => (int) ($t['rating'] ?? 0),
-        'can_rate'        => $status === 'closed' && empty($t['rating']),
+        'can_rate'        => false,                     // nasa usapan na ang rating (kind 'rate')
         'is_closed'       => in_array($status, ['closed', 'canceled'], true),
-    ];
+    ] + (static function () use ($t, $status) {
+        $c = tf_chat_state($status, $t['assigned_to'] ?? null);   // lock ng chat (ticket_flow.php)
+        return ['chat_ok' => $c['ok'], 'chat_why' => $c['why'],
+                // Sagot ng customer (Resolved / Not resolved) at kung may 2 button (Settings > Tickets)
+                'confirm'      => strtolower((string) ($t['customer_confirm'] ?? '')),
+                'confirm_mode' => (string) ($t['confirm_mode'] ?? 'always'),
+                'can_confirm'  => ($t['confirm_mode'] ?? 'always') !== 'off' && in_array($status, tf_confirm_statuses(), true)
+                                  && (($t['confirm_mode'] ?? 'always') === 'always' || (int) ($t['confirm_asked'] ?? 0) > 0),
+                'can_ask'      => ($t['confirm_mode'] ?? '') === 'ask' && in_array($status, tf_confirm_statuses(), true),
+                // Request to reopen (resolved / closed): nakabinbin at huling desisyon ng IT
+                'can_reopen'   => in_array($status, tf_reopen_statuses(), true),
+                'reopen'       => $t['reopen'] ?? ['pending' => null, 'last' => null]];
+    })();
 }
 
 function tv_attachments(mysqli $conn, int $ticket_id) {
@@ -177,8 +194,10 @@ function tv_format_messages(mysqli $conn, array $rows, int $user_id) {
     if (!$rows) return [];
     $files   = tc_files_for($conn, array_column($rows, 'message_id'));
     $replies = tc_replies_for($conn, array_column($rows, 'reply_to'));
+    $rateIds = array_column(array_filter($rows, static fn($m) => ($m['kind'] ?? '') === 'rate'), 'message_id');
+    $rates   = $rateIds ? tf_ratings_for($conn, $rateIds, $user_id) : [];   // sagot sa tanong ng rating (sariling rating lang)
 
-    return array_map(function ($m) use ($user_id, $files, $replies) {
+    return array_map(function ($m) use ($user_id, $files, $replies, $rates) {
         $ts    = strtotime((string) $m['created_at']);
         $reply = $replies[(int) $m['reply_to']] ?? null;
         if ($reply) {
@@ -198,7 +217,8 @@ function tv_format_messages(mysqli $conn, array $rows, int $user_id) {
             'date'  => $ts ? date('M d, Y', $ts) : '',
             'time'  => $ts ? date('h:i A', $ts) : '',
         ];
-        if (!empty($m['kind'])) $out['kind'] = (string) $m['kind'];   // system notice (hal. 'pin')
+        if (!empty($m['kind'])) $out['kind'] = (string) $m['kind'];   // system notice (hal. 'pin', 'rate')
+        if (($m['kind'] ?? '') === 'rate') $out['rate'] = $rates[(int) $m['message_id']] ?? null;
         if (!empty($m['pinned_at'])) {
             $pts = strtotime((string) $m['pinned_at']);
             $out['pinned_at'] = $pts ? date('M d, Y h:i A', $pts) : '';
@@ -294,7 +314,7 @@ function tv_set_pin(mysqli $conn, int $ticket_id, int $message_id, int $user_id,
 // Ang private na "comment" entry ay hindi isinasama.
 function tv_logs(mysqli $conn, int $ticket_id, int $after = 0, bool $staff = false) {
     $st = $conn->prepare("
-        SELECT l.log_id, l.action_type, l.field_name, l.old_value, l.new_value, l.comment, l.is_public, l.created_at, u.fullname
+        SELECT l.log_id, l.changed_by, l.action_type, l.field_name, l.old_value, l.new_value, l.comment, l.is_public, l.created_at, u.fullname
         FROM ticket_logs l
         LEFT JOIN user_tb u ON u.user_id = l.changed_by
         WHERE l.ticket_id = ? AND l.log_id > ?
@@ -305,7 +325,8 @@ function tv_logs(mysqli $conn, int $ticket_id, int $after = 0, bool $staff = fal
     $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
     $st->close();
 
-    $labels = ['assigned_to' => 'assignee', 'ticket_category' => 'category'];
+    $labels = ['assigned_to' => 'assignee', 'ticket_category' => 'category', 'customer_confirm' => 'customer answer',
+               'reopen_request' => 'reopen request', 'reopen_decision' => 'reopen request'];
     $out = [];
     foreach ($rows as $l) {
         $public  = (int) $l['is_public'] === 1;
@@ -316,7 +337,7 @@ function tv_logs(mysqli $conn, int $ticket_id, int $after = 0, bool $staff = fal
             'id'      => (int) $l['log_id'],
             'skip'    => $isNote && $comment === '',          // para gumalaw pa rin ang cursor
             'kind'    => $isNote ? 'note' : ($l['field_name'] === 'assigned_to' ? 'assign' : ($l['field_name'] === 'status' ? 'status' : 'field')),
-            'who'     => (string) ($l['fullname'] ?: 'IT Support'),
+            'who'     => (int) $l['changed_by'] === 0 ? 'System' : (string) ($l['fullname'] ?: 'IT Support'),   // 0 = automatic (ticket_flow.php)
             'field'   => $labels[$l['field_name']] ?? str_replace('_', ' ', (string) $l['field_name']),
             'from'    => (string) $l['old_value'],
             'to'      => (string) $l['new_value'],
@@ -329,6 +350,19 @@ function tv_logs(mysqli $conn, int $ticket_id, int $after = 0, bool $staff = fal
     return $out;
 }
 
+// Lahat ng tanong ng rating ng ticket at ang sagot: [{id, rate|null}]
+// PRIVATE: may laman ang rate para sa nag-rate lang ($viewer); null sa IT
+function tv_rates(mysqli $conn, int $ticket_id, int $viewer) {
+    tc_schema($conn);
+    $st = $conn->prepare("SELECT message_id FROM ticket_messages WHERE ticket_id = ? AND kind = 'rate' ORDER BY message_id");
+    $st->bind_param('i', $ticket_id);
+    $st->execute();
+    $ids = array_map('intval', array_column($st->get_result()->fetch_all(MYSQLI_ASSOC), 'message_id'));
+    $st->close();
+    $r = tf_ratings_for($conn, $ids, $viewer);
+    return array_map(static fn($id) => ['id' => $id, 'rate' => $r[$id] ?? null], $ids);
+}
+
 // Lahat ng bago mula sa cursor (para sa realtime sync at reconnect)
 function tv_delta(mysqli $conn, int $ticket_id, int $user_id, int $msg_after, int $log_after, bool $staff = false) {
     $msgs = tv_messages($conn, $ticket_id, $user_id, $msg_after);
@@ -337,6 +371,7 @@ function tv_delta(mysqli $conn, int $ticket_id, int $user_id, int $msg_after, in
         'messages' => $msgs,
         'logs'     => $logs,
         'pins'     => tv_pins($conn, $ticket_id, $user_id),
+        'rates'    => tv_rates($conn, $ticket_id, $user_id),   // estado ng mga tanong ng rating (sariling rating lang)
         'cursor'   => [
             'msg' => $msgs ? end($msgs)['id'] : $msg_after,
             'log' => $logs ? end($logs)['id'] : $log_after,

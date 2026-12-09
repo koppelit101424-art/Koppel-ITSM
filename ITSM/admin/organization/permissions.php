@@ -21,8 +21,14 @@
  *                              magkasalungat, ang mas mataas ang nasusunod.
  *              View as      -> tingnan ang system na parang may ibang
  *                              role(s) / department / user (preview)
+ *              @default     -> nasa pinakaitaas: para sa LAHAT ng user (parang
+ *                              @everyone ng Discord); dito bumabagsak ang walang setting
+ *              Right-click  -> Rename (pati sa account ng users), Delete (may
+ *                              listahan ng apektadong users), Show users,
+ *                              Groups ng positions (checkbox sa tabi ng ⋮⋮;
+ *                              pag-aayos lang: ang nasa group ay mas mataas)
  *            Pagkakasunod (pinakamalapit ang nasusunod):
- *              User  ->  Positions (taas pababa)  ->  Department  ->  Not allowed
+ *              User -> Positions (group muna, taas pababa) -> Department -> @default -> Not allowed
  *
  *  GAMIT   : index.php?page=organization/permissions   (admin lang)
  *
@@ -93,7 +99,8 @@ $totalActions = count(perm_keys());
                     Closest wins:
                     <span class="perm-lvl perm-lvl-user"><i class="bi bi-person"></i>User</span><i class="bi bi-chevron-right"></i>
                     <span class="perm-lvl perm-lvl-position"><i class="bi bi-person-vcard"></i>Positions</span><i class="bi bi-chevron-right"></i>
-                    <span class="perm-lvl perm-lvl-department"><i class="bi bi-building"></i>Department</span>
+                    <span class="perm-lvl perm-lvl-department"><i class="bi bi-building"></i>Department</span><i class="bi bi-chevron-right"></i>
+                    <span class="perm-lvl perm-lvl-default"><i class="bi bi-globe2"></i>@default</span>
                 </span>
             </div>
         </div>
@@ -104,6 +111,12 @@ $totalActions = count(perm_keys());
 
                 <!-- KALIWA: sino -->
                 <aside class="perm-side">
+                    <!-- @default: para sa lahat ng user (parang @everyone ng Discord) -->
+                    <button type="button" class="perm-default-btn" id="permDefaultBtn" title="What everyone can do when nothing is set for their user, position or department">
+                        <span class="perm-default-ico"><i class="bi bi-globe2"></i></span>
+                        <span class="perm-subject-txt"><span class="perm-subject-title">@default</span><span class="perm-subject-sub">Everyone · used when nothing else is set</span></span>
+                        <span class="perm-subject-badges" id="permDefaultBadge"></span>
+                    </button>
                     <div class="perm-scope-tabs" role="tablist" aria-label="Set permissions for">
                         <button type="button" class="perm-scope active" data-scope="department"><i class="bi bi-building"></i>Departments</button>
                         <button type="button" class="perm-scope" data-scope="position"><i class="bi bi-person-vcard"></i>Positions</button>
@@ -364,6 +377,55 @@ $totalActions = count(perm_keys());
                 <button type="button" class="btn btn-primary" id="permVaStart" disabled>
                     <span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span><i class="bi bi-eye me-1"></i>Start viewing
                 </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- RIGHT-CLICK MENU (position / department / group) -->
+<div class="perm-cmenu" id="permCtxMenu" role="menu" hidden></div>
+
+<!-- PANGALAN: rename ng position / department, bagong group, rename ng group -->
+<div class="modal fade" id="permNameModal" tabindex="-1" aria-labelledby="permNameTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0 shadow-lg" id="permNameForm" novalidate autocomplete="off">
+            <div class="modal-header perm-modal-head">
+                <h5 class="modal-title" id="permNameTitle"><i class="bi bi-pencil me-2"></i>Rename</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="permNameInput" id="permNameLabel">Name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="permNameInput" maxlength="100" required>
+                <div class="invalid-feedback" id="permNameErr"></div>
+                <div class="form-text mt-2" id="permNameHelp"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="permNameSave">
+                    <span class="spinner-border spinner-border-sm me-1 d-none" aria-hidden="true"></span>Save
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MGA USER NG ISANG POSITION / DEPARTMENT -->
+<div class="modal fade" id="permUsersModal" tabindex="-1" aria-labelledby="permUsersTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header perm-modal-head">
+                <h5 class="modal-title" id="permUsersTitle"><i class="bi bi-people me-2"></i>Users</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="perm-find mb-2">
+                    <i class="bi bi-search"></i>
+                    <input type="search" class="form-control form-control-sm" id="permUsersFind" placeholder="Search name, ID, position or department..." autocomplete="off">
+                </div>
+                <div id="permUsersList" class="perm-users-list"></div>
+            </div>
+            <div class="modal-footer"><small class="text-muted me-auto" id="permUsersCount"></small>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

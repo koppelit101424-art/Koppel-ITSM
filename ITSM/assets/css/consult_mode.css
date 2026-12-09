@@ -1,0 +1,163 @@
+/*
+ * ============================================================================
+ *  CONSULTATION MODE (assets/js/consult_mode.js)
+ * ============================================================================
+ *  ANO ITO : Itsura ng bar sa ibaba, mga kahon + pin, spotlight (lumalabo ang
+ *            paligid), comment pop-up at Notes panel habang naka-consultation mode.
+ *  GAMIT   : admin/index.php (kapag consult_active())
+ * ============================================================================
+ */
+html.cm-on .main { position: relative; }
+html.cm-on { --cm-amber: #f59e0b; --cm-ink: #0f172a; }
+/* Manipis na guhit sa itaas: paalala na naka-mode */
+html.cm-on body::before {
+    content: ""; position: fixed; z-index: 1999; left: 0; right: 0; top: 0; height: 3px;
+    background: repeating-linear-gradient(90deg, #f59e0b 0 18px, #fbbf24 18px 36px); pointer-events: none;
+}
+html.cm-drawing, html.cm-drawing * { user-select: none !important; cursor: crosshair !important; }
+
+/* ---------- Bar (ibaba, gitna) ---------- */
+.cm-bar {
+    position: fixed; z-index: 2050; left: 50%; bottom: 18px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: .35rem; max-width: calc(100vw - 24px); padding: .4rem .45rem .4rem .8rem;
+    background: rgba(15, 23, 42, .94); color: #fff; border-radius: 999px; box-shadow: 0 12px 32px rgba(15, 23, 42, .35);
+    font-size: .84rem; backdrop-filter: blur(6px);
+}
+.cm-bar-live { display: inline-flex; align-items: center; gap: .45rem; font-weight: 700; color: #fcd34d; white-space: nowrap; }
+.cm-dot { width: .55rem; height: .55rem; border-radius: 50%; background: #ef4444; animation: cm-pulse 1.6s infinite; }
+@keyframes cm-pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .6); } 70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+.cm-bar-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cbd5e1; }
+.cm-bar-name b { color: #fff; }
+.cm-bar-sep { width: 1px; align-self: stretch; margin: .15rem .2rem; background: rgba(255, 255, 255, .18); }
+.cm-bar-btn {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .7rem; border: 0; border-radius: 999px;
+    background: transparent; color: #e2e8f0; font-weight: 600; white-space: nowrap;
+}
+.cm-bar-btn:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.cm-bar-btn.active { background: #fbbf24; color: #111827; }
+.cm-bar-btn.is-exit { background: #fff; color: #111827; }
+.cm-bar-btn.is-exit:hover { background: #fee2e2; color: #991b1b; }
+.cm-bar-btn:focus-visible, .cm-x:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
+.cm-count { min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; background: #ef4444; color: #fff; font-size: .7rem; line-height: 1.25rem; text-align: center; }
+@media (max-width: 760px) { .cm-bar-name, .cm-bar-btn span { display: none; } }
+
+/* ---------- Layer + kahon ---------- */
+.cm-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1040; }
+html.cm-hide .cm-layer .cm-box { display: none; }
+.cm-box {
+    position: absolute; border: 2px dashed var(--cm-amber); border-radius: 6px; background: rgba(245, 158, 11, .06);
+    transition: background-color .15s, border-color .15s;
+}
+.cm-box.is-issue { border-color: #ef4444; background: rgba(239, 68, 68, .05); }
+.cm-box.is-idea { border-color: #eab308; }
+.cm-box.is-question { border-color: #3b82f6; background: rgba(59, 130, 246, .05); }
+.cm-box.is-done { border-color: #22c55e; border-style: dotted; background: transparent; opacity: .65; }
+.cm-box.is-new { border-style: solid; border-color: #4f46e5; background: rgba(79, 70, 229, .08); }
+.cm-pin {
+    position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50% 50% 50% 4px; border: 2px solid #fff;
+    background: var(--cm-amber); color: #fff; font-size: .72rem; font-weight: 800; line-height: 1; pointer-events: auto; cursor: pointer;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, .3); transition: transform .12s;
+}
+.cm-box.is-issue .cm-pin { background: #ef4444; }
+.cm-box.is-idea .cm-pin { background: #eab308; }
+.cm-box.is-question .cm-pin { background: #3b82f6; }
+.cm-box.is-done .cm-pin { background: #22c55e; }
+.cm-pin:hover { transform: scale(1.15); }
+.cm-pin:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.cm-ghost { position: fixed; z-index: 2060; border: 2px solid #4f46e5; background: rgba(79, 70, 229, .1); border-radius: 4px; pointer-events: none; }
+.cm-catcher { position: fixed; inset: 0; z-index: 2040; cursor: crosshair; background: rgba(79, 70, 229, .04); }
+.cm-catcher[hidden] { display: none; }
+
+/* ---------- Spotlight: lumalabo ang paligid ---------- */
+.cm-spot {
+    position: absolute; z-index: 2; border-radius: 10px; border: 2px solid #fbbf24; pointer-events: none;
+    box-shadow: 0 0 0 100vmax rgba(15, 23, 42, .45); animation: cm-spot-in .2s ease-out;
+}
+@keyframes cm-spot-in { from { box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0); } to { box-shadow: 0 0 0 100vmax rgba(15, 23, 42, .45); } }
+@media (prefers-reduced-motion: reduce) { .cm-spot, .cm-dot { animation: none; } }
+
+/* ---------- Comment pop-up / card ---------- */
+.cm-pop {
+    position: fixed; z-index: 2070; width: 320px; max-width: calc(100vw - 24px); padding: .75rem; background: #fff;
+    border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 18px 40px rgba(15, 23, 42, .28); color: var(--cm-ink); font-size: .86rem;
+}
+.cm-pop-head { display: flex; align-items: center; gap: .45rem; margin-bottom: .55rem; }
+.cm-x { border: 0; background: transparent; color: #64748b; width: 1.8rem; height: 1.8rem; border-radius: 6px; display: grid; place-items: center; }
+.cm-x:hover { background: #f1f5f9; color: #0f172a; }
+.cm-pop-head .cm-x { margin-left: auto; }
+.cm-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .5rem; }
+.cm-tag { display: inline-flex; align-items: center; gap: .25rem; padding: .15rem .55rem; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; font-size: .76rem; font-weight: 600; color: #475569; }
+.cm-tag.active.is-note { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.cm-tag.active.is-issue { background: #fee2e2; border-color: #ef4444; color: #991b1b; }
+.cm-tag.active.is-idea { background: #fef9c3; border-color: #eab308; color: #854d0e; }
+.cm-tag.active.is-question { background: #dbeafe; border-color: #3b82f6; color: #1e40af; }
+.cm-text { font-size: .86rem; resize: vertical; }
+.cm-pop-err { margin-top: .35rem; color: #b91c1c; font-size: .78rem; }
+.cm-pop-foot { display: flex; align-items: center; gap: .35rem; margin-top: .6rem; }
+.cm-pop-foot small { margin-right: auto; color: #94a3b8; font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+.cm-card-text { font-size: .92rem; line-height: 1.45; white-space: normal; word-wrap: break-word; max-height: 220px; overflow-y: auto; }
+.cm-card-meta { margin-top: .45rem; font-size: .74rem; color: #64748b; }
+.cm-card-tag { display: inline-flex; align-items: center; gap: .25rem; font-size: .74rem; font-weight: 700; color: #92400e; }
+.cm-card-tag.is-issue { color: #b91c1c; } .cm-card-tag.is-idea { color: #a16207; } .cm-card-tag.is-question { color: #1d4ed8; }
+.cm-done-tag { font-size: .72rem; font-weight: 700; color: #15803d; }
+.cm-item-no { width: 1.5rem; height: 1.5rem; flex: 0 0 auto; border-radius: 50% 50% 50% 4px; display: grid; place-items: center; color: #fff; font-size: .7rem; font-weight: 800; background: var(--cm-amber, #f59e0b); }
+.cm-item-no.is-issue { background: #ef4444; } .cm-item-no.is-idea { background: #eab308; } .cm-item-no.is-question { background: #3b82f6; }
+
+/* ---------- Notes panel (kanan) ---------- */
+html.cm-panel-on .main { margin-right: 340px; transition: margin-right .3s ease; }
+.cm-panel {
+    position: fixed; z-index: 2030; top: 0; right: 0; bottom: 0; width: 340px; display: flex; flex-direction: column;
+    background: #fff; border-left: 1px solid #e2e8f0; box-shadow: -10px 0 30px rgba(15, 23, 42, .08); padding-bottom: 80px;
+}
+.cm-panel[hidden] { display: none; }
+.cm-panel-head { display: flex; align-items: center; gap: .5rem; padding: .85rem 1rem; border-bottom: 1px solid #f1f5f9; }
+.cm-panel-opt { margin-left: auto; font-size: .76rem; color: #64748b; display: inline-flex; align-items: center; gap: .3rem; }
+.cm-panel-tip { margin: .7rem 1rem 0; padding: .5rem .65rem; border-radius: 8px; background: #fffbeb; color: #92400e; font-size: .76rem; }
+.cm-panel-tip i { margin-right: .3rem; }
+.cm-panel-sec { padding: .8rem 1rem .3rem; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #94a3b8; }
+.cm-list, .cm-pages { padding: 0 .5rem; overflow-y: auto; }
+.cm-list { flex: 1 1 auto; }
+.cm-item { width: 100%; display: flex; gap: .55rem; align-items: flex-start; padding: .5rem; border: 0; border-radius: 8px; background: none; text-align: left; }
+.cm-item:hover, .cm-item.active { background: #fffbeb; }
+.cm-item.is-done { opacity: .6; }
+.cm-item-txt { min-width: 0; display: flex; flex-direction: column; }
+.cm-item-txt b { font-size: .84rem; font-weight: 600; color: #0f172a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cm-item-txt small { font-size: .72rem; color: #64748b; }
+.cm-page { display: flex; align-items: center; gap: .45rem; padding: .45rem .5rem; border-radius: 8px; color: #1e293b; text-decoration: none; font-size: .84rem; }
+.cm-page:hover { background: #f1f5f9; color: #0f172a; }
+.cm-page span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-page b { color: #b91c1c; font-size: .78rem; }
+.cm-page small { color: #94a3b8; }
+.cm-empty { padding: .6rem .5rem; font-size: .8rem; color: #94a3b8; }
+@media (max-width: 900px) { html.cm-panel-on .main { margin-right: 0; } .cm-panel { width: min(340px, 92vw); } }
+
+/* ---------- Feedback / Issue: "Mark on the page" (assets/js/feedback_mark.js) ---------- */
+html.fm-on .main { position: relative; }
+.fm-bar { background: rgba(127, 29, 29, .95); }
+.fm-bar .fm-live { color: #fecaca; }
+.fm-bar .fm-done { background: #22c55e; color: #fff; }
+.fm-bar .fm-done:hover { background: #16a34a; color: #fff; }
+.fm-count-wrap { cursor: default; }
+.fm-count-wrap:hover { background: transparent; }
+
+/* Kahon sa loob ng pop-up (nakakabit sa .modal-content; kita sa ibabaw ng pop-up) */
+.cm-mlayer { z-index: 6; border-radius: inherit; }
+
+/* ---------- Kahon na nakadikit sa mismong element (assets/js/mark_anchor.js) ----------
+   Iisang fixed layer: nasa ibabaw ng page (sa ilalim ng header), o NASA LOOB ng bukas na pop-up.
+   Ang kahon ay napipindot (lalabas ang note); "Hide" sa bar para mapindot ang nasa ilalim. */
+.cm-flayer { position: fixed; inset: 0; z-index: 1045; pointer-events: none; }
+.modal > .cm-flayer { z-index: 1065; }
+html.cm-hide .cm-flayer .cm-box { display: none; }
+.cm-flayer .cm-box { pointer-events: auto; cursor: pointer; }
+.cm-flayer .cm-box:hover { background: rgba(245, 158, 11, .14); }
+.cm-flayer .cm-box.is-issue:hover { background: rgba(239, 68, 68, .12); }
+.cm-flayer .cm-box.is-question:hover { background: rgba(59, 130, 246, .12); }
+.cm-flayer .cm-box.is-focus { border-style: solid; }
+.cm-flayer .cm-box.is-new { pointer-events: none; }
+/* Numero sa GITNA ng pin (button o span) */
+.cm-pin, .cm-item-no {
+    display: grid; place-items: center; padding: 0; margin: 0; line-height: 1; font-family: inherit;
+    font-size: .7rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; box-sizing: border-box;
+}
+.cm-pin { width: 24px; height: 24px; }

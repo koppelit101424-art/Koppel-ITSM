@@ -1,0 +1,28 @@
+{
+  "app": "Koppel PC Monitor",
+  "version": "1.3.10",
+  "file": "KoppelPCMonitor-Setup.exe",
+  "sha256": "f311b7ea1220f368a55e78895ca7f108f9848596a7c9bc7ebe9574341e324b0d",
+  "size": 381320,
+  "signed": true,
+  "mandatory": true,
+  "released": "2026-12-09",
+  "notes": "Live status: the PC now tells Koppel ITSM how often it reports, so ITSM shows it Offline within minutes when it is turned off or disconnected.",
+  "servers": [
+    {
+      "id": "staging",
+      "name": "Staging",
+      "url": "https://115.88.1.63/Koppel-ITSM-staging"
+    },
+    {
+      "id": "prod1",
+      "name": "Production 1",
+      "url": "https://115.88.1.63/Koppel-ITSM-1"
+    },
+    {
+      "id": "prod2",
+      "name": "Production 2",
+      "url": "https://115.88.1.63/Koppel-ITSM-2"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ perm_require($conn, 'tickets.view_own');
 
 $user_id   = (int) $_SESSION['user_id'];
 $ticket_id = (int) ($_GET['ticket_id'] ?? 0);
+tf_sweep($conn, $ticket_id);   // 10 minutong walang sagot ang customer -> waiting for customer (fallback ng cron)
 
 $t = tv_own_ticket($conn, $ticket_id, $user_id);
 if (!$t) {

@@ -86,7 +86,8 @@ function job_db_copy(array $p): array
         });
         if ($hideMail) DeployJob::step('Hide real email addresses', static function () use ($m, $T) {
             // Admin: totoo pa rin (login gamit ang email). Iba: hindi maipapadalhan.
-            $m->query("UPDATE `$T`.user_tb SET email = CONCAT('user', user_id, '@staging.invalid') WHERE user_type <> 'admin' AND TRIM(IFNULL(email, '')) <> ''");
+            // date_hired = date_hired: ON UPDATE CURRENT_TIMESTAMP ang column (kung wala ito, napapalitan ang Date hired)
+            $m->query("UPDATE `$T`.user_tb SET email = CONCAT('user', user_id, '@staging.invalid'), date_hired = date_hired WHERE user_type <> 'admin' AND TRIM(IFNULL(email, '')) <> ''");
             return $m->affected_rows . ' users';
         });
         DeployJob::step('Compare with production', static function () use ($m, $T, $cnt, $keepCreds) {

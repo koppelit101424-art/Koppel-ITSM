@@ -158,6 +158,12 @@ if (!$stmt->execute()) {
 
 $stmt->close();
 
+// Tanong ng rating sa usapan (resolved / closed) + realtime
+require_once __DIR__ . '/../../../shared/helpers/ticket_view.php';
+require_once __DIR__ . '/../../../shared/helpers/ticket_flow.php';
+tf_after_status($conn, $ticket_id, $old_status, $status);
+tv_notify($ticket_id, 'ticket', $conn);
+
 /* =========================
    SUCCESS RESPONSE
 ========================= */

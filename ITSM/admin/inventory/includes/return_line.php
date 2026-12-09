@@ -44,8 +44,11 @@ if (!function_exists('return_line_check')) {
         return $old;
     }
 
-    function return_line_write(mysqli $conn, array $old, int $qty, string $date, string $remarks): array
+    function return_line_write(mysqli $conn, array $old, int $qty, string $date, string $remarks, string $historyNote = ''): array
     {
+        // ASSET HISTORY (asset_ledger.php): remarks ng pagbalik, kahit nasa issuance ito naka-save
+        $histNote = trim($historyNote !== '' ? $historyNote : $remarks);
+        $conn->query('SET @asset_note = ' . ($histNote === '' ? 'NULL' : "'" . $conn->real_escape_string(mb_substr($histNote, 0, 2000)) . "'"));
         $id      = (int) $old['transaction_id'];
         $max     = (int) $old['quantity'];
         $itemId  = (int) $old['item_id'];
@@ -56,10 +59,13 @@ if (!function_exists('return_line_check')) {
             // Orihinal = ang naiwan sa user; bagong row = ang naibalik
             $left = $max - $qty;
             // date_returned ay may "ON UPDATE CURRENT_TIMESTAMP": itakda nang tahasan
+            // (asset history: ang "returned" na row sa ibaba ang itatala; tahimik ang bawas dito)
+            $conn->query('SET @asset_quiet = 1');
             $stmt = $conn->prepare('UPDATE transaction_tb SET quantity = ?, date_returned = date_returned, action_date = action_date WHERE transaction_id = ?');
             $stmt->bind_param('ii', $left, $id);
             $stmt->execute();
             $stmt->close();
+            $conn->query('SET @asset_quiet = NULL');
 
             // (kasama ang issuance_id: nananatili sa parehong issuance ang naibalik na bahagi)
             $stmt = issuance_ready($conn)
@@ -89,6 +95,7 @@ if (!function_exists('return_line_check')) {
         $stmt->bind_param('ii', $qty, $itemId);
         $stmt->execute();
         $stmt->close();
+        $conn->query('SET @asset_note = NULL');
 
         return ['partial' => $partial, 'new_id' => $newId, 'item_id' => $itemId, 'left' => $max - $qty];
     }

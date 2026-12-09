@@ -17,6 +17,7 @@ if (!isset($conn)) {
 }
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/github.php';
+require_once __DIR__ . '/../helpers/consult.php';   // consult_clean_target(): target ng marka (mark_anchor.js)
 while (ob_get_level() > 0) ob_end_clean();
 $out = static function (array $d, int $code = 200) {
     http_response_code($code);
@@ -49,6 +50,18 @@ if (isset($_GET['file'])) {
     header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $f['file_name']) . '"');
     readfile($path);
     exit;
+}
+/* ---------- MARKA ("Show on page"): GET ?mark=ID -> kahon + comment (may-ari o admin lang) ---------- */
+if (isset($_GET['mark'])) {
+    fb_mark_schema($conn);
+    $m = $conn->query('SELECT m.*, f.user_id, f.title FROM feedback_mark_tb m JOIN feedback_tb f ON f.feedback_id = m.feedback_id WHERE m.mark_id = ' . (int) $_GET['mark'])->fetch_assoc();
+    if (!$m || !($canView || (int) $m['user_id'] === $me)) $fail('This mark was not found.', 404);
+    $all = $conn->query('SELECT mark_id FROM feedback_mark_tb WHERE feedback_id = ' . (int) $m['feedback_id'] . ' ORDER BY mark_id')->fetch_all();
+    $no = array_search((int) $m['mark_id'], array_map(static fn($x) => (int) $x[0], $all), true);
+    $out(['success' => true, 'mark' => ['id' => (int) $m['mark_id'], 'no' => $no + 1, 'of' => count($all), 'ref' => fb_ref((int) $m['feedback_id']),
+          'feedback_id' => (int) $m['feedback_id'], 'title' => fb_utf8($m['title']), 'context' => fb_utf8($m['context']), 'anchor' => (string) ($m['anchor'] ?? ''),
+          'target' => json_decode((string) ($m['target'] ?? ''), true) ?: null, 'comment' => fb_utf8($m['comment']),
+          'x' => (int) $m['box_x'], 'y' => (int) $m['box_y'], 'w' => (int) $m['box_w'], 'h' => (int) $m['box_h'], 'vw' => (int) $m['view_w']]]);
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $fail('Invalid request.', 405);
 if (empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) $fail('The files are too large. Please remove some and try again.', 413);
@@ -88,6 +101,19 @@ if ($action === 'submit') {
         $files[] = [$tmp, mb_substr(basename((string) $name), 0, 200), $ext, $mime];
     }
     if (count($files) > FB_MAX_FILES) $e['files'] = 'You can add up to ' . FB_MAX_FILES . ' files.';
+    // Marka sa page (Mark on the page): hanggang 20
+    $marks = [];
+    $rawM = json_decode((string) ($_POST['marks'] ?? '[]'), true);
+    foreach (is_array($rawM) ? array_slice($rawM, 0, 20) : [] as $mk) {
+        if (!is_array($mk)) continue;
+        $n = static fn($k, $lo, $hi) => max($lo, min($hi, (int) round((float) ($mk[$k] ?? 0))));
+        $marks[] = [mb_substr(preg_replace('~[^a-z0-9_/]~', '', (string) ($mk['page_key'] ?? '')), 0, 120), mb_substr(trim((string) ($mk['page_title'] ?? '')), 0, 150),
+                    mb_substr((string) ($mk['url'] ?? ''), 0, 500), mb_substr(trim((string) ($mk['context'] ?? '')), 0, 150),
+                    preg_match('/^modal:.{1,110}$/u', (string) ($mk['anchor'] ?? '')) ? mb_substr((string) $mk['anchor'], 0, 120) : '',
+                    consult_clean_target(json_encode($mk['target'] ?? null)),     // nakadikit sa element (mark_anchor.js)
+                    $n('x', -2000, 20000), $n('y', -2000, 200000), $n('w', 8, 20000), $n('h', 8, 200000), $n('vw', 0, 20000), mb_substr(trim((string) ($mk['comment'] ?? '')), 0, 1000)];
+    }
+    if ($marks) fb_mark_schema($conn);                                   // DDL bago ang transaction
     if ($e) $fail(reset($e), 422, $e);
     if ((int) $conn->query("SELECT COUNT(*) FROM feedback_tb WHERE user_id = $me AND created_at > NOW() - INTERVAL 1 HOUR")->fetch_row()[0] >= 10)
         $fail('You have sent many messages in the last hour. Please try again later.', 429);
@@ -112,6 +138,14 @@ if ($action === 'submit') {
         $s->bind_param('issssssss', $me, $type, $title, $details, $expected, $impact, $area, $ctx, $sev);
         $s->execute();
         $id = (int) $s->insert_id;
+        if ($marks) {
+            $sm = $conn->prepare('INSERT INTO feedback_mark_tb (feedback_id, portal, page_key, page_title, url, context, anchor, target, box_x, box_y, box_w, box_h, view_w, comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            foreach ($marks as [$pk, $pt, $url, $cx, $an, $tg, $mx, $my, $mw, $mh, $vw, $cm]) {
+                if (!preg_match('~^index\.php\?~', $url)) $url = 'index.php?page=' . $pk;   // sariling page lang (walang ibang host)
+                $sm->bind_param('isssssssiiiiis', $id, $portal, $pk, $pt, $url, $cx, $an, $tg, $mx, $my, $mw, $mh, $vw, $cm);
+                $sm->execute();
+            }
+        }
         $s = $conn->prepare('INSERT INTO feedback_file_tb (feedback_id, file_name, file_path, mime) VALUES (?, ?, ?, ?)');
         foreach ($files as [$tmp, $name, $ext, $mime]) {
             $new = bin2hex(random_bytes(20)) . '.' . $ext;
@@ -155,7 +189,7 @@ if (in_array($action, ['get', 'reply', 'confirm'], true)) {
         $r = $row($id);
     }
     $out(['success' => true, 'item' => fb_for_user($r), 'details' => $r['details'], 'expected' => (string) $r['expected'], 'impact' => fb_impacts()[$r['impact']][0] ?? '',
-          'files' => fb_files($conn, $id), 'messages' => fb_messages($conn, $id, false),
+          'files' => fb_files($conn, $id), 'marks' => fb_marks($conn, $id), 'messages' => fb_messages($conn, $id, false),
           'confirmed' => !empty($r['confirmed'])]);
 }
 
@@ -165,10 +199,37 @@ $need = static function (string $k) use ($conn, $fail) { if (!fb_can($conn, $k))
 $full = static function (int $id) use ($conn, $row): array {
     $r = $row($id);
     return ['success' => true, 'item' => fb_for_admin($r), 'details' => $r['details'], 'expected' => (string) $r['expected'], 'impact' => fb_impacts()[$r['impact']][0] ?? '',
-            'context' => json_decode((string) $r['context_json'], true) ?: [], 'files' => fb_files($conn, $id), 'messages' => fb_messages($conn, $id, true),
+            'context' => json_decode((string) $r['context_json'], true) ?: [], 'files' => fb_files($conn, $id), 'marks' => fb_marks($conn, $id), 'messages' => fb_messages($conn, $id, true),
             'repo' => fb_gh_config()['repo'], 'gh_checked' => fb_when($r['gh_checked'])];
 };
 if ($action === 'list') $out(['success' => true, 'items' => array_map('fb_for_admin', fb_rows($conn))]);
+
+/*
+ * SHOW ON PAGE mula sa ADMIN, para sa markang ginawa sa USER PORTAL:
+ * hiwalay ang session ng dalawang portal, kaya binubuksan ang user portal
+ * BILANG ang nag-report ("View as", read-only; shared/helpers/impersonate.php),
+ * diretso sa page + pop-up ng marka (?fb_mark=). Sa parehong portal: diretsong link.
+ */
+if ($action === 'mark_open') {
+    fb_mark_schema($conn);
+    $mk = $conn->query('SELECT m.mark_id, m.portal, m.page_key, m.url, f.user_id FROM feedback_mark_tb m JOIN feedback_tb f ON f.feedback_id = m.feedback_id WHERE m.mark_id = ' . (int) ($_POST['mark'] ?? 0))->fetch_assoc();
+    if (!$mk) $fail('This mark was not found.', 404);
+    $url = preg_match('~^index\.php\?~', (string) $mk['url']) ? (string) $mk['url'] : 'index.php?page=' . $mk['page_key'];
+    $url .= '&fb_mark=' . (int) $mk['mark_id'];
+    if ($mk['portal'] === $portal) $out(['success' => true, 'go' => $url]);
+    require_once __DIR__ . '/../helpers/impersonate.php';
+    if ($portal !== 'admin' || $mk['portal'] !== 'user' || strcasecmp((string) ($_SESSION['user_type'] ?? ''), 'admin') !== 0 || itsm_imp_active())
+        $fail('This mark is in the ' . $mk['portal'] . ' portal. Open it there.', 409);
+    $u = $conn->query('SELECT user_id, fullname, user_type, is_active FROM user_tb WHERE user_id = ' . (int) $mk['user_id'])->fetch_assoc();
+    $fbId = (int) ($conn->query('SELECT feedback_id FROM feedback_mark_tb WHERE mark_id = ' . (int) $mk['mark_id'])->fetch_row()[0] ?? 0);
+    if (!$u || (int) $u['is_active'] !== 1) $fail('The person who reported this can no longer sign in, so their view cannot be opened.', 409);
+    $token = itsm_imp_token($conn, ['id' => $me, 'name' => (string) ($_SESSION['fullname'] ?? 'Admin'), 'type' => 'admin'], (int) $u['user_id'],
+                            ['label' => (string) $u['fullname'], 'user_type' => (string) $u['user_type'],
+                             'back' => 'feedback&open=' . (int) $fbId]);   // Exit -> balik sa issue
+    if (!$token) $fail('Could not open their view. Please try again.', 500);
+    if (function_exists('log_activity')) log_activity('view_as', 'feedback', 'opened the User portal as ' . $u['fullname'] . ' (read-only) to see a mark of ' . fb_ref($fbId), ['mark_id' => (int) $mk['mark_id']]);
+    $out(['success' => true, 'go' => '../user/' . $url . '&imp=' . $token, 'as' => (string) $u['fullname']]);
+}
 $r = $row($id);
 if ($action === 'gh_info') $out(['success' => true, 'info' => fb_gh_info()]);
 if (!$r) $fail('This report was not found.', 404);

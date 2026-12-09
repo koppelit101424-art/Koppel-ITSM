@@ -37,12 +37,14 @@ $workMin = (strtotime($S['hours']['end']) - strtotime($S['hours']['start'])) / 6
 $nav = [
     'inventory' => ['fa-boxes-stacked', 'Inventory & borrowing', 'Stock alerts, archiving, limits'],
     'email'     => ['fa-envelope-open-text', 'Email templates', 'Borrow and return emails'],
+    'tickets'   => ['fa-ticket', 'Tickets', 'Customer confirmation'],
+    'pcinv'     => ['fa-display', 'PC Inventory', 'Network scan, agent, RDP'],
     'sla'       => ['fa-stopwatch', 'SLA & business hours', 'Targets, working days, hours'],
     'holidays'  => ['fa-calendar-xmark', 'Holidays', 'Days excluded from SLA'],
     'backup'    => ['fa-database', 'Backup', 'Download a database copy'],
 ];
 ?>
-<link rel="stylesheet" href="../assets/css/settings.css">
+<link rel="stylesheet" href="../assets/css/settings.css?v=<?= @filemtime(__DIR__ . '/../assets/css/settings.css') ?>">
 
 <div class="st-page">
     <!-- ===== HEADER ===== -->
@@ -50,7 +52,7 @@ $nav = [
         <span class="st-top-icon"><i class="fa-solid fa-gear"></i></span>
         <div>
             <h4 class="st-title">Settings</h4>
-            <div class="st-sub">Manage how the system behaves for inventory, emails and ticket SLAs.</div>
+            <div class="st-sub">Manage how the system behaves for inventory, emails, tickets and SLAs.</div>
         </div>
         <!-- SEARCH NG SETTINGS (may suggestion dropdown; assets/js/settings.js) -->
         <div class="st-search" id="stSearch">
@@ -182,6 +184,193 @@ $nav = [
                 <?php include __DIR__ . '/settings/save_bar.php'; ?>
             </form>
 
+            <!-- TICKETS: kumpirmasyon ng customer (shared/helpers/ticket_flow.php) -->
+            <form class="st-card" data-st-section="tickets" data-st-keywords="ticket resolved not resolved confirm customer close buttons visibility assigned triage claim see round robin assign rotation archive archived days reopen" data-action="save_tickets" novalidate data-no-guard hidden>
+                <div class="st-card-head">
+                    <h5>Tickets</h5>
+                    <p>The customer tells IT Support if the problem is fixed with two buttons: <b>Resolved</b> or <b>Not resolved</b>.
+                       A ticket can only be marked Resolved after the customer says Resolved.</p>
+                </div>
+                <?php
+                    $cm = in_array($v['ticket_confirm_mode'] ?? '', ['always', 'ask', 'off'], true) ? $v['ticket_confirm_mode'] : 'always';
+                    $nr = ($v['ticket_not_resolved'] ?? '') === 'reopen' ? 'reopen' : 'close';
+                    $tv = ($v['ticket_visibility'] ?? '') === 'all' ? 'all' : 'assigned';
+                    require_once __DIR__ . '/../shared/helpers/ticket_flow.php';
+                    $am     = ($v['ticket_assign_mode'] ?? '') === 'round_robin' ? 'round_robin' : 'claim';
+                    $itStaff = tf_it_staff($conn);
+                    $rrPick = array_filter(array_map('intval', explode(',', (string) ($v['ticket_rr_staff'] ?? ''))));
+                    $opt = static function (string $name, string $val, string $cur, string $title, string $desc) use ($h) {
+                        return '<label class="st-choice"><input type="radio" name="' . $name . '" value="' . $val . '"' . ($cur === $val ? ' checked' : '') . '>'
+                             . '<span><b>' . $h($title) . '</b><small>' . $h($desc) . '</small></span></label>';
+                    };
+                ?>
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label>Show the Resolved / Not resolved buttons</label>
+                        <small>When the customer sees the two buttons in the ticket.</small>
+                    </div>
+                    <div class="st-choices" data-field="ticket_confirm_mode" role="radiogroup">
+                        <?= $opt('ticket_confirm_mode', 'always', $cm, 'Always show', 'Shown the whole time IT Support is working on the ticket.') ?>
+                        <?= $opt('ticket_confirm_mode', 'ask', $cm, 'Only when IT Support asks', 'IT Support presses "Ask customer" when they think it is fixed.') ?>
+                        <?= $opt('ticket_confirm_mode', 'off', $cm, 'Off', 'No buttons. IT Support can resolve tickets without the customer.') ?>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label>When the customer says "Not resolved"</label>
+                        <small>The ticket still cannot be marked Resolved until the customer says Resolved.</small>
+                    </div>
+                    <div class="st-choices" data-field="ticket_not_resolved" role="radiogroup">
+                        <?= $opt('ticket_not_resolved', 'close', $nr, 'IT Support can only close it', 'IT Support can close the ticket, but cannot mark it Resolved.') ?>
+                        <?= $opt('ticket_not_resolved', 'reopen', $nr, 'Back to In progress', 'The ticket goes back to In progress so IT Support keeps working on it.') ?>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label>How new tickets are assigned</label>
+                        <small>An assigned ticket goes to In progress right away.</small>
+                    </div>
+                    <div class="st-choices" data-field="ticket_assign_mode" role="radiogroup">
+                        <?= $opt('ticket_assign_mode', 'claim', $am, 'Claiming', 'New tickets wait in Triage. Any IT Support staff can claim one (Assign to me) or assign it.') ?>
+                        <?= $opt('ticket_assign_mode', 'round_robin', $am, 'Round robin', 'Each new ticket goes to the next person in turn, so everyone gets the same number of tickets.') ?>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+                <?php
+                    // Round robin: lahat ng IT staff (pagpipilian) + huling nabigyan (ticket_rr_last; JS ang nagtuturo ng "Next")
+                    $rrDept = [];
+                    foreach ($conn->query("SELECT user_id, department FROM user_tb WHERE user_type = 'admin' AND is_active = 1")->fetch_all(MYSQLI_ASSOC) as $d) $rrDept[(int) $d['user_id']] = (string) $d['department'];
+                    $rrLast = (int) tf_setting($conn, 'ticket_rr_last', '0');
+                    $ini = static fn($n) => strtoupper(implode('', array_map(static fn($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim($n)), 0, 2))));
+                ?>
+                <div class="st-row st-row-stack st-rr-staff">
+                    <div class="st-row-text">
+                        <label for="stRrSearch">Who is in the round robin</label>
+                        <small>Search and check the IT staff who take turns. Remove someone who is on leave.
+                               New IT staff join on their own only while everyone is selected.</small>
+                    </div>
+                    <div class="st-rr" data-field="ticket_rr_staff" data-last="<?= (int) $rrLast ?>">
+                        <div class="st-rr-pick">
+                            <i class="fa-solid fa-magnifying-glass st-rr-ico" aria-hidden="true"></i>
+                            <input type="text" id="stRrSearch" class="form-control st-rr-search" placeholder="Search IT staff to add…" autocomplete="off"
+                                   role="combobox" aria-expanded="false" aria-controls="stRrMenu" aria-autocomplete="list">
+                            <div class="st-rr-menu" id="stRrMenu" role="listbox" aria-multiselectable="true" hidden>
+                                <div class="st-rr-menu-head">
+                                    <span class="st-rr-count"></span>
+                                    <span><button type="button" class="st-rr-link" data-rr-all>Select all</button>
+                                          <button type="button" class="st-rr-link" data-rr-none>Clear</button></span>
+                                </div>
+                                <?php foreach ($itStaff as $sid => $sname): $dep = $rrDept[$sid] ?? ''; ?>
+                                    <label class="st-rr-opt" role="option" data-name="<?= $h($sname) ?>" data-dept="<?= $h($dep) ?>" data-ini="<?= $h($ini($sname)) ?>">
+                                        <input type="checkbox" name="ticket_rr_staff[<?= (int) $sid ?>]" value="<?= (int) $sid ?>"<?= !$rrPick || in_array($sid, $rrPick, true) ? ' checked' : '' ?>>
+                                        <span class="st-rr-av"><?= $h($ini($sname)) ?></span>
+                                        <span class="st-rr-txt"><b><?= $h($sname) ?></b><?php if ($dep !== ''): ?><small><?= $h($dep) ?></small><?php endif; ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                                <div class="st-rr-empty"<?= $itStaff ? ' hidden' : '' ?>>No matching IT staff.</div>
+                            </div>
+                        </div>
+                        <div class="st-rr-sel-head">Takes turns in this order <span class="st-rr-sel-n"></span></div>
+                        <ol class="st-rr-list" aria-live="polite"></ol>
+                        <div class="st-rr-none" hidden>No one is selected yet. Search above to add IT staff.</div>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+                <div class="st-row">
+                    <div class="st-row-text">
+                        <label for="stTkArch">Archive tickets after</label>
+                        <small>Tickets with no activity (status change, chat, note) for this many days move to the Archived tab.
+                               Any new activity, like a reopen request, brings them back.</small>
+                    </div>
+                    <div class="st-row-ctl" data-field="ticket_archive_days">
+                        <div class="st-input-unit"><input type="number" class="form-control" id="stTkArch" name="ticket_archive_days" min="1" max="3650" value="<?= $h($v['ticket_archive_days'] ?? 30) ?>"><span>days</span></div>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label>Who can see a ticket</label>
+                        <small>For IT Support. Changing the assignee of a ticket that someone is already working on marks it Escalated.</small>
+                    </div>
+                    <div class="st-choices" data-field="ticket_visibility" role="radiogroup">
+                        <?= $opt('ticket_visibility', 'assigned', $tv, 'Only the assigned person', 'Tickets still in Triage are seen by everyone, so anyone can claim or assign them. Once assigned, only that person sees the ticket.') ?>
+                        <?= $opt('ticket_visibility', 'all', $tv, 'Everyone', 'Everyone with "View all" permission sees every ticket.') ?>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+                <?php include __DIR__ . '/settings/save_bar.php'; ?>
+            </form>
+
+            <!-- PC INVENTORY: network scan + agent + RDP (shared/helpers/pcinv.php) -->
+            <?php
+                require_once __DIR__ . '/../shared/helpers/pcinv.php';
+                $pcEnabled = !empty($v['pcinv_enabled']);
+                $pcToken   = netmon_key_ready() ? pcinv_token($conn) : '';
+                $pcKeyOk   = netmon_key_ready();
+                $agentUrl  = (isset($_SERVER['HTTP_HOST']) ? ((($_SERVER['HTTPS'] ?? '') === 'on' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST']) : '') . dirname($_SERVER['SCRIPT_NAME'] ?? '/admin/') ;
+            ?>
+            <form class="st-card" data-st-section="pcinv" data-st-keywords="pc inventory network scan agent rdp remote desktop device hostname mac ip printer monitor" data-action="save_pcinv" novalidate data-no-guard hidden>
+                <div class="st-card-head">
+                    <h5>PC Inventory</h5>
+                    <p>Scan the network and let each PC report in (agent) to build a live device list &mdash; hostname, IP, MAC, user, specs &mdash; linked to your assets.
+                       <a href="?page=pcinv/devices" class="st-link">Open PC Inventory <i class="fa-solid fa-arrow-right"></i></a></p>
+                </div>
+
+                <div class="st-row">
+                    <div class="st-row-text">
+                        <label for="stPcEnabled">Enable PC Inventory</label>
+                        <small>Turn on scanning and agent reports. The scan runs from the server (cron) and via the <b>Scan now</b> button.</small>
+                    </div>
+                    <div class="st-row-ctl" data-field="pcinv_enabled">
+                        <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="stPcEnabled" name="pcinv_enabled" value="1"<?= $pcEnabled ? ' checked' : '' ?>></label>
+                    </div>
+                </div>
+
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label for="stPcRanges">Scan ranges</label>
+                        <small>One per line, e.g. <code>10.0.0.0/24</code> or <code>192.168.1.1-254</code>. Leave blank to use only the server's ARP cache (devices it has already talked to). Needs <code>nmap</code> on the server for active scans.</small>
+                    </div>
+                    <div class="st-row-ctl" data-field="pcinv_scan_ranges">
+                        <textarea class="form-control" id="stPcRanges" name="pcinv_scan_ranges" rows="3" placeholder="10.0.0.0/24"><?= $h($v['pcinv_scan_ranges'] ?? '') ?></textarea>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+
+                <div class="st-row">
+                    <div class="st-row-text">
+                        <label for="stPcOffline">Mark offline after</label>
+                        <small>A PC with no scan sighting or agent report for this long is shown as offline.</small>
+                    </div>
+                    <div class="st-row-ctl" data-field="pcinv_offline_mins">
+                        <div class="st-input-unit"><input type="number" class="form-control" id="stPcOffline" name="pcinv_offline_mins" min="1" max="1440" value="<?= $h($v['pcinv_offline_mins'] ?? 10) ?>"><span>min</span></div>
+                        <div class="st-err"></div>
+                    </div>
+                </div>
+
+                <div class="st-row st-row-stack">
+                    <div class="st-row-text">
+                        <label>Agent enrollment token</label>
+                        <small>Put this token in the agent on each PC so it can report in. Keep it secret. Regenerating it stops old agents until they are updated.</small>
+                    </div>
+                    <div class="st-row-ctl">
+                        <?php if (!$pcKeyOk): ?>
+                            <div class="st-note st-note-warn"><i class="fa-solid fa-triangle-exclamation"></i> The encryption key is not set up yet, so the token cannot be stored safely. Run the Network Monitor key setup first.</div>
+                        <?php else: ?>
+                            <div class="st-token" id="stPcToken">
+                                <input type="text" class="form-control" id="stPcTokenVal" value="<?= $h($pcToken) ?>" readonly placeholder="No token yet &mdash; click Generate">
+                                <button type="button" class="st-btn" data-pc-token-copy title="Copy"><i class="fa-regular fa-copy"></i></button>
+                                <button type="button" class="st-btn" data-pc-token-gen><?= $pcToken === '' ? 'Generate' : 'Regenerate' ?></button>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <?php include __DIR__ . '/settings/save_bar.php'; ?>
+            </form>
+
             <!-- 3. SLA & BUSINESS HOURS -->
             <form class="st-card" data-st-section="sla" data-st-keywords="response resolution target priority minutes" data-action="save_sla" novalidate data-no-guard hidden>
                 <div class="st-card-head">
@@ -294,4 +483,4 @@ window.SETTINGS = {
     today: <?= json_encode(date('Y-m-d')) ?>
 };
 </script>
-<script src="../assets/js/settings.js"></script>
+<script src="../assets/js/settings.js?v=<?= @filemtime(__DIR__ . "/../assets/js/settings.js") ?>"></script>

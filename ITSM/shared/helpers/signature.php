@@ -250,3 +250,45 @@ function sig_mobile_url(string $token) {
     $itsm   = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/ITSM/admin/index.php'))), '/');
     return ($https ? 'https' : 'http') . '://' . $host . $itsm . '/sign/?t=' . $token;
 }
+
+/*
+ * ============================================================================
+ *  SIGNATURE OVER PRINTED NAME (IT LMR + Purchasing LMR approval)
+ * ============================================================================
+ *  ANO ITO : Sa Sign pop-up: naka-check = may pangalan sa ilalim ng pirma
+ *            (puwedeng palitan; default = buong pangalan), hindi naka-check
+ *            = pirma lang.
+ *  GAMIT   : sig_name_cols($conn, 'lmr_approval_tb')    -> idagdag ang column (isang beses)
+ *            sig_print_name($show, $typed, $fullname)   -> [show (0|1), name]
+ *  DATA    : columns show_name TINYINT(1) DEFAULT 1, print_name VARCHAR(150) NULL
+ *            (NULL = signer_name). Dagdag lang; hindi nagagalaw ang lumang pirma.
+ *  OUTPUT  : bool / array
+ * ============================================================================
+ */
+function sig_name_cols(mysqli $conn, string $table): bool
+{
+    static $ok = [];
+    if (isset($ok[$table])) return $ok[$table];
+    if (!preg_match('/^[a-z_]+$/', $table)) return $ok[$table] = false;
+    // SHOW muna: walang DDL kapag nandiyan na (ang ALTER ay kusang nagko-commit ng transaction)
+    $have = $conn->query("SHOW COLUMNS FROM `$table` LIKE 'print_name'");
+    if ($have && $have->num_rows) return $ok[$table] = true;
+    return $ok[$table] = (bool) $conn->query("ALTER TABLE `$table` ADD COLUMN IF NOT EXISTS show_name TINYINT(1) NOT NULL DEFAULT 1, ADD COLUMN IF NOT EXISTS print_name VARCHAR(150) NULL DEFAULT NULL");
+}
+
+function sig_print_name($show, $typed, string $fullname): array
+{
+    $show = !($show === false || $show === 0 || $show === '0' || $show === 'false');
+    $name = trim((string) preg_replace('/[\x00-\x1F\x7F]/u', '', (string) preg_replace('/\s+/u', ' ', (string) $typed)));   // tab/newline -> espasyo, saka alisin ang iba pang control char
+    if (mb_strlen($name) > 150) $name = mb_substr($name, 0, 150);
+    if ($name === '') $name = $fullname;
+    return [$show ? 1 : 0, $name];
+}
+
+/* Ipapakitang pangalan sa ilalim ng pirma ('' = pirma lang) */
+function sig_shown_name(array $row): string
+{
+    if (isset($row['show_name']) && (int) $row['show_name'] === 0) return '';
+    $p = trim((string) ($row['print_name'] ?? ''));
+    return $p !== '' ? $p : (string) ($row['signer_name'] ?? '');
+}

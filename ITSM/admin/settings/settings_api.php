@@ -7,8 +7,13 @@
  *            Bawat action ay may sariling validation; hindi na nagagalaw ng
  *            isang section ang iba (dati, iisang POST ang humahawak ng lahat).
  *  GAMIT   : POST admin/index.php?ajax=settings_api   JSON { action, ... }
+ *              save_tickets   { ticket_confirm_mode: always|ask|off, ticket_not_resolved: close|reopen,
+ *                               ticket_visibility: assigned|all, ticket_assign_mode: claim|round_robin,
+ *                               ticket_rr_staff: {user_id: user_id}, ticket_archive_days: 1-3650 }
  *              save_general   { low_stock_threshold, auto_archive_days, default_item_type,
  *                               borrow_limit, require_approval }
+ *              save_pcinv     { pcinv_enabled, pcinv_scan_ranges, pcinv_offline_mins }
+ *              pcinv_token    { }  -> { token }
  *              save_email     { email_borrow_subject, email_borrow_body,
  *                               email_return_subject, email_return_body }
  *              save_sla       { sla: {priority: {response, resolution}}, days: {monday: 1, ...},
@@ -77,6 +82,59 @@ if ($action === 'save_general') {
         'borrow_limit' => $lim, 'require_approval' => !empty($in['require_approval']) ? 1 : 0,
     ]);
     st_json(['success' => true, 'message' => 'Inventory settings saved.']);
+}
+
+/* ---------- TICKETS: kumpirmasyon ng customer (shared/helpers/ticket_flow.php) ---------- */
+if ($action === 'save_tickets') {
+    $mode = (string) ($in['ticket_confirm_mode'] ?? '');
+    $nr   = (string) ($in['ticket_not_resolved'] ?? '');
+    $vis  = (string) ($in['ticket_visibility'] ?? '');
+    $am   = (string) ($in['ticket_assign_mode'] ?? '');
+    $arch = $int($in['ticket_archive_days'] ?? '');
+    require_once __DIR__ . '/../../shared/helpers/ticket_flow.php';
+    $staff = array_keys(tf_it_staff($conn));
+    $rr    = array_values(array_intersect($staff, array_map('intval', array_values((array) ($in['ticket_rr_staff'] ?? [])))));
+    sort($rr);
+    $e = [];
+    if (!in_array($mode, ['always', 'ask', 'off'], true)) $e['ticket_confirm_mode'] = 'Choose an option.';
+    if (!in_array($nr, ['close', 'reopen'], true))        $e['ticket_not_resolved'] = 'Choose an option.';
+    if (!in_array($vis, ['assigned', 'all'], true))       $e['ticket_visibility'] = 'Choose an option.';
+    if (!in_array($am, ['claim', 'round_robin'], true))   $e['ticket_assign_mode'] = 'Choose an option.';
+    if ($arch === null || $arch < 1 || $arch > 3650)       $e['ticket_archive_days'] = 'Enter 1 to 3650 days.';
+    if ($am === 'round_robin' && !$rr)                     $e['ticket_rr_staff'] = 'Choose at least one person.';
+    if ($e) st_json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $e], 422);
+    st_save_keys($conn, ['ticket_confirm_mode' => $mode, 'ticket_not_resolved' => $nr, 'ticket_visibility' => $vis,
+                         'ticket_assign_mode' => $am, 'ticket_archive_days' => $arch,
+                         'ticket_rr_staff' => count($rr) === count($staff) ? '' : implode(',', $rr)]);   // '' = lahat
+    st_json(['success' => true, 'message' => 'Ticket settings saved.']);
+}
+
+/* ---------- PC INVENTORY ---------- */
+if ($action === 'save_pcinv') {
+    require_once __DIR__ . '/../../shared/helpers/pcinv.php';
+    $en   = !empty($in['pcinv_enabled']) ? 1 : 0;
+    $off  = $int($in['pcinv_offline_mins'] ?? '');
+    // Linisin ang ranges: isa bawat linya, alisin ang walang laman
+    $ranges = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) ($in['pcinv_scan_ranges'] ?? '')))));
+    $bad = [];
+    foreach ($ranges as $r) {
+        if (!preg_match('~^\d{1,3}(\.\d{1,3}){3}(/\d{1,2}|-\d{1,3})?$~', $r)) $bad[] = $r;
+    }
+    $e = [];
+    if ($off === null || $off < 1 || $off > 1440) $e['pcinv_offline_mins'] = 'Enter 1 to 1440 minutes.';
+    if ($bad) $e['pcinv_scan_ranges'] = 'Not a valid range: ' . htmlspecialchars(implode(', ', array_slice($bad, 0, 3)));
+    if ($e) st_json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $e], 422);
+    st_save_keys($conn, ['pcinv_enabled' => $en, 'pcinv_offline_mins' => $off, 'pcinv_scan_ranges' => implode("\n", $ranges)]);
+    st_json(['success' => true, 'message' => 'PC Inventory settings saved.']);
+}
+
+/* Generate / regenerate ang agent enrollment token (hiwalay sa save; agad na nakaimbak) */
+if ($action === 'pcinv_token') {
+    require_once __DIR__ . '/../../shared/helpers/pcinv.php';
+    if (!netmon_key_ready()) st_json(['success' => false, 'message' => 'The encryption key is not set up yet.'], 400);
+    $tok = bin2hex(random_bytes(20));
+    if (!pcinv_token_set($conn, $tok)) st_json(['success' => false, 'message' => 'Could not save the token.'], 500);
+    st_json(['success' => true, 'message' => 'A new agent token was generated.', 'token' => $tok]);
 }
 
 /* ---------- EMAIL TEMPLATES ---------- */

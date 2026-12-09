@@ -110,6 +110,8 @@ if (!$request) {
 */
 
 $lmr_no = trim($request['lmr_no'] ?? '');
+require_once __DIR__ . '/lmr_number.php';
+$lmr_no = purch_lmr_label($conn, $lmr_no);              // hindi pa approved: CMPNY-DEPT-YYMM-XXXXX (hindi REQ-…)
 $creationDate = $request['date_created'] ?? '';
 
 $requestorName = trim($request['requestor_name'] ?? '');

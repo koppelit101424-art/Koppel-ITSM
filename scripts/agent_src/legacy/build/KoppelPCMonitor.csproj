@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType>none</DebugType>
+    <AssemblyName>KoppelPCMonitor-Setup</AssemblyName>
+    <RootNamespace>KoppelSetup</RootNamespace>
+    <ApplicationIcon>Koppel.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- ============ Impormasyon ng app (makikita sa Properties > Details) ============ -->
+    <Product>Koppel PC Monitor</Product>
+    <Company>IT Koppel Inc.</Company>
+    <Authors>Reynier Apurillo</Authors>
+    <AssemblyTitle>Koppel PC Monitor Setup</AssemblyTitle>
+    <Description>Official PC monitoring agent installer of IT Koppel Inc. Developer: Reynier Apurillo</Description>
+    <Copyright>Copyright © 2026 IT Koppel Inc. Developed by Reynier Apurillo</Copyright>
+    <Trademark>Koppel</Trademark>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <Version>1.1.0</Version>
+    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Setup.ps1" LogicalName="KoppelSetup.Setup.ps1" />
+  </ItemGroup>
+</Project>

@@ -385,7 +385,9 @@ jQuery(function ($) {
         form.querySelector('[name="id"]').value = id || '';
         form.querySelectorAll('.usr-only-add').forEach(x => x.classList.toggle('d-none', !!id));
         document.getElementById('usrFTitle').innerHTML = id ? '<i class="bi bi-pencil-square me-2"></i>Edit user' : '<i class="bi bi-person-plus me-2"></i>Add user';
-        if (!id) { form.querySelector('[name="user_type"]').value = 'user'; fModal.show(); setTimeout(() => form.emp_id.focus(), 300); return; }
+        // v3.00: Database / AD section (users_integrations.js)
+        const integOpen = u => document.dispatchEvent(new CustomEvent('usr:form-open', { detail: { id: id || null, user: u || null } }));
+        if (!id) { form.querySelector('[name="user_type"]').value = 'user'; integOpen(null); fModal.show(); setTimeout(() => form.emp_id.focus(), 300); return; }
         get('user_get', { id }).then(res => {
             if (!res.ok) { toast(res.data.message || 'Could not load the user.', 'danger'); return; }
             const u = res.data.user;
@@ -399,6 +401,7 @@ jQuery(function ($) {
             type.value = u.user_type || 'user';
             if (multis.positions) multis.positions.set([u.position].concat(u.extra_positions || []));
             if (multis.departments) multis.departments.set([u.department].concat(u.extra_departments || []));
+            integOpen(u);
             fModal.show();
             setTimeout(() => form.fullname.focus(), 300);
         });
@@ -778,7 +781,7 @@ jQuery(function ($) {
         const btn = document.getElementById('usrPwSave');
         const spin = btn.querySelector('.spinner-border');
         btn.disabled = true; spin.classList.remove('d-none');
-        post('user_password', { id: pForm.elements.namedItem('id').value, password: pw, confirm: cf }).then(res => {
+        post('user_password', { id: pForm.elements.namedItem('id').value, password: pw, confirm: cf, must_change_pw: document.getElementById('usrPwMust').checked ? 1 : 0 }).then(res => {
             if (!res.ok) { if (res.data.errors) showErrors(pForm, res.data.errors); toast(res.data.message || 'Could not change the password.', 'danger'); return; }
             pModal.hide();
             toast(res.data.message);

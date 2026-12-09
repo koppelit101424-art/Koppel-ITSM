@@ -59,7 +59,8 @@ $self = purch_fetch_rows($conn, $viewer, [$id]);
 if (!$self) {
     $reply(404, ['success' => false, 'message' => 'This request was not found, or you do not have access to it.']);
 }
-$lmrNo = (string) $self[0]['lmr_no'];
+$lmrNo   = (string) $self[0]['lmr_no'];                                   // susi (REQ-… habang hindi pa approved)
+$lmrShow = purch_lmr_label($conn, $lmrNo);                                // ipinapakita: …-XXXXX (hindi REQ-…)
 
 // ============================================================================
 //  POST: comment / Confirm Goods Received (nagdadagdag sa history)
@@ -103,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->close();
     if (function_exists('log_activity')) {
         log_activity($action === 'comment' ? 'comment' : 'update', 'purchasing',
-            ($action === 'comment' ? 'commented on ' : 'confirmed goods received (' . ($changes['goods_received']['new'] ?? '') . ') for ') . 'LMR ' . $lmrNo,
+            ($action === 'comment' ? 'commented on ' : 'confirmed goods received (' . ($changes['goods_received']['new'] ?? '') . ') for ') . 'LMR ' . $lmrShow,
             ['request_id' => $id]);
     }
 }
@@ -147,6 +148,8 @@ foreach ($rows as $r) {
 $FIELD = [
     'lmr_no' => 'LMR No.', 'status' => 'Status', 'purchaser' => 'Assigned Purchaser', 'category' => 'Category', 'priority' => 'Urgency',
     'po_no' => 'PO Number', 'order_status' => 'Order Status', 'goods_received' => 'Goods Received',
+    // Edit LMR (edit_lmr.php)
+    'uom' => 'Unit', 'date_needed' => 'Date Needed', 'project_customer' => 'Project / Customer', 'requestor' => 'Requestor Name',
 ];
 $LABELLED = ['status', 'priority', 'order_status', 'goods_received'];    // lowercase na value -> "Final PO Approved"
 
@@ -170,6 +173,7 @@ if ($visible) {
             $fmt = static function ($v) use ($key, $LABELLED) {
                 $v = trim((string) $v);
                 if ($v === '') return '';
+                if ($key === 'lmr_no' && preg_match('/^REQ-\d+$/', $v)) return 'Not given yet';   // REQ-… = panloob na susi lang
                 return in_array($key, $LABELLED, true) ? purch_label(strtolower($v)) : $v;
             };
             $changes[] = ['label' => $FIELD[$key] ?? ucwords(str_replace('_', ' ', (string) $key)),
@@ -203,4 +207,4 @@ foreach ($activity as $a) {
     }
 }
 
-$reply(200, ['success' => true, 'message' => $message, 'lmr_no' => $lmrNo, 'items' => $items, 'activity' => $activity, 'goods' => $goods]);
+$reply(200, ['success' => true, 'message' => $message, 'lmr_no' => $lmrNo, 'lmr_label' => $lmrShow, 'items' => $items, 'activity' => $activity, 'goods' => $goods]);

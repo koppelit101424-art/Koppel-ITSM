@@ -15,6 +15,8 @@
  *              (Date, Level, User, Action, Module)
  *            - Search box                     -> hanap sa lahat ng column
  *            - Click ng row                   -> buong detalye ng log
+ *            - Database                       -> ginawa sa MySQL mismo (audit log;
+ *              admin/activity_logs/fetch_db_audit.php + assets/js/logs_db.js)
  *            - Table / CLI (sa tabi ng Refresh) -> itsura ng listahan:
  *              karaniwang table, o simpleng console (isang linya ng text
  *              bawat log, walang table). Natatandaan ng browser ang pinili.
@@ -123,6 +125,109 @@ $logHeader = static function (string $label, string $filter, string $all, array 
             <button type="button" class="btn btn-sm log-type-btn" data-type="system">
                 <i class="bi bi-cpu me-1"></i>System Logs <span class="log-count" data-count="system">0</span>
             </button>
+            <!-- Hindi .log-type-btn (iyon ay sa logs.js); assets/js/logs_db.js ang may hawak -->
+            <button type="button" class="btn btn-sm log-db-btn" id="logDbBtn" title="What happened in MySQL itself (from the MySQL audit log)">
+                <i class="bi bi-database me-1"></i>Database
+            </button>
+        </div>
+    </div>
+
+    <!--
+      ==========================================================================
+       DATABASE LOGS (nakatago hangga't hindi pinipili ang "Database")
+      ==========================================================================
+       ANO ITO : INSERT / UPDATE / DELETE, pagbago ng table, at sign-in sa
+                 MySQL, galing sa MariaDB audit log. Kasama ang MySQL account
+                 at ang ITSM user na gumawa.
+       DATA    : index.php?ajax=fetch_db_audit (admin/activity_logs/fetch_db_audit.php)
+       OUTPUT  : Table + paging; click ng row = buong query (#dbAuditModal)
+      ==========================================================================
+    -->
+    <div class="card-body d-none" id="dbAuditView">
+        <div class="db-audit-bar d-flex flex-wrap gap-2 align-items-end mb-2">
+            <div>
+                <label class="form-label" for="dbaKind">Show</label>
+                <select class="form-select form-select-sm" id="dbaKind">
+                    <option value="changes">Data changes (insert, update, delete)</option>
+                    <option value="insert">Inserts</option>
+                    <option value="update">Updates</option>
+                    <option value="delete">Deletes</option>
+                    <option value="schema">Table changes (create, alter, drop)</option>
+                    <option value="trigger">Automatic changes (audit triggers)</option>
+                    <option value="connect">MySQL sign-ins</option>
+                    <option value="failed">Failed MySQL sign-ins</option>
+                    <option value="all">Everything</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="dbaMysql">MySQL account</label>
+                <select class="form-select form-select-sm" id="dbaMysql"><option value="">All accounts</option></select>
+            </div>
+            <div>
+                <label class="form-label" for="dbaItsm">ITSM user</label>
+                <select class="form-select form-select-sm" id="dbaItsm"><option value="">All users</option><option value="none">No ITSM user (outside ITSM)</option></select>
+            </div>
+            <div>
+                <label class="form-label" for="dbaTable">Table</label>
+                <select class="form-select form-select-sm" id="dbaTable"><option value="">All tables</option></select>
+            </div>
+            <div>
+                <label class="form-label" for="dbaFrom">From</label>
+                <input type="date" class="form-control form-control-sm" id="dbaFrom">
+            </div>
+            <div>
+                <label class="form-label" for="dbaTo">To</label>
+                <input type="date" class="form-control form-control-sm" id="dbaTo">
+            </div>
+            <div class="flex-grow-1">
+                <label class="form-label" for="dbaSearch">Search</label>
+                <input type="search" class="form-control form-control-sm" id="dbaSearch" placeholder="Query, table or user">
+            </div>
+            <div class="form-check form-check-inline mb-1 me-0" title="ITSM writes a line to activity_logs on every page view. Those are already in User Logs.">
+                <input class="form-check-input" type="checkbox" id="dbaOwn">
+                <label class="form-check-label small" for="dbaOwn">Show log writes</label>
+            </div>
+            <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="dbaClear" title="Clear filters"><i class="bi bi-x-lg"></i></button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="dbaRefresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+            </div>
+            <!-- Table / CLI (localStorage "itsmDbLogsView") -->
+            <div class="btn-group log-view-switch" role="group" aria-label="View mode">
+                <button type="button" class="btn btn-sm dba-view-btn active" data-dba-view="table" title="Table view"><i class="bi bi-table me-1"></i>Table</button>
+                <button type="button" class="btn btn-sm dba-view-btn" data-dba-view="cli" title="CLI (console) view"><i class="bi bi-terminal me-1"></i>CLI</button>
+            </div>
+        </div>
+        <div class="small text-muted mb-2" id="dbaNote">
+            Copied from the MySQL audit log about once a minute.
+            Values sent separately by ITSM show as <code>?</code>; the matching entry in User Logs has them.
+            ITSM's own writes to its log (every page view) are hidden unless you tick <em>Show log writes</em>.
+        </div>
+        <div id="dbaSetup" class="alert alert-info d-none" data-no-toast></div>
+        <div class="table-responsive">
+            <table class="table inv-table log-table db-audit-table align-middle w-100">
+                <thead>
+                    <tr><th>Date / Time</th><th>MySQL account</th><th>ITSM user</th><th>Action</th><th>Table</th><th>Query</th></tr>
+                </thead>
+                <tbody id="dbaRows"><tr><td colspan="6" class="text-center text-muted py-4">Loading...</td></tr></tbody>
+            </table>
+        </div>
+        <!-- CLI: luma sa itaas, bago sa ibaba; scroll pataas = mas luma; click ng linya = detalye -->
+        <div class="log-console dba-console" id="dbaConsole" role="log" aria-live="polite">
+            <div class="log-console-top" id="dbaConsoleTop"></div>
+            <div class="log-console-lines" id="dbaConsoleLines"></div>
+        </div>
+        <button type="button" class="log-console-new d-none" id="dbaConsoleNew"></button>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 dba-pager">
+            <small class="text-muted" id="dbaInfo"></small>
+            <div class="d-flex align-items-center gap-2">
+                <select class="form-select form-select-sm w-auto" id="dbaPer" aria-label="Rows per page">
+                    <option value="25">25</option><option value="50" selected>50</option><option value="100">100</option>
+                </select>
+                <div class="btn-group">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="dbaPrev"><i class="bi bi-chevron-left"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="dbaNext"><i class="bi bi-chevron-right"></i></button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -324,4 +429,25 @@ $logHeader = static function (string $label, string $filter, string $all, array 
     </div>
 </div>
 
+<!-- DATABASE LOG DETAILS: buong query ng isang row (assets/js/logs_db.js) -->
+<div class="modal fade" id="dbAuditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-gradient-primary text-white py-3 px-4">
+                <h5 class="modal-title fw-bold"><i class="bi bi-database me-2"></i>Database Log</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="row g-3 log-detail-grid" id="dbaDetail"></div>
+                <label class="form-label mt-3">Query</label>
+                <pre id="dbaQuery" class="log-detail-json mb-0"></pre>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="../assets/js/logs.js"></script>
+<script src="../assets/js/logs_db.js"></script>

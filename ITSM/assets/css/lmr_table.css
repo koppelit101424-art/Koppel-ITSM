@@ -1257,6 +1257,13 @@ table.dataTable.inv-table thead > tr > th.lmr-actions-cell:after { display: none
     display: inline-flex; align-items: center; justify-content: center; font-size: .7rem; z-index: 1;
 }
 #purchCreateModal .pcr-file-rm:hover, #purchCreateModal .pcr-file-rm:focus-visible { background: #dc2626; color: #fff; outline: none; }
+/* Download (lahat ng attachment) */
+#purchCreateModal .pcr-file-dl {
+    position: absolute; top: .35rem; right: 2.05rem; width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(255, 255, 255, .92); color: #475569; box-shadow: 0 1px 3px rgba(15, 23, 42, .2);
+    display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; z-index: 1; text-decoration: none;
+}
+#purchCreateModal .pcr-file-dl:hover, #purchCreateModal .pcr-file-dl:focus-visible { background: #1E3A8A; color: #fff; outline: none; }
 
 /* Info sa ilalim */
 #purchCreateModal .pcr-finfo { padding: .5rem .6rem .55rem; min-width: 0; }
@@ -1603,3 +1610,14 @@ tr.purch-cm-on > td { background: #eef2ff !important; }
 .purch-card .dataTables_filter { gap: .5rem; }
 .purch-card .inv-icon-btn { padding: .4rem .55rem; font-size: 1.4rem; }
 .purch-card .inv-filter-dot { top: .3rem; right: .35rem; width: .6rem; height: .6rem; }
+
+/* Phone / tablet: pindutin nang matagal ang row = menu (purch_lmr.js). Walang text-select / callout habang hawak. */
+@media (hover: none) and (pointer: coarse) {
+    #requestsTable tbody tr[data-lmr], #requestsTable .purch-ci { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* purch-hold */
+}
+
+/* Tabs + iisang Expand / Collapse all button sa kanan (Purchasing LMR) */
+.purch-tabbar { align-items: flex-end; }
+.purch-tablist { display: flex; gap: .25rem; flex-wrap: wrap; min-width: 0; }
+.purch-tabbar .purch-allbtns { margin-left: auto; align-self: center; padding-bottom: .2rem; }
+.purch-tabbar .purch-allbtns.d-none { display: none !important; }

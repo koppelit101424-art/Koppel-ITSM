@@ -103,11 +103,52 @@ jQuery(function ($) {
     // Status chips + filter ▾ (sa browser lang; walang reload)
     let activeStatus = '';
     let extra = {};                                     // laman ng filter ▾
+    // Tab: For Approval (Pending) | Active Requests | Closed | Archive
+    //   Closed  = Closed at lampas na sa N araw (Age)
+    //   Archive = hindi Closed at lampas na sa N araw (pareho ang status, para sa tracking)
+    //   N = cfg.archiveDays (IT LMR settings; default 30)
+    const TABS = ['approval', 'other', 'closed', 'archive'];
+    let activeTab = TABS.includes(localStorage.getItem('lmrTab')) ? localStorage.getItem('lmrTab') : 'approval';
+    const archiveDays = () => +cfg.archiveDays || 30;
+    function bucket(tr) {                               // tugma sa lmr_bucket() sa lmr_helpers.php
+        const st = tr.dataset.status;
+        if (st === 'pending') return 'approval';
+        if (tr.dataset.archived === '1') return st === 'closed' ? 'closed' : 'archive';   // manual na Archive (right-click)
+        if ((+tr.dataset.age || 0) < archiveDays()) return 'other';
+        return st === 'closed' ? 'closed' : 'archive';
+    }
+    const focusOn = () => { const f = document.getElementById('lpFocus'); return !!f && !f.classList.contains('d-none'); };
+    // For Approval: ISANG row bawat LMR No. (isang Approve para sa buong LMR); "+N more items" sa row
+    let leads = new Map();                              // lmr_no -> { id (pinakamaliit na request_id), n }
+    const grouped = () => activeTab === 'approval' && !focusOn() && (!activeStatus || activeStatus === 'pending');
+    function computeLeads() {
+        leads = new Map();
+        const nodes = table.rows().nodes().toArray();
+        nodes.forEach(tr => {
+            if (tr.dataset.status !== 'pending') return;
+            const k = tr.dataset.lmrNo, id = +tr.dataset.requestId, c = leads.get(k);
+            if (!c) leads.set(k, { id, n: 1 });
+            else { c.n++; if (id < c.id) c.id = id; }
+        });
+        const itemCol = COLUMNS.indexOf('item');
+        nodes.forEach(tr => {
+            const old = tr.querySelector('.la-more');
+            if (old) old.remove();
+            const c = tr.dataset.status === 'pending' && leads.get(tr.dataset.lmrNo);
+            if (!c || c.n < 2 || c.id !== +tr.dataset.requestId || !tr.cells[itemCol]) return;
+            const b = document.createElement('span');
+            b.className = 'la-more';
+            b.textContent = '+' + (c.n - 1) + ' more item' + (c.n > 2 ? 's' : '');
+            tr.cells[itemCol].appendChild(b);
+        });
+    }
     $.fn.dataTable.ext.search.push(function (settings, data, index) {
         if (settings.nTable !== tableEl) return true;
         const tr = settings.aoData[index] && settings.aoData[index].nTr;
         if (!tr) return false;
         if (activeStatus && tr.dataset.status !== activeStatus) return false;
+        if (!focusOn() && bucket(tr) !== activeTab) return false;
+        if (grouped() && tr.dataset.status === 'pending' && (leads.get(tr.dataset.lmrNo) || {}).id !== +tr.dataset.requestId) return false;
         if (!Object.keys(extra).length) return true;
         const d = rowData(tr);
         if (!d) return true;
@@ -122,13 +163,54 @@ jQuery(function ($) {
         return true;
     });
 
+    function markTabs() {
+        const on = focusOn() ? '' : activeTab;
+        document.querySelectorAll('[data-la-tab]').forEach(b => {
+            b.classList.toggle('active', b.dataset.laTab === on);
+            b.setAttribute('aria-selected', String(b.dataset.laTab === on));
+        });
+        const card = tableEl.closest('.card');
+        if (card) { card.classList.toggle('la-tab-approval', on === 'approval'); card.classList.toggle('la-tab-other', on === 'other'); }
+        const note = document.getElementById('laTabNote'), n = archiveDays();
+        if (note) {
+            const txt = on === 'archive' ? `Archived by hand, or not closed and no activity for ${n} days. Same status, kept here for tracking so they don't mix with new requests.`
+                      : on === 'closed' ? `Closed requests with no activity for ${n} days.` : '';
+            note.lastElementChild.textContent = txt;
+            note.hidden = !txt;
+        }
+    }
+    function setTab(tab, draw) {
+        activeTab = TABS.includes(tab) ? tab : 'approval';
+        try { localStorage.setItem('lmrTab', activeTab); } catch (_) { /* private mode */ }
+        markTabs();
+        if (draw) table.draw();
+    }
+    window.lmrSetTab = setTab;
+
     document.querySelectorAll('.lmr-filter').forEach(btn => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.lmr-filter').forEach(b => b.classList.toggle('active', b === btn));
             activeStatus = btn.dataset.status || '';
+            // stage -> tamang tab (Pending = For Approval; ibang status: sa tab ngayon, o Active Requests)
+            if (activeStatus === 'pending') setTab('approval', false);
+            else if (activeStatus && activeTab === 'approval') setTab('other', false);
             table.draw();
+            setTimeout(markTabs, 0);
         });
     });
+
+    // Tab: balik sa lahat ng status ng tab na iyon
+    document.querySelectorAll('[data-la-tab]').forEach(b => b.addEventListener('click', () => {
+        const f = document.getElementById('lpFocusChip');
+        if (focusOn() && f) f.click();                                   // alisin ang "Needs action" filter
+        setTab(b.dataset.laTab, false);
+        const all = document.querySelector('.lmr-filter[data-status=""]');
+        if (all) all.click(); else table.draw();
+    }));
+    $(tableEl).on('draw.dt', markTabs);
+    markTabs();
+    refreshCounts();
+    table.draw();                                       // ilapat agad ang tab (For Approval / Active Requests)
 
     const filterForm = document.getElementById('lmrFilterForm');
     const filterBtn  = document.getElementById('lmrFilterBtn');
@@ -150,6 +232,7 @@ jQuery(function ($) {
     });
 
     function refreshCounts() {
+        computeLeads();
         const counts = {};
         let total = 0;
         table.rows().nodes().each(tr => {
@@ -160,7 +243,18 @@ jQuery(function ($) {
             const k = el.dataset.countFor;
             el.textContent = k ? (counts[k] || 0) : total;
         });
+        const tabN = { approval: leads.size, other: 0, closed: 0, archive: 0 };   // For Approval: bilang ng LMR
+        const n = archiveDays();
+        table.rows().nodes().each(tr => {
+            const b = bucket(tr);
+            if (b !== 'approval') tabN[b]++;
+        });
+        document.querySelectorAll('[data-la-n]').forEach(el => { el.textContent = tabN[el.dataset.laN] ?? 0; });
+        document.querySelectorAll('[data-la-tab="closed"], [data-la-tab="archive"]').forEach(b => {
+            b.title = b.dataset.laTab === 'closed' ? `Closed requests with no activity for ${n} days` : `Not closed and no activity for ${n} days`;
+        });
     }
+    window.lmrSetArchiveDays = days => { cfg.archiveDays = days; refreshCounts(); markTabs(); table.draw(false); };   // lmr_approval.js (Settings)
 
     // ---------------------------------------------------------------------
     //  Mga tulong sa rows
@@ -185,6 +279,8 @@ jQuery(function ($) {
         refreshCounts();
         refreshSelection();
     }
+
+    window.lmrUpsertRows = rows => upsertRows(rows);    // lmr_approval.js (Approve / Sign)
 
     function removeRows(ids) {
         const gone = new Set((ids || []).map(String));
@@ -340,6 +436,16 @@ jQuery(function ($) {
     }
 
     tableEl.addEventListener('click', e => {
+        // Active: Purchase -> Create Purchasing LMR (naka-fill na + IT LMR form na may pirma bilang attachment)
+        const buy = e.target.closest('[data-lmr-buy]');
+        if (buy) {
+            e.preventDefault();
+            const d = rowData(buy.closest('tr'));
+            if (!d) return;
+            buy.classList.add('is-busy');
+            location.href = '?page=ticket/purch_lmr&create=1&from_it_lmr=' + encodeURIComponent(d.lmr_no);
+            return;
+        }
         const act = e.target.closest('[data-lmr-action]');
         if (act) {
             e.preventDefault();
@@ -359,6 +465,21 @@ jQuery(function ($) {
         }
         openDetails(tr);
     });
+
+    // Archive / Unarchive (buong LMR No.): Active -> Archive ; Archive -> Unarchive (balik sa Active)
+    function archiveItem(tr) {
+        const b = bucket(tr);
+        if (b === 'other') return '<a href="#" role="menuitem" data-cm="archive"><i class="fas fa-box-archive text-secondary"></i>Archive LMR</a>';
+        if (b === 'archive') return '<a href="#" role="menuitem" data-cm="unarchive"><i class="fas fa-box-open text-secondary"></i>Unarchive LMR</a>';
+        return '';
+    }
+    function setArchived(id, act) {
+        const d = dataById(id);
+        if (!d) return;
+        postJSON('?ajax=lmr_approval&action=' + act, new URLSearchParams({ action: act, lmr_no: d.lmr_no }))
+            .then(res => { upsertRows(res.rows); toast(res.message || 'Saved.', 'success'); })
+            .catch(err => toast(err.message, 'danger'));
+    }
 
     // Right-click menu
     const contextMenu = document.getElementById('lmrContextMenu');
@@ -382,6 +503,7 @@ jQuery(function ($) {
             <a href="#" role="menuitem" data-cm="status"><i class="fas fa-arrows-rotate text-warning"></i>Change status</a>
             <a href="#" role="menuitem" data-cm="print"><i class="fas fa-print text-secondary"></i>Print LMR</a>
             <a href="#" role="menuitem" data-cm="select"><i class="far ${selected.has(menuId) ? 'fa-square' : 'fa-square-check'} text-secondary"></i>${selected.has(menuId) ? 'Unselect' : 'Select'}</a>
+            ${archiveItem(tr)}
             <hr>
             <a href="#" role="menuitem" data-cm="delete" class="text-danger"><i class="fas fa-trash"></i>Delete</a>`;
 
@@ -402,6 +524,7 @@ jQuery(function ($) {
         const id = menuId;
         hideContextMenu();
         if (a.dataset.cm === 'select') { const tr = rowNode(id); if (tr) toggleRow(tr); return; }
+        if (a.dataset.cm === 'archive' || a.dataset.cm === 'unarchive') { setArchived(id, a.dataset.cm); return; }
         runAction(a.dataset.cm, id);
     });
     document.addEventListener('click', e => { if (!contextMenu.contains(e.target)) hideContextMenu(); });
@@ -482,7 +605,8 @@ jQuery(function ($) {
                 setField('created_by', res.created_by);
                 lmrHistoryPanel((res.history || []).length);   // nakatago kapag walang laman
                 timeline(hist, res.history, 'No status changes yet.', h =>
-                    '<li><div class="lmr-tl-head"><b>' + escH(h.from || '—') + '</b> <i class="bi bi-arrow-right"></i> <b>' + escH(h.to) + '</b></div>' +
+                    '<li><div class="lmr-tl-head">' + (h.from === h.to ? '<b>' + escH(h.to) + '</b>'          // walang palit ng status (hal. Archive)
+                        : '<b>' + escH(h.from || '—') + '</b> <i class="bi bi-arrow-right"></i> <b>' + escH(h.to) + '</b>') + '</div>' +
                     '<div class="lmr-tl-meta">' + escH(h.when) + (h.by ? ' · ' + escH(h.by) : '') + '</div>' +
                     (h.comment ? '<div class="lmr-tl-text">' + escH(h.comment) + '</div>' : '') + '</li>');
                 lmrRenderRecs(recs, recCount, res.recommendations);   // kanang panel, parang Facebook

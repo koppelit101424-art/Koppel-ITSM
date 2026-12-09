@@ -45,6 +45,7 @@ if (!isset($conn)) {
 }
 require_once __DIR__ . '/../../../shared/helpers/permissions.php';
 require_once __DIR__ . '/user_data.php';                     // kasama ang shared/helpers/text_utf8.php
+require_once __DIR__ . '/../../../shared/helpers/integrations.php';   // v3.00: Database credentials + Active Directory (admin lang)
 mysqli_report(MYSQLI_REPORT_OFF);
 
 $json = static function (int $code, array $data) {
@@ -83,6 +84,17 @@ $otherAdmins = static function (int $exceptId) use ($conn): int {
     $st->close();
     return $n;
 };
+// v3.00: ibang aktibong admin na WALANG AD at WALANG database check (pang-emergency kapag down ang AD / DB)
+$plainAdmins = static function (int $exceptId) use ($conn): int {
+    integ_schema($conn);
+    $r = $conn->query("SELECT COUNT(*) FROM user_tb t LEFT JOIN user_integration_tb i ON i.user_id = t.user_id
+                       WHERE t.is_active = 1 AND t.user_type = 'admin' AND t.user_id <> " . (int) $exceptId . " AND COALESCE(i.ad_on, 0) = 0 AND COALESCE(i.dbms_on, 0) = 0");
+    return $r ? (int) $r->fetch_row()[0] : 1;
+};
+$isPlainAdmin = static function (array $u) use ($conn): bool {
+    $ig = integ_user($conn, (int) $u['user_id']);
+    return $u['user_type'] === 'admin' && (int) $u['is_active'] === 1 && !(int) $ig['ad_on'] && !(int) $ig['dbms_on'];
+};
 $showActions = $isAdmin || perm_is_enforced($conn, 'users.edit') || perm_is_enforced($conn, 'users.delete') || perm_is_enforced($conn, 'users.password');
 $label = static fn(array $u) => '"' . trim((string) $u['fullname']) . '"' . ($u['emp_id'] !== '' ? ' (' . $u['emp_id'] . ')' : '');
 
@@ -100,6 +112,10 @@ if ($action === 'user_get') {
     $u['is_me']         = (int) $u['user_id'] === $me;
     $u['extra_positions']   = $u['extra_pos'];
     $u['extra_departments'] = $u['extra_dept'];
+    if ($isAdmin) {                                                  // Database / AD (walang password)
+        $u['integration'] = integ_user_public($conn, (int) $u['user_id']);
+        $u['integ_state'] = ['ad' => integ_ad_state($conn), 'dbms' => integ_dbms_state($conn)];
+    }
     $json(200, ['success' => true, 'user' => $u]);
 }
 
@@ -163,6 +179,7 @@ if ($action === 'user_save') {
     if (!$isNew && $old['user_type'] === 'admin' && $f['user_type'] !== 'admin') {
         if ($id === $me) $err['user_type'] = 'You cannot remove your own admin access.';
         elseif ((int) $old['is_active'] === 1 && $otherAdmins($id) === 0) $err['user_type'] = 'This is the only active admin. Make someone else an admin first.';
+        elseif ($isPlainAdmin($old) && $plainAdmins($id) === 0) $err['user_type'] = 'This is the only admin without Active Directory and database checks. Keep one, so someone can still sign in if they are down.';
     }
     // Admin lang ang puwedeng gumawa / mag-angat sa admin
     if ($f['user_type'] === 'admin' && !$isAdmin && ($isNew || $old['user_type'] !== 'admin')) $err['user_type'] = 'Only an admin can give admin access.';
@@ -195,6 +212,14 @@ if ($action === 'user_save') {
     }
     $pw = (string) ($_POST['password'] ?? '');
     if ($isNew && $pw !== '' && strlen($pw) < 6) $err['password'] = 'Use at least 6 characters, or leave it blank to make one.';
+    // v3.00: Database credentials + Active Directory (admin lang). Sinusubok sa DB / AD; mali = hindi mase-save.
+    $integ = null;
+    if ($isAdmin && isset($_POST['integ']) && !$err) {
+        [$ie, $integ] = integ_form_validate($conn, $isNew ? 0 : $id, $isNew,
+            ['emp_id' => $f['emp_id'], 'email' => $f['email'], 'user_type' => $f['user_type'], 'is_active' => $isNew ? 1 : (int) $old['is_active']],
+            $isNew ? $pw : '', $_POST);
+        $err += $ie;
+    }
     if ($err) $json(422, ['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $err]);
 
     // Ise-save: kapag latin1 ang koneksyon, ipadala bilang latin1 (para "ñ" at hindi "Ã±")
@@ -202,6 +227,8 @@ if ($action === 'user_save') {
     $hired    = $f['date_hired'] !== '' ? $f['date_hired'] . ' 00:00:00' : null;
     $resigned = $f['date_resigned'] !== '' ? $f['date_resigned'] : null;
     $madePw = '';
+    // v3.00: may Database account -> MySQL password ang gamit sa sign-in; ang ITSM password ay random (hindi magagamit, hindi ipinapakita)
+    if ($isNew && $integ !== null && !empty($integ['dbms_on'])) $pw = bin2hex(random_bytes(24));
     if ($isNew) {
         if ($pw === '') {                                              // gumawa ng pansamantalang password
             $chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -227,6 +254,14 @@ if ($action === 'user_save') {
     }
     if ($isNew) $id = (int) $conn->insert_id;
     $st->close();
+    if ($integ !== null) integ_form_store($conn, $id, $integ, $me);
+    // Add user: "Ask for a new password at first sign-in" (hindi kapag AD lang ang password; sa Windows iyon papalitan)
+    $mustPw = false;
+    if ($isNew && !empty($_POST['must_change_pw']) && $_POST['must_change_pw'] !== '0') {
+        require_once __DIR__ . '/../../../shared/auth/login_flow.php';
+        $igNow = integ_user($conn, $id);
+        if ((int) $igNow['dbms_on'] === 1 || (int) $igNow['ad_on'] !== 1) { lf_pw_require($conn, $id, $me); $mustPw = true; }
+    }
     // I-save ang dagdag na positions / departments (pinapalitan lahat)
     if ($extras !== null && perm_schema($conn)) {
         // Bagong position na dagdag lang (wala pang user na may ganito sa account): ilista sa Permissions
@@ -248,11 +283,12 @@ if ($action === 'user_save') {
     }
     $u = $load($id);
     if (function_exists('log_activity')) {
-        log_activity($isNew ? 'add' : 'edit', 'organization', ($isNew ? 'added the user ' : 'updated the user ') . $label($u) . ($madePw !== '' ? ' with a generated password' : ''), ['user_id' => $id]);
+        log_activity($isNew ? 'add' : 'edit', 'organization', ($isNew ? 'added the user ' : 'updated the user ') . $label($u) . ($madePw !== '' ? ' with a generated password' : '') . ($mustPw ? ' (must set a new password at first sign-in)' : ''), ['user_id' => $id]);
     }
     $json(200, ['success' => true, 'id' => $id, 'is_new' => $isNew, 'row' => user_row_html($u, $showActions),
                 'password' => $madePw,                                // isang beses lang ipinapakita
-                'message' => 'User ' . $label($u) . ($isNew ? ' added.' : ' updated.')]);
+                'must_change_pw' => $mustPw,
+                'message' => 'User ' . $label($u) . ($isNew ? ' added.' : ' updated.') . ($mustPw ? ' They will set their own password at first sign-in.' : '')]);
 }
 
 // ============================================================================
@@ -272,8 +308,18 @@ if ($action === 'user_password') {
     $st = $conn->prepare('UPDATE user_tb SET password = ?, reset_token = NULL, reset_token_expiry = NULL, date_hired = date_hired WHERE user_id = ?');
     if (!$st || !$st->bind_param('si', $hash, $id) || !$st->execute()) $json(500, ['success' => false, 'message' => 'Could not change the password. Please try again.']);
     $st->close();
-    if (function_exists('log_activity')) log_activity('edit', 'organization', 'changed the password of the user ' . $label($u), ['user_id' => $id]);
-    $json(200, ['success' => true, 'message' => 'Password of ' . trim((string) $u['fullname']) . ' changed.']);
+    // "Ask for a new password at next sign-in" (hindi para sa sarili, at hindi kapag AD lang ang password)
+    $mustPw = false;
+    if (!empty($_POST['must_change_pw']) && $_POST['must_change_pw'] !== '0' && $id !== $me) {
+        require_once __DIR__ . '/../../../shared/auth/login_flow.php';
+        $igNow = integ_user($conn, $id);
+        if ((int) $igNow['dbms_on'] === 1 || (int) $igNow['ad_on'] !== 1) { lf_pw_require($conn, $id, $me); $mustPw = true; }
+    }
+    if (function_exists('log_activity')) log_activity('edit', 'organization', 'changed the password of the user ' . $label($u) . ($mustPw ? ' (must set a new password at next sign-in)' : ''), ['user_id' => $id]);
+    // v3.00: may Database account -> MySQL password ang gamit sa sign-in, hindi ito
+    $ig = integ_user($conn, $id);
+    $dbNote = (int) $ig['dbms_on'] === 1 ? ' Note: this user signs in with their MySQL password, so this ITSM password is only used if the database account is turned off.' : '';
+    $json(200, ['success' => true, 'message' => 'Password of ' . trim((string) $u['fullname']) . ' changed.' . ($mustPw ? ' They will choose their own at next sign-in.' : '') . $dbNote]);
 }
 
 // ============================================================================
@@ -286,6 +332,7 @@ if ($action === 'user_status') {
     $on = ($_POST['active'] ?? '') === '1' ? 1 : 0;
     if (!$on && $id === $me) $json(409, ['success' => false, 'message' => 'You cannot disable your own account.']);
     if (!$on && $u['user_type'] === 'admin' && $otherAdmins($id) === 0) $json(409, ['success' => false, 'message' => 'This is the only active admin, so it cannot be disabled.']);
+    if (!$on && $isPlainAdmin($u) && $plainAdmins($id) === 0) $json(409, ['success' => false, 'message' => 'This is the only admin without Active Directory and database checks, so it cannot be disabled.']);
     $st = $conn->prepare('UPDATE user_tb SET is_active = ?, date_hired = date_hired WHERE user_id = ?');
     if (!$st || !$st->bind_param('ii', $on, $id) || !$st->execute()) $json(500, ['success' => false, 'message' => 'Could not change the status. Please try again.']);
     $st->close();
@@ -354,10 +401,12 @@ if ($action === 'user_bulk') {
             if (!$active) { $done[] = $uid; continue; }
             if ($uid === $me) { $skipped[] = ['id' => $uid, 'name' => $name, 'reason' => 'your own account']; continue; }
             if ($u['user_type'] === 'admin' && $otherAdmins($uid) === 0) { $skipped[] = ['id' => $uid, 'name' => $name, 'reason' => 'the only active admin']; continue; }
+            if ($isPlainAdmin($u) && $plainAdmins($uid) === 0) { $skipped[] = ['id' => $uid, 'name' => $name, 'reason' => 'the only admin without AD and database checks']; continue; }
             $st = $conn->prepare('UPDATE user_tb SET is_active = 0, date_hired = date_hired WHERE user_id = ?');
         } else {
             if ($uid === $me) { $skipped[] = ['id' => $uid, 'name' => $name, 'reason' => 'your own account']; continue; }
             if ($u['user_type'] === 'admin' && $active && $otherAdmins($uid) === 0) { $skipped[] = ['id' => $uid, 'name' => $name, 'reason' => 'the only active admin']; continue; }
+            if ($isPlainAdmin($u) && $plainAdmins($uid) === 0) { $skipped[] = ['id' => $uid, 'name' => $name, 'reason' => 'the only admin without AD and database checks']; continue; }
             $hist = user_history($conn, $uid);
             if ($hist) {
                 $parts = [];

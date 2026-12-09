@@ -183,3 +183,11 @@
     .sla-tk-sum { grid-template-columns: 1fr; }
     .sla-modal-search { display: none; }
 }
+
+/* CSAT (4-5 stars) / DSAT (1-2 stars) */
+.sla-sat { display: flex; gap: .4rem; margin: .35rem 0 .45rem; flex-wrap: wrap; }
+.sla-sat-chip { display: inline-flex; align-items: baseline; gap: .25rem; padding: .15rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 600; letter-spacing: .02em; }
+.sla-sat-chip b { font-size: .9rem; }
+.sla-sat-chip.sm { padding: .05rem .45rem; font-size: .72rem; }
+.sla-sat-chip.is-csat { background: #dcfce7; color: #166534; }
+.sla-sat-chip.is-dsat { background: #fee2e2; color: #991b1b; }

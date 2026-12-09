@@ -10,6 +10,14 @@ if (!purch_can($conn, 'purch.edit_own')) {
     die(htmlspecialchars(purch_need_msg('purch.edit_own')));
 }
 
+/*
+ * LUMANG SAVE: hindi na ginagamit. Ang Edit LMR ay nasa shared/purchasing/edit_lmr.php
+ * (sinusuri ang pirma: binubura at pipirma ulit kapag may binago). Hinaharang
+ * dito para walang paraan na mabago ang LMR nang hindi nare-reset ang pirma.
+ */
+http_response_code(410);
+die('This form is no longer used. Open the LMR in Purchasing LMR and use Edit LMR.');
+
 $created_by = (int)$_SESSION['user_id'];
 
 $request_id = isset($_POST['request_id'])

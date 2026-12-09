@@ -58,8 +58,12 @@ if (!class_exists('ItsmMailer')) {
         /* true = huwag mag-log dito (hal. announcement: isang buod na log lang) */
         public bool $itsmQuiet = false;
 
+        /* STAGING: walang totoong email (dummy lang) -> listahan para sa toast / note */
+        public static array $itsmDummy = [];
+
         public function send()
         {
+            if (itsm_mail_is_dummy()) return $this->itsmDummySend();
             if ($this->itsmQuiet) return parent::send();
             $to = implode(', ', array_column($this->getToAddresses(), 0));
 
@@ -81,6 +85,39 @@ if (!class_exists('ItsmMailer')) {
 
             return $sent;
         }
+
+        /*
+         * STAGING: hindi ipinapadala ang email (para hindi ma-email ang totoong users).
+         * Nire-record sa system log at ipinapakita bilang toast:
+         *   AJAX       -> header X-ITSM-Dummy-Mail (assets/js/toast.js)
+         *   ibang page -> $_SESSION['itsm_dummy_mail'] (admin/user index.php)
+         *   login page -> itsm_dummy_mail_note() (shared/auth/layout.php)
+         */
+        private function itsmDummySend(): bool
+        {
+            $to   = implode(', ', array_column($this->getToAddresses(), 0));
+            $bcc  = count($this->getBccAddresses());
+            $item = ['id' => bin2hex(random_bytes(4)), 'to' => $to . ($bcc ? ' + ' . $bcc . ' BCC' : ''), 'subject' => (string) $this->Subject];
+            self::$itsmDummy[] = $item;
+            if (function_exists('log_system')) {
+                log_system('info', 'email_dummy', 'Staging: email NOT sent (dummy): ' . $this->Subject, ['to' => $item['to'], 'subject' => $this->Subject], 'email');
+            }
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['itsm_dummy_mail'] = array_slice(array_merge($_SESSION['itsm_dummy_mail'] ?? [], [$item]), -10);
+            }
+            if (!headers_sent()) {
+                header('X-ITSM-Dummy-Mail: ' . rawurlencode(json_encode(array_slice(self::$itsmDummy, -5))));
+            }
+            return true;
+        }
+    }
+}
+
+if (!function_exists('itsm_mail_is_dummy')) {
+    /* Staging = dummy email (walang totoong padala). Production = totoong email. */
+    function itsm_mail_is_dummy(): bool
+    {
+        return strpos(__DIR__, 'staging') !== false;
     }
 }
 

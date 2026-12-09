@@ -35,7 +35,7 @@ $tvInit = function ($name) {
     return $o;
 };
 ?>
-<link rel="stylesheet" href="../assets/css/ticket_view.css">
+<link rel="stylesheet" href="../assets/css/ticket_view.css?v=<?= @filemtime(__DIR__ . '/../../../assets/css/ticket_view.css') ?>">
 
 <div class="modal fade" id="aTicketModal" tabindex="-1" aria-labelledby="tvTitle" aria-hidden="true">
     <!-- ‹ › nasa labas ng .modal-dialog para naka-fixed sa screen -->
@@ -104,6 +104,9 @@ $tvInit = function ($name) {
                         <div class="tv-thread" id="tvThread" aria-live="polite"></div>
                         <button type="button" class="tv-newpill d-none" id="tvNewPill"><i class="fa-solid fa-arrow-down"></i> New messages</button>
 
+                        <!-- Request to reopen ng customer (gitna ng chat): Reopen / Decline (reason sa Decline lang; admin_ticket_view.js) -->
+                        <div class="atv-reopen d-none" id="atvReopen" aria-live="polite"></div>
+
                         <form class="tv-composer-wrap" id="tvComposer" autocomplete="off" data-no-guard>
                             <div class="tv-replybar d-none" id="tvReplyBar">
                                 <i class="fa-solid fa-reply"></i>
@@ -159,6 +162,8 @@ $tvInit = function ($name) {
                                 <span class="atv-prop-label">Status</span>
                                 <button type="button" class="at-chip-btn" id="atvStatusBtn" data-perm="atickets.update"></button>
                             </div>
+                            <!-- Sagot ng customer: Resolved / Not resolved (admin_ticket_view.js) -->
+                            <div class="atv-confirm d-none" id="atvConfirm"></div>
                             <!-- Change status (inline) -->
                             <div class="atv-panel d-none" id="atvStatusPanel">
                                 <div class="lmr-status-options atv-status-options" id="atvStatusOptions" role="radiogroup" aria-label="New status"></div>
@@ -267,5 +272,5 @@ $tvInit = function ($name) {
         </div>
     </div>
 </div>
-<script src="../assets/js/ticket_chat.js"></script>
-<script src="../assets/js/admin_ticket_view.js"></script>
+<script src="../assets/js/ticket_chat.js?v=<?= @filemtime(__DIR__ . '/../../../assets/js/ticket_chat.js') ?>"></script>
+<script src="../assets/js/admin_ticket_view.js?v=<?= @filemtime(__DIR__ . '/../../../assets/js/admin_ticket_view.js') ?>"></script>

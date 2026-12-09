@@ -58,7 +58,18 @@
         toast,
         origin: originCard,
         emptyText: 'No messages yet. IT Support will reply here.',
-        onPreview: f => openViewer(f)
+        onPreview: f => openViewer(f),
+        // Tanong ng rating sa usapan (tuwing resolved / closed): ang may-ari ang sumasagot
+        canRate: true,
+        onRate: (promptId, rating, comment) => fetch('?ajax=rate_ticket', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ ticket_id: tid, prompt_id: promptId, rating, comment })
+        }).then(res => readJson(res, 'Could not save your rating.')).then(d => {
+            toast(d.message, 'success');
+            if (typeof window.loadTickets === 'function') window.loadTickets();
+            return d.rate;
+        })
     });
 
     const liveConn = TicketLive({
@@ -68,6 +79,7 @@
             document.dispatchEvent(new CustomEvent('ticket:opened', { detail: { id: tid } }));     // nakikita ngayon: basa na ang bell
             chat.addLive(d.messages || [], false);
             if (d.pins) chat.setPins(d.pins);
+            if (d.rates) chat.setRates(d.rates);
             if (d.logs && d.logs.length) appendLogs(d.logs);
             if (d.ticket) {
                 const changed = !ticket || d.ticket.status !== ticket.status || d.ticket.assignee !== ticket.assignee || d.ticket.rating !== ticket.rating;
@@ -102,32 +114,147 @@
             <dt>Requested by</dt><dd>${esc(t.requester)}</dd>
             <dt>Created</dt><dd>${esc(t.created)}</dd>`;
 
-        const closed = t.is_closed || !canChat;
+        // Chat: bawal kapag Triage pa, canceled, resolved o closed (t.chat_ok / t.chat_why mula sa server)
+        const closed = !t.chat_ok || !canChat;
         $('tvComposer').classList.toggle('d-none', closed);
         $('tvHint').classList.toggle('d-none', closed);
         const note = $('tvClosedNote');
         note.classList.toggle('d-none', !closed);
         note.querySelector('span').textContent = !canChat
             ? "You don't have permission to send messages."
-            : `This ticket is ${t.status}. Create a new ticket if you still need help.`;
+            : (t.chat_why || `This ticket is ${t.status}.`);
         chat.setTicket(t, !closed);
+        renderConfirm(t);
+        renderReopen(t);
 
-        $('tvRate').classList.toggle('d-none', !t.can_rate);
+        // Rating: nasa usapan na ("How was your experience?"); dito ang pinakabago lang
+        $('tvRate').classList.add('d-none');
         const rated = $('tvRated');
         rated.classList.toggle('d-none', !(t.rating > 0));
         if (t.rating > 0) {
-            rated.innerHTML = `<span class="tk-stars">${[1, 2, 3, 4, 5].map(i => `<i class="fa-solid fa-star${i > t.rating ? ' off' : ''}"></i>`).join('')}</span>You rated this ticket — ${esc(RATE_LABELS[t.rating])}`;
+            rated.innerHTML = `<span class="tk-stars">${[1, 2, 3, 4, 5].map(i => `<i class="fa-solid fa-star${i > t.rating ? ' off' : ''}"></i>`).join('')}</span>Your latest rating — ${esc(RATE_LABELS[t.rating])}`;
         }
     }
 
+    /* ---------- Naayos na ba? (2 button: Resolved / Not resolved) ----------
+     *  Laging nakalabas habang aktibo ang ticket (t.can_confirm). Pagkasagot:
+     *  ipinapakita ang sagot at may "Change". Resolved -> puwede nang i-Resolve
+     *  ni IT; Not resolved -> Close lang. (shared/helpers/ticket_flow.php)
+     */
+    let confirmEdit = false;
+    function renderConfirm(t) {
+        const box = $('tvConfirm');
+        const show = !!t.can_confirm;
+        box.classList.toggle('d-none', !show);
+        if (!show) { box.innerHTML = ''; confirmEdit = false; return; }
+        if (t.confirm && !confirmEdit) {
+            const ok = t.confirm === 'resolved';
+            box.className = 'tv-confirm is-answered ' + (ok ? 'is-ok' : 'is-no');
+            box.innerHTML = `<i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-xmark'}"></i>
+                <span class="tv-confirm-q">You said: <b>${ok ? 'Resolved' : 'Not resolved'}</b></span>
+                <button type="button" class="tv-confirm-change" data-tv-confirm-edit>Change</button>`;
+            return;
+        }
+        box.className = 'tv-confirm';
+        box.innerHTML = `<span class="tv-confirm-q"><i class="fa-regular fa-circle-question"></i>Is your problem fixed?</span>
+            <span class="tv-confirm-btns">
+                <button type="button" class="tv-confirm-btn is-ok${t.confirm === 'resolved' ? ' on' : ''}" data-tv-confirm="resolved"><i class="fa-solid fa-check"></i>Resolved</button>
+                <button type="button" class="tv-confirm-btn is-no${t.confirm === 'not resolved' ? ' on' : ''}" data-tv-confirm="not resolved"><i class="fa-solid fa-xmark"></i>Not resolved</button>
+            </span>`;
+    }
+    $('tvConfirm').addEventListener('click', e => {
+        if (e.target.closest('[data-tv-confirm-edit]')) { confirmEdit = true; renderConfirm(ticket); return; }
+        const b = e.target.closest('[data-tv-confirm]');
+        if (!b || !tid) return;
+        const id = tid, answer = b.dataset.tvConfirm;
+        $('tvConfirm').querySelectorAll('button').forEach(x => { x.disabled = true; });
+        fetch('?ajax=confirm_ticket', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ ticket_id: id, answer })
+        })
+            .then(res => readJson(res, 'Could not save your answer.'))
+            .then(d => {
+                toast(d.message, 'success');
+                confirmEdit = false;
+                if (id === tid && ticket) renderConfirm(Object.assign(ticket, { confirm: d.confirm }));
+            })
+            .catch(err => { toast(err.message, 'danger'); if (ticket) renderConfirm(ticket); });
+    });
+
+    /* ---------- Request to reopen (resolved / closed) ----------
+     *  Kailangan ng reason (min 10 letra). Habang nakabinbin: "waiting for IT Support".
+     *  Kapag na-decline: makikita ang reason ng IT. (shared/helpers/ticket_flow.php)
+     */
+    const REOPEN_MIN = 10;
+    let reopenForm = false;
+    function renderReopen(t) {
+        const box = $('tvReopen');
+        const r = t.reopen || {};
+        const show = !!t.can_reopen;
+        box.classList.toggle('d-none', !show);
+        if (!show) { box.innerHTML = ''; reopenForm = false; return; }
+        const last = r.last && r.last.decision === 'declined'
+            ? `<div class="tv-reopen-last"><i class="fa-solid fa-circle-xmark"></i><span><b>${esc(r.last.by)}</b> declined your last request: “${esc(r.last.reason)}”</span></div>` : '';
+        if (r.pending) {
+            reopenForm = false;
+            box.className = 'tv-reopen is-pending';
+            box.innerHTML = `<div class="tv-reopen-row"><i class="fa-solid fa-hourglass-half"></i>
+                <span><b>Reopen requested</b> · waiting for IT Support<small>Your reason: “${esc(r.pending.reason)}”</small></span></div>`;
+            return;
+        }
+        if (reopenForm) {
+            if (box.classList.contains('is-form')) return;            // nagta-type pa: huwag burahin (realtime refresh)
+            box.className = 'tv-reopen is-form';
+            box.innerHTML = `${last}<label class="tv-reopen-lbl" for="tvReopenReason">Why should IT Support reopen this ticket?</label>
+                <textarea id="tvReopenReason" class="form-control" rows="3" maxlength="1000" placeholder="Example: The printer stopped working again this morning after the fix."></textarea>
+                <div class="tv-reopen-foot">
+                    <small class="tv-reopen-hint" id="tvReopenHint">At least ${REOPEN_MIN} characters. IT Support will see this.</small>
+                    <button type="button" class="tv-reopen-cancel" data-tv-reopen-cancel>Cancel</button>
+                    <button type="button" class="tv-reopen-send" data-tv-reopen-send disabled><i class="fa-solid fa-paper-plane"></i>Send request</button>
+                </div>`;
+            setTimeout(() => $('tvReopenReason') && $('tvReopenReason').focus(), 30);
+            return;
+        }
+        box.className = 'tv-reopen';
+        box.innerHTML = `${last}<div class="tv-reopen-row"><i class="fa-solid fa-rotate-left"></i>
+            <span>Still having this problem?<small>Ask IT Support to open this ticket again.</small></span>
+            <button type="button" class="tv-reopen-open" data-tv-reopen-start>Request to reopen</button></div>`;
+    }
+    $('tvReopen').addEventListener('click', e => {
+        if (e.target.closest('[data-tv-reopen-start]')) { reopenForm = true; renderReopen(ticket); return; }
+        if (e.target.closest('[data-tv-reopen-cancel]')) { reopenForm = false; renderReopen(ticket); return; }
+        const send = e.target.closest('[data-tv-reopen-send]');
+        if (!send || !tid) return;
+        const id = tid, reason = $('tvReopenReason').value.trim();
+        if (reason.length < REOPEN_MIN) return;
+        send.disabled = true;
+        fetch('?ajax=reopen_ticket', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ ticket_id: id, reason })
+        })
+            .then(res => readJson(res, 'Could not send your request.'))
+            .then(d => {
+                toast(d.message, 'success');
+                reopenForm = false;
+                if (id === tid && ticket) {
+                    ticket.reopen = Object.assign({}, ticket.reopen, { pending: { reason, at: '', by: 'You' } });
+                    renderReopen(ticket);
+                }
+            })
+            .catch(err => { toast(err.message, 'danger'); send.disabled = false; });
+    });
+    $('tvReopen').addEventListener('input', e => {
+        if (e.target.id !== 'tvReopenReason') return;
+        const n = e.target.value.trim().length;
+        $('tvReopen').querySelector('[data-tv-reopen-send]').disabled = n < REOPEN_MIN;
+        $('tvReopenHint').textContent = n < REOPEN_MIN ? `At least ${REOPEN_MIN} characters (${n}/${REOPEN_MIN}). IT Support will see this.` : 'IT Support will see this.';
+    });
+
     function renderAttachments(list) {
         $('tvAttCount').textContent = list.length;
-        $('tvFiles').innerHTML = list.length ? list.map((a, i) => `
-            <li class="tv-file">
-                <i class="fa-regular ${a.kind === 'image' ? 'fa-file-image' : a.kind === 'pdf' ? 'fa-file-pdf' : 'fa-file'}"></i>
-                <button type="button" class="tv-file-name" data-tv-preview="${i}" title="Preview ${esc(a.name)}">${esc(a.name)}</button>
-                <a href="${esc(a.url)}" download title="Download" aria-label="Download ${esc(a.name)}"><i class="fa-solid fa-download"></i></a>
-            </li>`).join('') : '<li class="tv-none">No attachments</li>';
+        $('tvFiles').innerHTML = TicketUI.attTiles(list);   // maliit na preview; click = view
         $('tvFiles').dataset.list = JSON.stringify(list);
     }
 
@@ -190,6 +317,9 @@
         id = parseInt(id, 10);
         if (!id) return;
         reset();
+        reopenForm = false;                                           // bagong ticket: walang bukas na form
+        $('tvReopen').className = 'tv-reopen d-none';
+        $('tvReopen').innerHTML = '';
         hideWhenShown = false;
         tid = id;
         modal.show();
@@ -201,7 +331,7 @@
                 canChat = !!d.can_chat;
                 renderTicket(d.ticket);
                 renderAttachments(d.attachments);
-                chat.load({ ticket: d.ticket, messages: d.messages, pins: d.pins, has_before: d.has_before, msg_total: d.msg_total, me: d.me, canReply: canChat && !d.ticket.is_closed });
+                chat.load({ ticket: d.ticket, messages: d.messages, pins: d.pins, has_before: d.has_before, msg_total: d.msg_total, me: d.me, canReply: canChat && d.ticket.chat_ok });
                 appendLogs(d.logs);
                 liveConn.start(d.realtime && d.realtime.url, d.cursor, `?ajax=ticket_delta&ticket_id=${id}`);
             })

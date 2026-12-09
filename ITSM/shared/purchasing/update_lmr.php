@@ -36,6 +36,7 @@ require_once __DIR__ . '/../config/purchasing.php';
 require_once __DIR__ . '/lmr_number.php';      // LMR series number pagka-approve
 require_once __DIR__ . '/status_email.php';
 require_once __DIR__ . '/purch_table.php';     // purch_viewer(), purch_fetch_rows(), purch_need_msg()
+require_once __DIR__ . '/purch_approval.php';  // pa_gate(): Pending -> kailangan ng pirma ng Approver
 
 $reply = static function (int $code, array $data) {
     if (ob_get_length()) ob_clean();
@@ -100,6 +101,7 @@ if ($catId !== null && $catOf($catId) === null) $fail(422, 'Invalid category.');
 /* ---------- MGA ITEM NG LMR (nakikita lang ng user) ---------- */
 $ids = array_map(static fn($r) => (int) $r['request_id'], purch_fetch_rows($conn, $viewer, [], [$lmrNo]));
 if (!$ids) $fail(404, 'This LMR was not found, or you do not have access to it.');
+if (($status !== null || $order !== null) && ($gate = pa_gate($conn, $ids, $status, $order)) !== '') $fail(409, $gate);   // hindi pa approved: bawal i-Close
 
 /* ---------- I-SAVE (iisang transaction) ---------- */
 $done = [];            // request_id => [luma, bago, changes]
@@ -220,7 +222,7 @@ foreach ($mails as $key => $group) {
 }
 
 $n = count($done);
-$lmrNo = $newNo[$lmrNo] ?? $lmrNo;
+$lmrNo = $newNo[$lmrNo] ?? purch_lmr_label($conn, $lmrNo);         // hindi pa approved: …-XXXXX (hindi REQ-…)
 if (function_exists('log_activity')) {
     log_activity('update', 'purchasing', 'updated ' . $n . ' item(s) of LMR ' . $lmrNo, ['request_ids' => array_keys($done)]);
 }

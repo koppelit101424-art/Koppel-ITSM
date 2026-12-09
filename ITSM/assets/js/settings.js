@@ -12,6 +12,7 @@
  *              - holidays: add / delete (i-click ulit para kumpirmahin), filter
  *              - SEARCH sa header: suggestion dropdown ng lahat ng setting
  *                (↑ ↓ Enter Esc, "/" para mag-search); pagpili -> lipat, scroll, highlight
+ *              - Tickets > round robin: search + dropdown na may checkbox + listahan ng napili
  *  GAMIT   : <script src="../assets/js/settings.js"></script> pagkatapos ng window.SETTINGS
  *            Kailangan: toast.js (showToast). Opsyonal: itsmBusy (form_guard.js)
  *  DATA    : window.SETTINGS = { holidays: [{id, date, label, desc}], today: 'YYYY-MM-DD' }
@@ -417,6 +418,121 @@
             e.preventDefault();
             sInput.focus();
             sInput.select();
+        });
+    }
+    /* ---------- ROUND ROBIN: search + dropdown na may checkbox + listahan ng napili ----------
+     * Ang mismong checkbox (name="ticket_rr_staff[id]") ay nasa dropdown, kaya gumagana
+     * ang Save / Discard (form.reset) gaya ng ibang field. Ang listahan ay galing sa mga naka-check. */
+    const rr = page.querySelector('.st-rr');
+    if (rr) {
+        const form   = rr.closest('form');
+        const input  = rr.querySelector('.st-rr-search');
+        const menu   = rr.querySelector('.st-rr-menu');
+        const opts   = [...rr.querySelectorAll('.st-rr-opt')];
+        const list   = rr.querySelector('.st-rr-list');
+        const none   = rr.querySelector('.st-rr-none');
+        const empty  = rr.querySelector('.st-rr-empty');
+        const lastId = +rr.dataset.last || 0;                        // susunod = unang napili na lampas dito (tf_auto_assign)
+        const box    = o => o.querySelector('input');
+        let active   = -1;
+
+        const mark = (text, q) => {
+            const i = q ? text.toLowerCase().indexOf(q) : -1;
+            return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+        };
+        const shown = () => opts.filter(o => !o.hidden);
+        function filter() {
+            const q = input.value.trim().toLowerCase();
+            opts.forEach(o => {
+                const name = o.dataset.name, dept = o.dataset.dept;
+                o.hidden = !!q && !(name + ' ' + dept).toLowerCase().includes(q);
+                o.querySelector('b').innerHTML = mark(name, q);
+                const sm = o.querySelector('small');
+                if (sm) sm.innerHTML = mark(dept, q);
+            });
+            empty.hidden = shown().length > 0;
+            setActive(-1);
+        }
+        function setActive(i) {
+            const v = shown();
+            opts.forEach(o => o.classList.remove('is-active'));
+            active = v.length ? Math.max(-1, Math.min(i, v.length - 1)) : -1;
+            if (active >= 0) { v[active].classList.add('is-active'); v[active].scrollIntoView({ block: 'nearest' }); }
+        }
+        const open  = () => { menu.hidden = false; input.setAttribute('aria-expanded', 'true'); };
+        const close = () => { menu.hidden = true; input.setAttribute('aria-expanded', 'false'); input.value = ''; filter(); };
+
+        function render() {
+            const sel = opts.filter(o => box(o).checked)
+                .sort((a, b) => +box(a).value - +box(b).value);      // ito ang ayos ng ikot (tf_rr_pool)
+            const nextO  = sel.find(o => +box(o).value > lastId) || sel[0];
+            const nextId = nextO ? box(nextO).value : '';
+            list.innerHTML = sel.map((o, i) => `
+                <li class="st-rr-item" data-id="${esc(box(o).value)}">
+                    <span class="st-rr-no">${i + 1}</span>
+                    <span class="st-rr-av">${esc(o.dataset.ini)}</span>
+                    <span class="st-rr-txt"><b>${esc(o.dataset.name)}</b>${o.dataset.dept ? `<small>${esc(o.dataset.dept)}</small>` : ''}</span>
+                    ${box(o).value === nextId ? '<span class="st-rr-next">Next</span>' : ''}
+                    <button type="button" class="st-rr-x" data-rr-remove="${esc(box(o).value)}" aria-label="Remove ${esc(o.dataset.name)}" title="Remove"><i class="fa-solid fa-xmark"></i></button>
+                </li>`).join('');
+            none.hidden = sel.length > 0;
+            rr.querySelector('.st-rr-sel-n').textContent = sel.length ? `· ${sel.length} of ${opts.length}` : '';
+            rr.querySelector('.st-rr-count').textContent = `${sel.length} selected`;
+            opts.forEach(o => o.setAttribute('aria-selected', box(o).checked ? 'true' : 'false'));
+        }
+        const changed = () => { render(); form.dispatchEvent(new Event('change', { bubbles: true })); };
+
+        input.addEventListener('focus', () => { filter(); open(); });
+        input.addEventListener('click', open);
+        input.addEventListener('input', () => { filter(); open(); });
+        input.addEventListener('keydown', e => {
+            const v = shown();
+            if (e.key === 'ArrowDown') { e.preventDefault(); open(); setActive(active + 1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+            else if (e.key === 'Enter') {
+                e.preventDefault();                                   // hindi mag-submit ang form
+                const o = active >= 0 ? v[active] : (v.length === 1 ? v[0] : null);
+                if (o) { box(o).checked = !box(o).checked; changed(); }
+            }
+            else if (e.key === 'Escape') { if (!menu.hidden) { e.preventDefault(); close(); } }
+            else if (e.key === 'Tab') close();
+        });
+        menu.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });   // hindi mawala ang focus
+        opts.forEach(o => box(o).addEventListener('change', render));
+        menu.querySelector('[data-rr-all]').addEventListener('click', () => { shown().forEach(o => { box(o).checked = true; }); changed(); });
+        menu.querySelector('[data-rr-none]').addEventListener('click', () => { shown().forEach(o => { box(o).checked = false; }); changed(); });
+        list.addEventListener('click', e => {
+            const b = e.target.closest('[data-rr-remove]');
+            if (!b) return;
+            const o = opts.find(x => box(x).value === b.dataset.rrRemove);
+            if (o) { box(o).checked = false; changed(); }
+        });
+        document.addEventListener('click', e => { if (!rr.querySelector('.st-rr-pick').contains(e.target)) close(); });
+        form.addEventListener('reset', () => setTimeout(render));    // Discard
+        render();
+    }
+
+    /* ---------- PC Inventory: copy / generate ng agent token ---------- */
+    const pcTok = document.getElementById('stPcToken');
+    if (pcTok) {
+        const field = document.getElementById('stPcTokenVal');
+        pcTok.querySelector('[data-pc-token-copy]')?.addEventListener('click', () => {
+            if (!field.value) { toast('No token yet. Click Generate first.', 'warning'); return; }
+            navigator.clipboard?.writeText(field.value).then(() => toast('Token copied.', 'success'), () => toast('Could not copy.', 'danger'));
+        });
+        const gen = pcTok.querySelector('[data-pc-token-gen]');
+        gen?.addEventListener('click', () => {
+            if (field.value && !confirm('Regenerate the token? Agents using the old token will stop reporting until updated.')) return;
+            busy(gen, true);
+            api({ action: 'pcinv_token' })
+                .then(d => {
+                    if (!d.success) throw new Error(d.message || 'Could not generate a token.');
+                    field.value = d.token;
+                    gen.textContent = 'Regenerate';
+                    toast(d.message, 'success');
+                })
+                .catch(e => toast(e.message, 'danger'))
+                .finally(() => busy(gen, false));
         });
     }
 })();
